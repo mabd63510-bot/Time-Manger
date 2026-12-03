@@ -1,0 +1,78 @@
+# --- Secrets and credentials (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+token*.json
+.claude/settings.local.json
+CLAUDE.local.md
+
+# --- User data, databases, documents (never commit) ---
+.data/
+data/
+user-data/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+backups/
+exports/
+imports/
+uploads/
+recordings/
+
+# --- AI model weights and caches (never commit) ---
+models/
+*.gguf
+*.safetensors
+*.bin
+*.onnx
+*.tflite
+*.litertlm
+.ollama/
+
+# --- Node / frontend ---
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# --- Python / backend ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# --- Desktop / mobile builds (future) ---
+src-tauri/target/
+android/app/build/
+android/.gradle/
+*.apk
+*.aab
+*.msi
+*.exe
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log

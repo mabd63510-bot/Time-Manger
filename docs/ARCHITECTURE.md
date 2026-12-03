@@ -1,0 +1,231 @@
+# Time Manger — Architecture
+
+Status: Draft v0.1 (Phase 0). Proposed architecture; nothing is implemented yet.
+Decisions are tracked in `docs/adr/`.
+
+## 1. Goals and constraints
+
+- Local-first: data and AI on the user's device by default (R-200, R-140).
+- Works without AI (R-024): AI is an optional layer on top of a complete deterministic core.
+- Four platforms in order: local web, Windows desktop, Android, sync (R-020); architecture ready
+  for all, implementation of desktop and Android deferred (R-021, R-022).
+- Reuse components, tokens, contracts and logic (R-023).
+- Interchangeable AI providers (R-141); production ASTA isolated from developer tooling (R-108, R-215).
+
+## 2. System overview
+
+```
+┌──────────────────────────── User device ────────────────────────────┐
+│                                                                     │
+│  Web UI (React + TS + Vite)      ── later wrapped by ──  Tauri (Win)│
+│  apps/web                                                Capacitor  │
+│    │  typed API client (generated from OpenAPI)          (Android)  │
+│    ▼  HTTP + SSE/WebSocket on 127.0.0.1 only                         │
+│  Local API (FastAPI + Pydantic)  backend/                            │
+│    ├─ Domain core: tasks, sessions, events, notes, documents         │
+│    ├─ Scheduling engine (deterministic; OR-Tools later)              │
+│    ├─ Ingestion: adapter registry + job queue + AI Inbox            │
+│    ├─ ASTA orchestrator: tool registry, validation, confirmations   │
+│    ├─ Memory: retrieval (FTS5 + vector), memory store               │
+│    ├─ AI provider layer: Ollama | other local | (future others)     │
+│    ├─ Voice: whisper.cpp STT, local TTS                              │
+│    └─ Security: auth token, audit log, keyring, backup/export        │
+│    │                                                                 │
+│    ▼                                                                 │
+│  SQLite (WAL) + FTS5 + sqlite-vec   │  File store (documents, audio) │
+│                                     │  OS keychain (credentials)     │
+│  Ollama on 127.0.0.1:11434 (separate process, never public)          │
+└─────────────────────────────────────────────────────────────────────┘
+        ▲ OAuth / APIs (only for sources the user connects)
+        │ Google, Microsoft Graph, Moodle, Notion, Telegram, iCal URLs …
+```
+
+## 3. Repository layout (proposed monorepo, ADR-0003)
+
+```
+/
+├─ apps/
+│  ├─ web/                 React + Vite app (Phase 1+)
+│  ├─ desktop/             Tauri shell (future; placeholder only when started)
+│  └─ android/             Capacitor + Kotlin native plugins (future)
+├─ packages/
+│  ├─ design-tokens/       Token JSON → CSS variables, Tailwind theme, Android resources
+│  ├─ ui/                  Shared React components (shadcn/ui based)
+│  ├─ contracts/           OpenAPI schema + generated TS types and client
+│  └─ i18n/                Translation catalogs (en, he, ar)
+├─ backend/
+│  ├─ app/
+│  │  ├─ api/              FastAPI routers (thin)
+│  │  ├─ domain/           Entities, rules, state machines (no I/O)
+│  │  ├─ services/         Use cases (tasks, calendar, notes, documents)
+│  │  ├─ scheduling/       Availability, conflicts, suggestion engine
+│  │  ├─ ingestion/        Adapter interface, registry, parsers, jobs
+│  │  ├─ assistant/        ASTA orchestrator, tools, confirmations, prompts
+│  │  ├─ ai/               Provider interface + providers (ollama, …), metrics
+│  │  ├─ memory/           Memory store, embeddings, retrieval
+│  │  ├─ voice/            STT/TTS adapters
+│  │  ├─ security/         Auth, audit, secrets (keyring), validation helpers
+│  │  └─ db/               SQLAlchemy models, Alembic migrations
+│  └─ tests/
+├─ docs/                   This documentation and ADRs
+├─ evals/                  AI evaluation datasets and benchmark harness (synthetic data only)
+└─ .claude/                ASTA Studio agents, skills, rules (development only)
+```
+
+## 4. Layers and responsibilities
+
+| Layer | Responsibility | Rules |
+|---|---|---|
+| UI | Presentation, interaction, a11y, i18n | Only design tokens; no business rules beyond input hints |
+| Contracts | API types shared by all clients | Generated from backend Pydantic models (single source) |
+| API | HTTP routing, auth, request validation | Thin; delegates to services |
+| Services | Use cases and transactions | Write the audit log for state changes |
+| Domain | Entities, invariants, state machines | Pure Python, fully unit-testable, no AI calls |
+| Scheduling | Deterministic availability and planning | Never moves fixed events; reports infeasibility |
+| Assistant | Turns language into tool calls | Only registered tools; validated args; confirmation tiers |
+| AI providers | Model I/O behind an interface | Swappable; metrics recorded for every call |
+| Ingestion | Bring data in; extract candidates | All output lands in AI Inbox or as raw items, never auto-applied silently |
+| Persistence | SQLite, files, keychain | Migrations for every schema change |
+
+**Works without AI:** the domain, scheduling (rules-based suggestions), ingestion parsers (iCal,
+manual, file storage) and all screens work with the AI provider set to "none". AI-only features
+(ASTA chat, extraction, voice) show a clear "AI is off" state.
+
+## 5. Core domain model (proposed, ADR-0005)
+
+```
+Category(id, name, color_token, icon)
+Task(id, kind: task|assignment, title, description, priority, category_id,
+     status: pending|in_progress|completed|missed|canceled,
+     deadline_at?, estimated_minutes?, recurrence_rule?, source_item_id?,
+     created_at, updated_at, completed_at?)
+WorkSession(id, task_id, start_at, end_at,
+     status: planned|in_progress|completed|missed|canceled, actual_minutes?)
+Event(id, title, start_at, end_at, all_day, location?, recurrence_rule?,
+     is_fixed: true, source_item_id?, external_id?)
+Reminder(id, target_type, target_id, remind_at, channel, status)
+Note(id, title, body_md, links[], source_item_id?)
+Document(id, filename, mime, sha256, storage_path, source_item_id, extracted_text_ref)
+SourceAccount(id, adapter, display_name, scopes, credential_ref (keychain), status)
+SourceItem(id, source_account_id?, adapter, external_id?, content_hash,
+     original_created_at?, imported_at, processing_status, raw_ref)
+InboxItem(id, source_item_id, classification, proposed_payload(JSON), confidence,
+     evidence_spans, status: proposed|approved|edited|rejected|duplicate)
+Memory(id, kind: preference|fact|conversation|document|duration|pattern,
+     content, embedding_ref, source, created_at, last_used_at, user_editable)
+AuditLog(id, at, actor: user|asta|system|adapter, action, target, before, after, tool_call_id?)
+AIMetric(id, at, provider, model, operation, input_tokens, output_tokens,
+     ttft_ms, total_ms, success, error_code)
+```
+
+**State rules**
+- `WorkSession.missed` happens when its end passes without completion. It never changes `Task.status`
+  by itself (R-051). The scheduler may propose rescheduling.
+- `Task.missed` happens only when `deadline_at` passes and the status is not completed or canceled.
+- `Task.in_progress` happens when a session starts or the user sets it.
+- Recurrence uses iCalendar RRULE (RFC 5545) for both tasks and events, expanded on read.
+
+## 6. Scheduling engine (ADR-0009)
+
+1. **Availability:** working hours and preferences, minus fixed events, existing sessions, buffers
+   and blocked time, on a 15/30/60-minute grid.
+2. **Conflict detection:** interval overlap checks on create, move and import; conflicts are shown,
+   never auto-resolved over fixed events.
+3. **Suggestions (v1 heuristic):** earliest-deadline-first and priority-weighted greedy placement
+   of remaining estimated work into free slots before deadlines, respecting max session length and
+   preferred times.
+4. **Infeasibility:** if remaining work does not fit before a deadline, return a structured
+   "impossible" report (shortfall minutes, conflicting constraints) instead of inventing time.
+5. **AI role:** turn requests into constraints ("two hours for studying", "prefer evenings"),
+   estimate durations using historical data, and explain the proposed plan. Every plan is a
+   **proposal** that the user confirms.
+6. **Advanced (later):** Google OR-Tools CP-SAT when greedy quality is insufficient (evaluate in a spike).
+
+## 7. ASTA orchestration (ADR-0007)
+
+- **Tool registry:** each tool has a name, a JSON-Schema of arguments (Pydantic), a risk tier and a handler
+  that calls the services layer. There is no generic "execute" tool. There is no shell, file-system or
+  source-code access.
+- **Risk tiers:**
+  - *Read* (list events, find free time, search notes): runs automatically.
+  - *Propose* (extract tasks, draft schedule): writes only to AI Inbox or returns a preview.
+  - *Change* (create, move, update, complete): the user confirms in the UI; batch actions show a diff.
+  - *Destructive or external* (delete, bulk move, send anything outside, disconnect a source): explicit
+    confirmation every time.
+- **Flow:** user message → retrieve context (memory, relevant items) → model with tool schemas →
+  validate tool call → policy check (tier, scope, rate) → execute or ask to confirm → audit log →
+  stream answer.
+- **Untrusted content:** documents and messages are put inside clearly delimited data blocks.
+  Tool calls whose arguments come from imported content need confirmation; content can never raise
+  privileges (SECURITY §5).
+- **Streaming:** Server-Sent Events from API to UI.
+
+## 8. Ingestion pipeline (ADR-0008)
+
+```
+Adapter.fetch()/import() → SourceItem (dedupe by external_id + content_hash)
+   → Parser (pdf/docx/xlsx/pptx/md/ics/image-OCR/audio-STT) → normalized text + metadata
+   → Extractor (AI optional; rules for iCal) → InboxItem proposals with evidence spans
+   → User approve/edit/reject → domain objects (Task/Event/Note/Memory)
+```
+- Adapter interface: `id, capabilities, auth_type, required_permissions, connect(), sync(cursor),
+  import_file(), disconnect()`.
+- Processing status: `received → queued → processing → needs_review | processed | ignored | failed`.
+- Background jobs: SQLite-backed job table with a single in-process worker (no external broker).
+- Extraction must cite evidence; if no date is present, `deadline_at` stays empty with reason
+  "not stated" (R-134).
+
+## 9. Memory and retrieval (ADR-0010)
+
+- SQLite **FTS5** for keyword search plus **sqlite-vec** for vector search (proposed), hybrid ranking.
+- Multilingual embedding model served locally (see `docs/AI_MODELS.md`).
+- Only the top-k relevant memories and items enter a prompt (R-165), with a token budget.
+- Memory screen shows the source and allows edit, delete and export (JSON/Markdown) (R-166).
+
+## 10. AI provider layer (ADR-0004)
+
+```python
+class AIProvider(Protocol):
+    capabilities: set[Capability]  # chat, stream, tools, json_schema, vision, embeddings
+    async def chat(messages, tools=None, response_schema=None, stream=False) -> ...
+    async def embed(texts) -> list[list[float]]
+    async def health() -> ProviderHealth
+```
+- First implementation: **Ollama** (HTTP on `127.0.0.1:11434`).
+- A "none" provider makes the app fully functional without AI.
+- Every call records an `AIMetric` row (tokens, time to first token, total latency, errors) (R-148).
+- Model choice per task (chat, extraction, vision, embeddings) is configurable.
+- Voice uses separate `STTProvider` and `TTSProvider` interfaces.
+
+## 11. API and contracts
+
+- REST + JSON for CRUD; SSE for ASTA streaming and job progress.
+- OpenAPI generated by FastAPI → TypeScript types and client in `packages/contracts`.
+- Versioned under `/api/v1`. Timestamps are ISO 8601 UTC plus an IANA time zone per user.
+
+## 12. Cross-platform plan
+
+| Platform | Plan | Open question |
+|---|---|---|
+| Local web (Phase 1) | Python backend + Vite dev server; later the backend serves the built UI | Launcher for non-technical users |
+| Windows (later) | Tauri shell + backend as a bundled sidecar (PyInstaller/Nuitka) + Ollama detection/installation guidance | Sidecar size and signing; Tauri vs Electron confirmed by spike |
+| Android (later) | Capacitor shell reusing the web UI; Kotlin plugins (share intent, notifications listener, LiteRT-LM) | **Where business logic runs on Android** (ADR-0011, open) |
+| Sync (later) | End-to-end encrypted, device-to-device or relay; change log based | Protocol choice (CRDT vs change log), relay hosting |
+
+**Key open decision (ADR-0011):** Python cannot easily run on Android. Options: (A) port the domain
+core and scheduler to TypeScript shared by all clients, with Python only for AI and ingestion;
+(B) Android as a thin client that syncs with the desktop; (C) Kotlin re-implementation tested
+against shared contract tests. Must be decided before Phase 4 logic grows large.
+
+## 13. Data storage locations
+
+- Development: `./.data/` in the repo (git-ignored).
+- Production (proposed): `%LOCALAPPDATA%\TimeManger\` on Windows (resolved with `platformdirs`),
+  app-private storage on Android.
+- Credentials: OS keychain (Windows Credential Manager through `keyring`), never in SQLite or files.
+- Encryption at rest (open): SQLCipher or OS-level (BitLocker) guidance; see SECURITY.
+
+## 14. Observability
+
+Local structured logs (JSON lines, rotated, PII-redacted), audit log table, AI metrics table,
+and a diagnostics screen. No telemetry leaves the device without explicit opt-in.

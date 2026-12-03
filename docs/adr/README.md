@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+Numbered decisions for Time Manger. Copy `0000-template.md` to add one.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted (owner brief) |
+| [0002](0002-local-first-web-with-python-backend.md) | Local-first web app with a local Python backend | Accepted (owner brief) |
+| [0003](0003-monorepo-layout.md) | Monorepo with shared packages | Proposed |
+| [0004](0004-interchangeable-ai-providers.md) | Interchangeable local AI provider layer, Ollama first | Accepted (owner brief) |
+| [0005](0005-deadlines-separate-from-work-sessions.md) | Deadlines are separate from work sessions | Accepted (owner brief) |
+| [0006](0006-semantic-design-tokens.md) | Semantic design tokens as the single color source | Accepted (owner brief) |
+| [0007](0007-asta-tool-only-actions.md) | ASTA acts only through validated tools with confirmation tiers | Accepted (owner brief) |
+| [0008](0008-adapter-based-ingestion.md) | Adapter-based ingestion with an approval inbox | Accepted (owner brief) |
+| [0009](0009-hybrid-deterministic-scheduling.md) | Hybrid scheduling: deterministic engine, AI for interpretation | Accepted (owner brief) |
+| [0010](0010-retrieval-memory-sqlite.md) | Retrieval memory with SQLite FTS5 and sqlite-vec | Proposed |
+| [0011](0011-cross-platform-business-logic.md) | Where shared business logic runs on Android | Proposed — open decision |
