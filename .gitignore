@@ -76,3 +76,7 @@ desktop.ini
 !.vscode/extensions.json
 .idea/
 *.log
+
+# Playwright MCP output (optional dev tool)
+.playwright-mcp/
+

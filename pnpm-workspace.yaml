@@ -1,0 +1,9 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Exact versions when adding packages (dependency policy, docs/DEPENDENCIES.md section 4).
+saveExact: true
+
+# Install scripts are blocked unless a package is listed here after review.
+onlyBuiltDependencies: []
