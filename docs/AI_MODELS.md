@@ -121,6 +121,35 @@ Shown on the Settings → AI diagnostics page. Kept local.
   size shown before download (R-221).
 - Respect `OLLAMA_MODELS` location so models can live on a large drive (for example D:).
 
-## 7. Results
+## 7. Recommendations for this machine (2026-12-03, UNBENCHMARKED)
 
-_No results yet._ The benchmark spike is scheduled in `docs/ROADMAP.md` (Phase 7a).
+From `docs/research/2026-12-tooling-review.md` §3 (sizes from the Ollama library pages; VRAM
+figures are arithmetic from model configs, not measurements). **No model has been downloaded.**
+
+| Role | Standard (this machine) | Lite tier | License |
+|---|---|---|---|
+| Chat + tools + JSON (+ vision) | `qwen3.5:4b-q4_K_M` (3.3 GB) | `qwen3.5:2b-q4_K_M` (1.9 GB) | Apache-2.0 |
+| Text extraction (comparison) | `qwen3:4b-instruct-2507-q4_K_M` (2.5 GB) | — | Apache-2.0 |
+| Vision | `qwen3-vl:4b-instruct` (**already installed**, 3.3 GB) | `qwen3-vl:2b-instruct` (1.9 GB) | Apache-2.0 |
+| Embeddings (EN/HE/AR) | `bge-m3` (1.2 GB) | `qwen3-embedding:0.6b` (639 MB) | MIT / Apache-2.0 |
+| Speech-to-text | whisper.cpp 1.9.6 CUDA build + `large-v3-turbo-q5_0` (574 MB); Hebrew variant from ivrit.ai to compare | CPU build + `small-q5_1` (190 MB) | MIT (ivrit.ai models Apache-2.0; dataset terms unread) |
+
+- **8–9B models** (`qwen3:8b`, `qwen3.5:9b`, `qwen3-vl:8b`, `gemma4:e4b`) exceed 6 GB VRAM with
+  KV cache; possible optional "quality" mode with CPU offload.
+- **Custom licenses** (Gemma 3, EmbeddingGemma, Llama 3.1) are not defaults. Gemma 4's license is unverified.
+- **Memory budget:** a 4B chat model, bge-m3 and whisper turbo cannot all stay in 6 GB together;
+  load in turn with `keep_alive`, or run whisper on the CPU. Always set `num_ctx`.
+- Hebrew and Arabic quality is **not stated** on the qwen3.5 and bge-m3 cards and must be benchmarked.
+- Recommended first downloads (need approval, ~5.1 GB total): `qwen3.5:4b-q4_K_M`, `bge-m3`,
+  `qwen3:4b-instruct-2507-q4_K_M`. Move model storage to D: first (set the user variable
+  `OLLAMA_MODELS=D:\OllamaModels`, restart Ollama, re-pull rather than copying blobs).
+
+### Ollama security notes
+- Keep the default 127.0.0.1 bind; never set `OLLAMA_HOST=0.0.0.0`; keep `OLLAMA_ORIGINS` unset.
+- The backend is the only Ollama client and uses an endpoint allow-list (chat, embed, tags, show).
+- Fix status of CVE-2026-5757, CVE-2026-7020 and CVE-2026-103663 for 0.40.19 is **unverified**;
+  check before Phase 7.
+
+## 8. Results
+
+_No benchmark results yet._ The benchmark spike is scheduled in `docs/ROADMAP.md` (Phase 7a).

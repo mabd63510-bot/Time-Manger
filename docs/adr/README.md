@@ -15,3 +15,4 @@ Numbered decisions for Time Manger. Copy `0000-template.md` to add one.
 | [0009](0009-hybrid-deterministic-scheduling.md) | Hybrid scheduling: deterministic engine, AI for interpretation | Accepted (owner brief) |
 | [0010](0010-retrieval-memory-sqlite.md) | Retrieval memory with SQLite FTS5 and sqlite-vec | Proposed |
 | [0011](0011-cross-platform-business-logic.md) | Where shared business logic runs on Android | Proposed — open decision |
+| [0012](0012-fullcalendar-v6-standard.md) | Use FullCalendar v6 Standard packages | Proposed |

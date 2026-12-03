@@ -11,9 +11,11 @@ at install time (R-190). Column "Verified" is filled in only when checked agains
 | Git | 2.54.0 installed | Version control, rollback | None (repo not yet initialized) |
 | GitHub CLI | 2.106.0 installed | PRs (optional) | None |
 | Python | 3.11.3 via `py` launcher (the `python` command is the Microsoft Store stub) | Backend | Consider uv-managed Python 3.12/3.13 (decision) |
-| uv | **Not installed** | Python env and lockfile | Install in Phase 1 (approval needed) |
-| Node.js | **Not installed** | Frontend tooling | Install current LTS in Phase 1 (approval needed) |
-| pnpm | **Not installed** | Monorepo package manager | Install in Phase 1 (approval needed) |
+| uv | **Not installed** | Python env and lockfile | Install when the backend starts (approval needed) |
+| Node.js | **26.14.0 LTS installed 2026-12-03** (winget, hash verified) | Frontend tooling | Done (owner approved) |
+| npm | 11.21.3 (bundled) | Global installs only | — |
+| pnpm | **12.25.1 installed 2026-12-03** (npm global) | Monorepo package manager | Done (owner approved) |
+| winget | 1.29.380 | Installing tools | — |
 | Ollama | 0.40.19 installed | Local AI | None |
 | Local models | `qwen3-vl:4b-instruct` | AI tests | Others only after benchmark plan approval |
 | Rust / Cargo | Not installed | Tauri (future) | Phase 15 |
@@ -108,7 +110,68 @@ Legend: ✅ permissive, compatible with commercial closed-source distribution ·
 - sqlite-vec loads as a SQLite extension; Python's bundled SQLite must allow extension loading
   (check on Windows; fallback: `apsw` or a pure-Python vector index).
 
-## 4. Process for adding a dependency
+## 4. Reviewed versions (2026-12-03)
+
+Source: `docs/research/2026-12-tooling-review.md`, compiled by ASTA Studio and its specialists
+from npm, PyPI and GitHub. Each fact there cites its URL. Versions are pinned exactly in
+`package.json` / `pyproject.toml`; lockfiles (`pnpm-lock.yaml`, `uv.lock`) are committed.
+
+### Dependency policy
+- Exact versions (no `^`/`~`) for direct dependencies; lockfiles committed.
+- Production (`dependencies`) and development (`devDependencies` / `[dependency-groups] dev`)
+  are kept separate.
+- Prefer lightweight packages; no premium/commercial components without owner approval.
+- Packages with install scripts are blocked by default (pnpm `onlyBuiltDependencies` allow-list).
+
+### Key decisions from the review
+| Topic | Decision | Reason |
+|---|---|---|
+| Node.js | 26.14.0 (Active LTS, EOL 2029-04-30) | Vitest 5, i18next 27, axe need ≥22.12; Capacitor 9 needs ≥24 |
+| TypeScript | **6.0.3, not 7.x** | typescript-eslint 8.74.0 supports TS `>=4.8.4 <6.1.0` |
+| FullCalendar | **v6.1.22 Standard packages** (core, react, daygrid, timegrid, interaction, list) for now — ADR-0012 (Proposed) | All MIT; proven RTL; still patched (2026-10-16). v7 (7.1.5, MIT) has unverified RTL support. Premium packages (`*scheduler*`, `resource*`, `timeline`, `scrollgrid`, `adaptive`) are commercial/AGPLv3 — **never used** |
+| FastAPI | Plain `fastapi` without `[standard]` | The extras add an OTLP exporter and cloud CLI |
+| lxml | Constrain to ≥6.1 | XXE advisory below 6.1.0 |
+| Python | uv-managed 3.12 or 3.13 (decision pending) | Bundled SQLite 3.40.1 in 3.11.3 is below sqlite-vec's recommended 3.41 |
+| sqlite-vec | 0.1.9, behind an interface with a fallback | Pre-1.0, no activity since 2026-05 |
+| PyMuPDF | Not used | AGPL-3.0 |
+
+### Pinned versions (reviewed; installed only when their phase starts)
+| Production | Version | Development | Version |
+|---|---|---|---|
+| react, react-dom | 19.3.1 | vite | 8.4.1 |
+| @fullcalendar/* (v6 Standard) | 6.1.22 | @vitejs/plugin-react | 6.3.1 |
+| radix-ui | 1.8.1 | tailwindcss, @tailwindcss/vite | 4.3.5 |
+| @tanstack/react-query | 5.108.4 | typescript | 6.0.3 |
+| i18next / react-i18next | 27.2.10 / 18.0.3 | typescript-eslint | 8.74.0 |
+| lucide-react | 1.87.0 | vitest | 5.1.2 |
+| fastapi | 0.165.0 | @testing-library/react / dom | 16.3.3 / 10.4.2 |
+| uvicorn | 0.55.0 | @playwright/test | 1.65.2 |
+| pydantic | 2.14.4 | @axe-core/playwright | 4.14.1 |
+| sqlalchemy | 2.1.9 | ruff | 0.17.6 |
+| alembic | 1.20.1 | pytest | 9.2.0 |
+| pypdf | 7.2.0 | hypothesis | 6.170.27 |
+| python-docx / openpyxl / python-pptx | 1.2.0 / 3.1.5 / 1.0.2 | | |
+| keyring | 25.7.0 | | |
+| sqlite-vec (Phase 9) | 0.1.9 | | |
+| ortools (later) | 9.15.6755 | | |
+| whisper.cpp (Phase 10) | 1.9.6 | | |
+| Tauri (Phase 15) / Capacitor (Phase 16) / LiteRT-LM (Phase 16) | 2.13.0 / 9.0.0 / 0.20.0 | | |
+
+The actual installed versions for the web app are in `apps/web/package.json` and `pnpm-lock.yaml`.
+
+### Claude Code development tools (ASTA Studio only, never production ASTA)
+| Tool | Decision | Reason |
+|---|---|---|
+| Frontend Design plugin (official) | **Do not install** | Auto-triggers on all UI work and pushes non-default palettes and typefaces; conflicts with `time-manger-design` |
+| Playwright marketplace plugin | **Do not install** | Runs `@playwright/mcp@latest` unpinned with no safety flags |
+| Playwright MCP 0.0.86 | Optional, pinned and hardened, separate owner approval | Overlaps the desktop browser pane and `@playwright/test` |
+| webapp-testing skill | **Do not install** | Runs `Popen(shell=True)`; duplicates `@playwright/test`; its bundle pulls in frontend-design |
+| code-review plugin, pr-review-toolkit | Skip | Duplicate bundled `/code-review` and our review agents; toolkit agents have unrestricted tools |
+| security-guidance plugin | Deferred | Runs an unpinned `pip install` on every session start |
+| claude-security plugin | **Do not install** | Proprietary license, very broad hooks |
+| Browser testing | `@playwright/test` as a pinned devDependency | Repeatable, scriptable, in CI |
+
+## 5. Process for adding a dependency
 
 1. Check the license (allowed: MIT, BSD, Apache-2.0, ISC, MPL-2.0 for dev tools, OFL for fonts).
 2. Check maintenance, size and security advisories.

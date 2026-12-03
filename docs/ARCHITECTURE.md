@@ -225,7 +225,19 @@ against shared contract tests. Must be decided before Phase 4 logic grows large.
 - Credentials: OS keychain (Windows Credential Manager through `keyring`), never in SQLite or files.
 - Encryption at rest (open): SQLCipher or OS-level (BitLocker) guidance; see SECURITY.
 
-## 14. Observability
+## 14. Toolchain decisions from the 2026-12 review
+
+See `docs/research/2026-12-tooling-review.md` and `docs/DEPENDENCIES.md` §4.
+- Node.js 26 LTS + pnpm 12 workspaces; TypeScript pinned to 6.0.x for typescript-eslint compatibility.
+- Calendar: FullCalendar v6 Standard packages (ADR-0012, Proposed); revisit v7 when its RTL support is verified.
+- Backend (Phase 2+): uv-managed Python 3.12/3.13 so SQLite is ≥3.41; plain `fastapi`; `lxml>=6.1`.
+- Ollama is reached **only** by the backend through an endpoint allow-list; the browser never calls Ollama directly.
+- Vector search via sqlite-vec behind a `VectorIndex` interface (pre-1.0 library; fallback possible).
+- Android (ADR-0011) gains a further option: run Python on Android with **Chaquopy** (MIT), alongside
+  a TypeScript core or a Kotlin port.
+- Windows (Phase 15): Tauri 2.13 with the backend as a sidecar; code signing cost still to be checked.
+
+## 15. Observability
 
 Local structured logs (JSON lines, rotated, PII-redacted), audit log table, AI metrics table,
 and a diagnostics screen. No telemetry leaves the device without explicit opt-in.
