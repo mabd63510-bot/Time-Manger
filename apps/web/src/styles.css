@@ -1,0 +1,97 @@
+@import "tailwindcss";
+@import "@time-manger/design-tokens/tokens.css";
+@import "@time-manger/design-tokens/theme.css";
+
+@source "../../../packages/ui/src";
+
+@layer base {
+  html {
+    scroll-padding-top: 6rem;
+    scroll-padding-bottom: 8rem;
+  }
+  body {
+    @apply bg-canvas font-sans text-ink;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* FullCalendar: map its CSS variables to design tokens only. */
+.tm-calendar {
+  --fc-border-color: var(--tm-color-border-subtle);
+  --fc-page-bg-color: var(--tm-color-bg-surface);
+  --fc-neutral-bg-color: var(--tm-color-bg-canvas);
+  --fc-today-bg-color: var(--tm-color-accent-soft);
+  --fc-now-indicator-color: var(--tm-status-missed-fg);
+  --fc-event-bg-color: var(--tm-status-event-bg);
+  --fc-event-border-color: var(--tm-status-event-fg);
+  --fc-event-text-color: var(--tm-status-event-fg);
+  --fc-list-event-hover-bg-color: var(--tm-color-accent-soft);
+  color: var(--tm-color-text-primary);
+}
+.tm-calendar a {
+  color: inherit;
+}
+.tm-calendar .fc-event {
+  border-width: 1px;
+  border-inline-start-width: 4px;
+  font-weight: 500;
+}
+.tm-calendar .fc-event:focus-visible {
+  outline: 2px solid var(--tm-color-focus);
+  outline-offset: 2px;
+}
+.tm-calendar .tm-ev-completed {
+  --fc-event-bg-color: var(--tm-status-completed-bg);
+  --fc-event-border-color: var(--tm-status-completed-fg);
+  --fc-event-text-color: var(--tm-status-completed-fg);
+}
+.tm-calendar .tm-ev-pending {
+  --fc-event-bg-color: var(--tm-status-pending-bg);
+  --fc-event-border-color: var(--tm-status-pending-fg);
+  --fc-event-text-color: var(--tm-status-pending-fg);
+}
+.tm-calendar .tm-ev-in-progress {
+  --fc-event-bg-color: var(--tm-status-in-progress-bg);
+  --fc-event-border-color: var(--tm-status-in-progress-fg);
+  --fc-event-text-color: var(--tm-status-in-progress-fg);
+}
+.tm-calendar .tm-ev-missed {
+  --fc-event-bg-color: var(--tm-status-missed-bg);
+  --fc-event-border-color: var(--tm-status-missed-fg);
+  --fc-event-text-color: var(--tm-status-missed-fg);
+}
+.tm-calendar .tm-ev-canceled {
+  --fc-event-bg-color: var(--tm-status-canceled-bg);
+  --fc-event-border-color: var(--tm-status-canceled-fg);
+  --fc-event-text-color: var(--tm-status-canceled-fg);
+}
+.tm-calendar .tm-ev-event {
+  --fc-event-bg-color: var(--tm-status-event-bg);
+  --fc-event-border-color: var(--tm-status-event-fg);
+  --fc-event-text-color: var(--tm-status-event-fg);
+}
+/* Deadlines are markers, not work sessions: dashed outline. */
+.tm-calendar .tm-ev-deadline {
+  border-style: dashed;
+  border-width: 2px;
+}
+.tm-calendar .fc-daygrid-day-number,
+.tm-calendar .fc-col-header-cell-cushion,
+.tm-calendar .fc-list-day-text,
+.tm-calendar .fc-list-day-side-text {
+  color: var(--tm-color-text-primary);
+}
+.tm-calendar .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}

@@ -18,5 +18,11 @@ Only verified, actually completed work is listed.
   `.claude/rules/`, and permission boundaries in `.claude/settings.json` (bypass mode disabled,
   secrets and user data denied, installs/push/merge require approval).
 
-### Notes
-- No application code, dependencies or models were added.
+- Toolchain: Node.js 26.14.0 LTS, pnpm 12.25.1 workspace, pinned dependencies with lockfile,
+  ESLint (with a no-hardcoded-colors rule), Prettier, TypeScript 6.0.3.
+- `@time-manger/design-tokens`: approved palette and semantic status tokens as CSS variables and a
+  Tailwind v4 theme, with contrast and drift tests.
+- `@time-manger/ui`: shared token-only components including `StatusBadge` (color + icon + label).
+- `@time-manger/web` (Phase 1): responsive website with 10 screens and synthetic demo data,
+  FullCalendar 6 Standard day/week/month/list calendar, ASTA floating button and panel clearly marked
+  "Not connected", English/Hebrew/Arabic with RTL, Vitest and Playwright + axe tests.
