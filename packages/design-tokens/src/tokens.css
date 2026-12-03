@@ -1,0 +1,42 @@
+/* Time Manger design tokens: raw values. The ONLY place hex colors may appear.
+   Reference: docs/DESIGN_SYSTEM.md. Keep in sync with colorTokens in index.ts (tests enforce it). */
+:root {
+  /* Approved neutrals and accent */
+  --tm-color-bg-canvas: #f8f6f0;
+  --tm-color-bg-surface: #ffffff;
+  --tm-color-border-subtle: #e5e1d8; /* decorative only, 1.30:1 */
+  --tm-color-accent: #315faa;
+  --tm-color-accent-soft: #e7effb;
+  --tm-color-text-primary: #26364a;
+  --tm-color-text-secondary: #697586; /* ONLY on white surfaces (4.33:1 on beige) */
+  --tm-color-text-on-accent: #ffffff;
+  --tm-color-focus: #315faa;
+
+  /* PROPOSED: control border, 3:1 on surface and canvas */
+  --tm-color-border-strong: #8a8270;
+
+  /* Status tokens (independent of theme) */
+  --tm-status-completed-fg: #21683e;
+  --tm-status-completed-bg: #e3f3e7;
+  --tm-status-pending-fg: #795600;
+  --tm-status-pending-bg: #fff2cb;
+  --tm-status-in-progress-fg: #795600;
+  --tm-status-in-progress-bg: #ffe7a3; /* PROPOSED bg */
+  --tm-status-missed-fg: #a82a35;
+  --tm-status-missed-bg: #fce7e7;
+  --tm-status-canceled-fg: #a82a35;
+  --tm-status-canceled-bg: #f6eded; /* PROPOSED bg */
+  --tm-status-event-fg: #315faa;
+  --tm-status-event-bg: #e7effb;
+
+  /* Typography (self-hosted fonts; no CDN) */
+  --tm-font-sans: "Inter", "Noto Sans Hebrew", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Radius (PROPOSED) */
+  --tm-radius-sm: 6px;
+  --tm-radius-md: 10px;
+  --tm-radius-lg: 14px;
+
+  /* Elevation (PROPOSED): soft warm shadow */
+  --tm-shadow-soft: 0 1px 2px rgb(38 54 74 / 0.06), 0 4px 12px rgb(38 54 74 / 0.06);
+}

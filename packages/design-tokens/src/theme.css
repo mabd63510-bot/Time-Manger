@@ -1,0 +1,35 @@
+/* Tailwind v4 theme mapping. Do not @import "tailwindcss" here; the app does.
+   Import tokens.css before this file. */
+@theme inline {
+  --color-canvas: var(--tm-color-bg-canvas);
+  --color-surface: var(--tm-color-bg-surface);
+  --color-subtle: var(--tm-color-border-subtle);
+  --color-strong: var(--tm-color-border-strong); /* PROPOSED value */
+  --color-accent: var(--tm-color-accent);
+  --color-accent-soft: var(--tm-color-accent-soft);
+  --color-on-accent: var(--tm-color-text-on-accent);
+  --color-ink: var(--tm-color-text-primary);
+  --color-ink-muted: var(--tm-color-text-secondary);
+  --color-focus: var(--tm-color-focus);
+
+  --color-status-completed: var(--tm-status-completed-fg);
+  --color-status-completed-soft: var(--tm-status-completed-bg);
+  --color-status-pending: var(--tm-status-pending-fg);
+  --color-status-pending-soft: var(--tm-status-pending-bg);
+  --color-status-in-progress: var(--tm-status-in-progress-fg);
+  --color-status-in-progress-soft: var(--tm-status-in-progress-bg); /* PROPOSED bg */
+  --color-status-missed: var(--tm-status-missed-fg);
+  --color-status-missed-soft: var(--tm-status-missed-bg);
+  --color-status-canceled: var(--tm-status-canceled-fg);
+  --color-status-canceled-soft: var(--tm-status-canceled-bg); /* PROPOSED bg */
+  --color-status-event: var(--tm-status-event-fg);
+  --color-status-event-soft: var(--tm-status-event-bg);
+
+  --font-sans: var(--tm-font-sans);
+
+  --radius-sm: var(--tm-radius-sm);
+  --radius-md: var(--tm-radius-md);
+  --radius-lg: var(--tm-radius-lg);
+
+  --shadow-soft: var(--tm-shadow-soft);
+}
