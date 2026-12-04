@@ -3,17 +3,19 @@ from datetime import UTC, datetime
 
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from conftest import make_client
 from sqlalchemy import inspect, text
 from util import P, mk_event, mk_task
 
 from app.db.models import Base
-from app.db.session import make_engine, run_downgrade, run_migrations
+from app.db.session import alembic_config, make_engine, run_downgrade, run_migrations
 
 EXPECTED_TABLES = {
     "workspaces", "user_profiles", "user_preferences", "tasks", "task_history", "work_sessions",
     "calendar_events", "notes", "documents", "sources", "inbox_items", "source_items",
     "conversations", "conversation_messages", "memories", "audit_logs", "sync_records",
+    "categories", "reminders", "import_jobs",
 }  # fmt: skip
 
 
@@ -59,14 +61,13 @@ def test_migration_creates_everything_and_matches_models(tmp_path):
     run_migrations(engine)  # idempotent
     insp = inspect(engine)
     names = set(insp.get_table_names())
-    assert names >= EXPECTED_TABLES and "notes_fts" in names
+    assert names >= EXPECTED_TABLES and {"notes_fts", "documents_fts"} <= names
     with engine.connect() as conn:
-        assert (
-            conn.execute(text("select version_num from alembic_version")).scalar() == "0001_initial"
-        )
+        head = ScriptDirectory.from_config(alembic_config()).get_current_head()
+        assert conn.execute(text("select version_num from alembic_version")).scalar() == head
 
         def include(obj, name, type_, reflected, compare_to):
-            return not (type_ == "table" and name.startswith("notes_fts"))
+            return not (type_ == "table" and name.startswith(("notes_fts", "documents_fts")))
 
         ctx = MigrationContext.configure(conn, opts={"include_object": include})
         assert compare_metadata(ctx, Base.metadata) == []

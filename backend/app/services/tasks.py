@@ -11,9 +11,11 @@ from app.domain.recurrence import next_occurrence_after, validate_rrule
 from app.domain.transitions import check_task_transition, is_task_overdue
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.services.base import BaseService, snapshot
+from app.services.categories import CategoryService
+from app.services.reminders import purge_reminders
 
 EDITABLE = (
-    "kind", "title", "description", "priority", "category", "deadline_at",
+    "kind", "title", "description", "priority", "category", "category_id", "deadline_at",
     "estimated_minutes", "recurrence_rule", "parent_task_id", "timezone",
 )  # fmt: skip
 
@@ -105,6 +107,7 @@ class TaskService(BaseService):
         status: TaskStatus | None = None,
         priority: str | None = None,
         category: str | None = None,
+        category_id: str | None = None,
         parent_id: str | None = None,
         due_start: datetime | None = None,
         due_end: datetime | None = None,
@@ -119,6 +122,8 @@ class TaskService(BaseService):
             conds.append(Task.priority == priority)
         if category:
             conds.append(Task.category == category)
+        if category_id:
+            conds.append(Task.category_id == category_id)
         if parent_id:
             conds.append(Task.parent_task_id == parent_id)
         if due_start:
@@ -157,6 +162,8 @@ class TaskService(BaseService):
             data.get("recurrence_rule"), data.get("deadline_at"), data.get("timezone")
         )
         self._check_parent(None, data.get("parent_task_id"))
+        data = dict(data)
+        CategoryService(self.ctx).link(data)
         task = self.add(
             Task,
             kind=str(data.get("kind", "task")),
@@ -164,6 +171,7 @@ class TaskService(BaseService):
             description=data.get("description", ""),
             priority=str(data.get("priority", "medium")),
             category=data.get("category"),
+            category_id=data.get("category_id"),
             status=TaskStatus.PENDING,
             deadline_at=data.get("deadline_at"),
             estimated_minutes=data.get("estimated_minutes"),
@@ -171,6 +179,7 @@ class TaskService(BaseService):
             recurrence_parent_id=data.get("recurrence_parent_id"),
             parent_task_id=data.get("parent_task_id"),
             timezone=data.get("timezone") or self.user_zone().key,
+            source_item_id=data.get("source_item_id"),
         )
         self.s.flush()
         self._history(task, "created", None, task.title)
@@ -189,6 +198,8 @@ class TaskService(BaseService):
             )
         if "parent_task_id" in changes:
             self._check_parent(task.id, changes["parent_task_id"])
+        if "category" in changes or "category_id" in changes:
+            CategoryService(self.ctx).link(changes)
         for key in EDITABLE:
             if key in changes and getattr(task, key) != changes[key]:
                 self._history(task, key, getattr(task, key), changes[key])
@@ -227,6 +238,11 @@ class TaskService(BaseService):
         sessions = list(self.s.scalars(select(WorkSession).where(WorkSession.task_id == task.id)))
         for ws in sessions:  # cascaded deletes are audited one by one
             self.record("delete", "work_session", ws.id, snapshot(ws), None)
+        purge_reminders(
+            self,
+            [("task", task.id), ("deadline", task.id)]
+            + [("work_session", ws.id) for ws in sessions],
+        )
         before = snapshot(task)
         before["deleted_work_sessions"] = len(sessions)
         before.update(extra or {})
@@ -285,6 +301,7 @@ class TaskService(BaseService):
             description=task.description,
             priority=task.priority,
             category=task.category,
+            category_id=task.category_id,
             status=TaskStatus.PENDING,
             deadline_at=nxt,
             estimated_minutes=task.estimated_minutes,

@@ -46,3 +46,28 @@ class WeekStart(StrEnum):
     SUNDAY = "sunday"
     MONDAY = "monday"
     SATURDAY = "saturday"
+
+
+class ReminderTarget(StrEnum):
+    TASK = "task"
+    WORK_SESSION = "work_session"
+    EVENT = "event"
+    DEADLINE = "deadline"
+
+
+class ReminderStatus(StrEnum):
+    ACTIVE = "active"
+    SNOOZED = "snoozed"
+    DISMISSED = "dismissed"
+
+
+class TimeOfDay(StrEnum):
+    ANY = "any"
+    MORNING = "morning"
+    AFTERNOON = "afternoon"
+    EVENING = "evening"
+
+
+# Semantic color tokens a category may use (never a hex value). The design system maps each name
+# to a theme-aware color; a category chip always carries its name as text as well.
+CATEGORY_COLOR_TOKENS = tuple(f"category-{i}" for i in range(1, 9))

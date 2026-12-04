@@ -18,7 +18,10 @@ from app.domain.recurrence import get_zone
 M = TypeVar("M", bound=Base)
 
 # Free text is never copied into the audit log: only its length and a short hash are kept.
-FREE_TEXT_COLUMNS = {"title", "description", "location", "display_name", "folder", "tags", "body"}
+FREE_TEXT_COLUMNS = {
+    "title", "description", "location", "display_name", "folder", "tags", "body", "name",
+    "filename", "text", "extracted_text", "proposed_payload", "evidence", "meta", "label",
+}  # fmt: skip
 
 
 @dataclass

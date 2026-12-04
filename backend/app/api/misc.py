@@ -11,15 +11,14 @@ from app.api.schemas import (
     AuditList,
     AuditOut,
     ConversationOut,
-    DocumentOut,
     HealthOut,
-    InboxOut,
     MemoryOut,
     PreferencesOut,
     PreferencesUpdate,
     ProfileOut,
     ProfileUpdate,
     SourceOut,
+    UtcDt,
 )
 from app.services.calendar import ReadOnlyService
 from app.services.preferences import PreferencesService, ProfileService
@@ -61,10 +60,15 @@ def read_audit(
     entity: Annotated[str | None, Query(max_length=40)] = None,
     entity_id: Annotated[str | None, Query(max_length=36)] = None,
     actor: Annotated[str | None, Query(max_length=10)] = None,
+    action: Annotated[str | None, Query(max_length=60)] = None,
+    since: UtcDt | None = None,
+    until: UtcDt | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> AuditList:
-    rows, total = ReadOnlyService(ctx).audit(entity, entity_id, actor, limit, offset)
+    rows, total = ReadOnlyService(ctx).audit(
+        entity, entity_id, actor, limit, offset, action=action, since=since, until=until
+    )
     return AuditList(items=[AuditOut.model_validate(r) for r in rows], total=total)
 
 
@@ -74,14 +78,6 @@ class _Page(BaseModel):
 
 class SourceList(_Page):
     items: list[SourceOut]
-
-
-class DocumentList(_Page):
-    items: list[DocumentOut]
-
-
-class InboxList(_Page):
-    items: list[InboxOut]
 
 
 class MemoryList(_Page):
@@ -100,22 +96,10 @@ Limit = Annotated[int, Query(ge=1, le=500)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 
 
-@router.get("/documents", response_model=DocumentList, tags=["read-only"])
-def list_documents(ctx: CtxDep, limit: Limit = 100, offset: Offset = 0) -> DocumentList:
-    rows, total = _page(ctx, "documents", limit, offset)
-    return DocumentList(items=[DocumentOut.model_validate(r) for r in rows], total=total)
-
-
 @router.get("/sources", response_model=SourceList, tags=["read-only"])
 def list_sources(ctx: CtxDep, limit: Limit = 100, offset: Offset = 0) -> SourceList:
     rows, total = _page(ctx, "sources", limit, offset)
     return SourceList(items=[SourceOut.model_validate(r) for r in rows], total=total)
-
-
-@router.get("/inbox", response_model=InboxList, tags=["read-only"])
-def list_inbox(ctx: CtxDep, limit: Limit = 100, offset: Offset = 0) -> InboxList:
-    rows, total = _page(ctx, "inbox", limit, offset)
-    return InboxList(items=[InboxOut.model_validate(r) for r in rows], total=total)
 
 
 @router.get("/memories", response_model=MemoryList, tags=["read-only"])

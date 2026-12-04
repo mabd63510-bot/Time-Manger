@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     # Hosts a trusted dev proxy may announce in X-Forwarded-Host.
     allowed_forwarded_hosts: str = "127.0.0.1:5173,localhost:5173"
     max_body_bytes: int = Field(default=1_000_000, ge=1_024)
+    # Imports: uploads use a separate, larger body limit than ordinary JSON requests.
+    max_upload_bytes: int = Field(default=20 * 1024 * 1024, ge=1_024, le=200 * 1024 * 1024)
+    import_timeout_seconds: float = Field(default=30.0, ge=1.0, le=300.0)
+    import_max_pages: int = Field(default=300, ge=1, le=5_000)  # PDF pages / slides / sheets
+    import_max_chars: int = Field(default=2_000_000, ge=1_000, le=20_000_000)
+    import_max_events: int = Field(default=2_000, ge=1, le=20_000)
     # Restrict the data directory to the current user (and SYSTEM on Windows) and verify it.
     enforce_acl: bool = True
     # AI is not part of Phase 2. The only valid provider is "none".
@@ -57,6 +63,10 @@ class Settings(BaseSettings):
     @property
     def db_path(self) -> Path:
         return self.data_dir / "time-manger.db"
+
+    @property
+    def backups_dir(self) -> Path:
+        return self.data_dir / "backups"
 
     @property
     def token_path(self) -> Path:

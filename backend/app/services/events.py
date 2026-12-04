@@ -10,6 +10,8 @@ from app.domain.recurrence import get_zone, validate_rrule
 from app.errors import NotFound, ValidationFailed
 from app.scheduling.intervals import Interval
 from app.services.base import BaseService, snapshot
+from app.services.categories import CategoryService
+from app.services.reminders import purge_reminders
 from app.services.schedule import ScheduleService
 
 
@@ -47,6 +49,8 @@ class EventService(BaseService):
         return bool(sched.check(cands, allow_conflict=allow, exclude_event=exclude))
 
     def create(self, data: dict[str, Any]) -> CalendarEvent:
+        data = dict(data)
+        CategoryService(self.ctx).link(data)
         values = {
             "title": data["title"],
             "description": data.get("description", ""),
@@ -57,7 +61,9 @@ class EventService(BaseService):
             "recurrence_rule": data.get("recurrence_rule"),
             "is_fixed": data.get("is_fixed", True),
             "category": data.get("category"),
+            "category_id": data.get("category_id"),
             "timezone": data.get("timezone") or self.user_zone().key,
+            "source_item_id": data.get("source_item_id"),
         }
         get_zone(values["timezone"])
         if values["recurrence_rule"]:
@@ -80,6 +86,8 @@ class EventService(BaseService):
         ev = self.get(event_id)
         before = snapshot(ev)
         allow = changes.pop("allow_conflict", False)
+        if "category" in changes or "category_id" in changes:
+            CategoryService(self.ctx).link(changes)
         merged = {
             k: changes.get(k, getattr(ev, k))
             for k in (
@@ -92,6 +100,7 @@ class EventService(BaseService):
                 "recurrence_rule",
                 "is_fixed",
                 "category",
+                "category_id",
                 "timezone",
             )  # fmt: skip
         }
@@ -119,6 +128,7 @@ class EventService(BaseService):
     def delete(self, event_id: str) -> None:
         ev = self.get(event_id)
         self.record("delete", "event", ev.id, snapshot(ev), None)
+        purge_reminders(self, [("event", ev.id)])
         self.s.delete(ev)
         self.s.commit()
         self.checkpoint()

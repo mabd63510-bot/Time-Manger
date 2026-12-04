@@ -62,19 +62,53 @@ class UserPreferences(Scoped, Base):
     work_end: Mapped[str] = mapped_column(String(5), nullable=False, default="17:00")
     work_days: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     buffer_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    preferred_time_of_day: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="any", server_default="any"
+    )
+
+
+class ImportJob(Scoped, Base):
+    """One import run (a pasted text, an uploaded file or a calendar file) and its outcome."""
+
+    __tablename__ = "import_jobs"
+    adapter: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="processing")
+    label: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    items_total: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    items_created: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    items_duplicate: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    items_failed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    warnings: Mapped[dict[str, int]] = mapped_column(JSON, nullable=False, default=dict)
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)  # ids only
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class SourceItem(Scoped, Base):
+    """Provenance record of one imported item (never contains instructions to follow)."""
+
     __tablename__ = "source_items"
     __table_args__ = (
         UniqueConstraint("workspace_id", "adapter", "content_hash", name="uq_src_hash"),
+        Index("uq_src_external", "workspace_id", "adapter", "external_id", unique=True),
     )
     source_id: Mapped[str | None] = mapped_column(
         ForeignKey("sources.id", ondelete="SET NULL"), nullable=True
     )
+    job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("import_jobs.id", ondelete="SET NULL"), index=True
+    )
     adapter: Mapped[str] = mapped_column(String(50), nullable=False)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False, default="text")
     external_id: Mapped[str | None] = mapped_column(String(500))
     content_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    # Untrusted imported text for text-only items; documents keep theirs in Document.
+    text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    meta: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     original_created_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     imported_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
     processing_status: Mapped[str] = mapped_column(String(20), nullable=False, default="received")
@@ -88,6 +122,32 @@ class Source(Scoped, Base):
     # No secrets here: credentials live in the OS keychain (referenced by id only).
 
 
+class Category(Scoped, Base):
+    __tablename__ = "categories"
+    __table_args__ = (UniqueConstraint("workspace_id", "name", name="uq_category_name"),)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    color_token: Mapped[str] = mapped_column(String(32), nullable=False, default="category-1")
+    icon: Mapped[str | None] = mapped_column(String(32))
+
+
+class Reminder(Scoped, Base):
+    """A reminder on a task, work session, event or deadline: relative offset or absolute time."""
+
+    __tablename__ = "reminders"
+    __table_args__ = (
+        Index("ix_reminders_target", "target_type", "target_id"),
+        Index("ix_reminders_ws_status", "workspace_id", "status"),
+    )
+    target_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    target_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    offset_minutes: Mapped[int | None] = mapped_column(Integer)  # minutes before the anchor
+    remind_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    channel: Mapped[str] = mapped_column(String(12), nullable=False, default="in_app")
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    snoozed_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    dismissed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+
+
 class Task(Scoped, Base):
     __tablename__ = "tasks"
     __table_args__ = (
@@ -99,6 +159,9 @@ class Task(Scoped, Base):
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     priority: Mapped[str] = mapped_column(String(10), nullable=False, default="medium")
     category: Mapped[str | None] = mapped_column(String(64))
+    category_id: Mapped[str | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
     status: Mapped[str] = mapped_column(String(12), nullable=False, default="pending")
     deadline_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     estimated_minutes: Mapped[int | None] = mapped_column(Integer)
@@ -152,6 +215,9 @@ class CalendarEvent(Scoped, Base):
     recurrence_rule: Mapped[str | None] = mapped_column(String(500))
     is_fixed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     category: Mapped[str | None] = mapped_column(String(64))
+    category_id: Mapped[str | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
     timezone: Mapped[str | None] = mapped_column(String(64))
     source_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("source_items.id", ondelete="SET NULL")
@@ -168,7 +234,7 @@ class Note(Scoped, Base):
 
 
 class Document(Scoped, Base):
-    """Metadata only; file contents are stored by a later phase."""
+    """Metadata and extracted text of an imported file (the file itself is not kept)."""
 
     __tablename__ = "documents"
     filename: Mapped[str] = mapped_column(String(300), nullable=False)
@@ -176,20 +242,32 @@ class Document(Scoped, Base):
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     storage_path: Mapped[str | None] = mapped_column(String(500))
+    extracted_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    truncated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     source_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("source_items.id", ondelete="SET NULL")
     )
 
 
 class InboxItem(Scoped, Base):
+    """AI Inbox entry: a proposal that only becomes a task/event/note after user approval."""
+
     __tablename__ = "inbox_items"
+    __table_args__ = (Index("uq_inbox_dedupe", "workspace_id", "dedupe_key", unique=True),)
     source_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("source_items.id", ondelete="SET NULL")
     )
+    document_id: Mapped[str | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"))
     classification: Mapped[str] = mapped_column(String(30), nullable=False)
     proposed_payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     confidence: Mapped[float | None] = mapped_column(Float)
-    status: Mapped[str] = mapped_column(String(12), nullable=False, default="proposed")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending_review")
+    dedupe_key: Mapped[str | None] = mapped_column(String(64))
+    resolved_entity: Mapped[str | None] = mapped_column(String(20))
+    resolved_id: Mapped[str | None] = mapped_column(String(36))
+    resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class Conversation(Scoped, Base):

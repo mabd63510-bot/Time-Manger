@@ -58,7 +58,12 @@ hop, so it must not become a confused deputy for other websites:
   Codes: `validation_error` 422 (details: `loc`, `msg`, `type` only; input is never echoed),
   `not_found` 404, `invalid_transition` 409, `schedule_conflict` 409, `task_has_subtasks` 409,
   `task_not_schedulable` 409, `confirmation_required` 400, `invalid_recurrence` 422,
-  `unauthorized` 401, `invalid_host` 400, `origin_not_allowed` 403, `payload_too_large` 413.
+  `unauthorized` 401, `invalid_host` 400, `origin_not_allowed` 403, `payload_too_large` 413,
+  `category_exists` 409, `invalid_reminder_state` 409, `inbox_already_resolved` 409,
+  `inbox_needs_classification` 409, `unsupported_file_type` 415, `file_type_mismatch` 415,
+  `unsupported_encoding` 415, `archive_too_large` 413, `parse_failed` 422, `import_timeout` 422,
+  `empty_input` 422, `encrypted_file` 422, `schema_version_mismatch` 409, `backup_corrupt` 409,
+  `backup_failed` 409, `restore_failed` 409.
 
 ## Status values
 
@@ -108,8 +113,9 @@ pending task to in_progress; completing a session never completes the task.
 | `GET /notes/folders`, `GET /notes/tags` | `[{name,count}]` |
 | `GET/PATCH /preferences` | `timezone` (IANA), `locale` en/he/ar, `week_start`, `default_slot_minutes`, `work_start/work_end` (HH:MM), `work_days` (1=Mon..7=Sun), `buffer_minutes` |
 | `GET/PATCH /profile` | `display_name` |
-| `GET /documents /sources /inbox /memories /conversations` | Read-only, empty in Phase 2: `{items,total}` |
-| `GET /audit` | Filters `entity, entity_id, actor`; newest first |
+| `GET /sources /memories /conversations` | Read-only lists `{items,total}` (memories and conversations stay empty until the AI phase) |
+| `GET /audit` | Filters `entity, entity_id, actor, action, since, until`; newest first |
+| Categories, reminders, suggestions, imports, documents, inbox, data | See the sections below |
 
 ### Scheduling and conflicts
 
@@ -127,16 +133,126 @@ item's `timezone` (default: user's preference) and stored in UTC. Recurring task
 reject `COUNT` (use `UNTIL`), and spawn the next occurrence when completed. Per-occurrence exceptions
 (EXDATE, edited single instances) are not supported yet.
 
+## Categories and reminders
+
+- `GET/POST /categories`, `GET/PATCH/DELETE /categories/{id}` (`?confirm=true`). A category has `name`
+  (unique, case-insensitive), `color_token` and optional `icon`. **`color_token` is a semantic token
+  name, never a color value:** `category-1` ... `category-8` (omitted on create: the next unused one).
+  The frontend/design system maps each token to a theme-aware color and always shows the name too.
+- Tasks and events accept `category_id`. The legacy `category` text stays in sync (it mirrors the
+  category name; a bare `category` string that matches an existing category by name is linked
+  automatically, otherwise it remains a plain label). Renaming a category updates the mirrored text;
+  deleting one unassigns its tasks and events. `GET /tasks?category_id=` filters.
+- Reminders attach to `target_type` = `task`, `work_session`, `event` or `deadline` (`target_id` is the
+  task id for `task` and `deadline`). Give exactly one of `offset_minutes` (minutes **before** the anchor:
+  the task's `deadline_at` for `task`/`deadline`, the start for `work_session`/`event`) or an absolute
+  `remind_at`. A relative reminder needs the anchor to exist (a task without a deadline gives 422).
+- `GET /reminders` (filters `target_type,target_id,status`), `POST`, `GET/PATCH/DELETE /reminders/{id}`,
+  `POST /reminders/{id}/dismiss`, `POST /reminders/{id}/snooze {minutes | until}`. `status` is
+  `active | snoozed | dismissed`; `PATCH` re-arms a reminder.
+- `GET /reminders/due?until=` (default now) computes deterministically which reminders fire at or before
+  `until`, oldest first, with `due_at` and the item `title`. Not due: dismissed, snoozed until later,
+  items completed/canceled, and reminders whose item or anchor is gone (deleting an item deletes its
+  reminders). A dismissed reminder on a **recurring event** rolls forward to the next occurrence.
+
+## Scheduling suggestions (proposals only)
+
+`POST /schedule/suggestions` `{task_id, remaining_minutes?, start?, end?, min_session_minutes=30,
+max_session_minutes=120, buffer_minutes?, slot_minutes?, preferred_time_of_day?, horizon_days=14}`.
+
+- The engine (`app/scheduling/suggest.py`, no AI) fills free time only: working hours minus fixed and
+  flexible events and all non-canceled sessions, padded by the buffer, on the slot grid; never in the
+  past and never after the task deadline (or `end`). Without a deadline it searches `horizon_days`.
+- `remaining_minutes` defaults to `estimated_minutes` minus completed and still-upcoming sessions of the
+  task (`already_planned_minutes`). A task with neither gives 422.
+- A preferred time of day (`morning` 05-12, `afternoon` 12-17, `evening` 17-23 local; default from
+  `PATCH /preferences {preferred_time_of_day}`, `any` if unset) is filled first, then the rest, each
+  earliest-first. Sessions are at most `max_session_minutes`; a session shorter than the minimum only
+  appears as the last remainder of the estimate. Sessions of one task keep the buffer between them.
+- Response: `status` `complete | partial | infeasible | nothing_to_schedule`, `proposals[]`
+  `{start_at,end_at,minutes}` and, if anything is missing, `infeasibility`
+  `{requested_minutes,proposed_minutes,shortfall_minutes,available_minutes,longest_block_minutes,reasons[]}`
+  (`no_time_before_deadline`, `no_work_hours_in_range`, `no_free_time_in_range`,
+  `free_blocks_shorter_than_min_session`, `insufficient_free_time`,
+  `search_window_limited_no_deadline`). Time is never invented; nothing is created.
+- `POST /schedule/suggestions/confirm` `{task_id, sessions:[{start_at,end_at}]}` (1-50) creates the chosen
+  sessions all-or-none after re-checking them against current data: not in the past, not after the
+  deadline, not overlapping each other, and never over a fixed event or session (409 `schedule_conflict`,
+  no override). Each created session is audited with `origin: suggestion`.
+
+## Imports, documents and the AI Inbox
+
+Imported content is untrusted data: it is stored, searchable and reviewable, never executed or obeyed.
+
+- `GET /imports/adapters` lists source kinds, capabilities, extensions and `max_upload_bytes`:
+  `manual`, `pasted_text`, `text_file` (.txt .md .markdown), `pdf` (pypdf, no OCR, encrypted refused),
+  `docx`, `xlsx` (read-only, cached values), `pptx`, `ics`.
+- `POST /imports/text {kind: manual|pasted_text, title?, text}` and
+  `POST /imports/files?filename=<label>` (**raw request body**, `Content-Type: application/octet-stream`;
+  there is no multipart parser). The file name is only a display label and extension hint: it is
+  sanitized and never used as a path, and the uploaded file itself is not stored (only extracted text).
+- Upload checks: extension allow-list, magic bytes and structure (PDF header, OOXML zip with the
+  expected parts, iCalendar header, UTF-8/UTF-16 text), zip-bomb guards (entry count, expanded size,
+  compression ratio), size limit `TM_MAX_UPLOAD_BYTES` (default 20 MB; the 1 MB body limit still
+  applies to every other endpoint), then in-process parsing with page/sheet/slide, character and time
+  limits (`TM_IMPORT_MAX_PAGES`, `TM_IMPORT_MAX_CHARS`, `TM_IMPORT_TIMEOUT_SECONDS`). Truncation sets
+  `documents.truncated` and a warning; a timeout or unreadable file fails the job (422 with
+  `error.details.job_id`).
+- `GET /imports`, `GET /imports/{id}`: job with `status` (`processing|completed|partial|failed`), counts,
+  `warnings` (code to count), `error_code` and `result` ids.
+- Provenance on every item (`source_items`): source (adapter), import timestamp, `external_id`,
+  `content_hash`, `processing_status`. **Dedupe** by (source, external id) or (source, content hash);
+  duplicates are counted in the job and not re-imported (so rejected proposals do not come back).
+- Files become a **Document** (filename label, mime, size, sha256, page count, extracted text) indexed
+  in FTS5. `GET /documents?q=` prefix search with `snippet`; `GET /documents/{id}` includes
+  `extracted_text` (render as plain text); `DELETE ?confirm=true` also removes its provenance record and
+  inbox proposals (tasks/events/notes already approved are kept, and the file can then be imported again).
+- **iCalendar** creates events directly (structured data): TZID and floating times, all-day, RRULE
+  (validated; DST-correct expansion), dedupe by UID. Reported, not guessed: `recurrence_override_skipped`,
+  `cancelled_event_skipped`, `recurrence_unsupported` (event kept once), `exdate_ignored`,
+  `timezone_unrecognized`, `end_defaulted` (60 minutes), `invalid_time_range`, `event_without_start`.
+  Re-importing a changed event with the same UID does not update it yet.
+- Everything else creates AI Inbox items with `status: pending_review` and no AI: a deterministic rule
+  proposes a **task** only for a line that literally contains exactly one date (ISO `2026-06-30`,
+  `30.06.2026` day-first, `30 June 2026`, `June 30, 2026`); the title is the line itself and the date is
+  kept as `deadline_date`. Otherwise one `unclassified` item is created with no invented fields.
+- `GET /inbox` (filters `status, classification`), `GET /inbox/{id}` (with `provenance`),
+  `PATCH /inbox/{id} {classification?, payload?}` (validated per kind: task, event, note; null removes a
+  field; changing the kind starts from that kind's fields, keeping `title`), `POST /inbox/{id}/approve
+  {allow_conflict?}` and `POST /inbox/{id}/reject`. Approval is the only way imported text becomes a task,
+  event or note and goes through the normal services (so an event that overlaps a fixed event returns
+  409 `schedule_conflict` unless confirmed). A `deadline_date` becomes 23:59 that day in the user's time
+  zone unless `deadline_at` is set; `unclassified` items must be classified first (409).
+  A resolved item cannot be edited, approved or rejected again (409).
+
+## Data management (export, backup, restore, delete)
+
+- `GET /data/export`: `application/zip` with `manifest.json` (format, app and schema version, row counts)
+  and `data/<table>.json` for every table. No session token or credential is included (credentials live
+  in the OS keychain; search indexes are rebuilt, not exported). Audited without content.
+- `POST /data/backups` makes a consistent copy with SQLite's online backup API into
+  `<data dir>/backups/backup-<UTC time>-<schema version>.db` (never overwrites); `GET /data/backups` lists.
+  Backups hold all your data; they stay inside the owner-only data directory.
+- `POST /data/restore {backup_name, confirm: true}`: the name must be a file this app created in the
+  backups folder (no client path is ever used); the backup must pass `integrity_check` and have the same
+  schema version as the running app (else 409 `schema_version_mismatch`). A `pre-restore-...` safety
+  backup of the current data is taken first, then the data is replaced and the app keeps running.
+- `POST /data/delete-all {confirm_phrase: "DELETE ALL MY DATA", delete_backups?: false}` deletes every
+  record, empties the search indexes, vacuums the file and starts a fresh workspace with one
+  `workspace.delete_all` audit entry (counts only). Backups are kept unless `delete_backups` is true.
+- All of these need the normal token and client headers and are audited without free text.
+
 ## Audit log and deletion
 
 - Every state change by a user, system (missed derivation) or later ASTA/adapter writes an `audit_logs`
   row (`actor, action, entity, entity_id, before, after`) and a `sync_records` change-log row.
-- Free-text fields (title, description, location, display name, note folder, tags, note body) are
+- Free-text fields (title, description, location, display name, note folder, tags, note body, category
+  name, file name, imported text, inbox proposals) are
   never stored in the audit log; they appear as `{"chars": n, "sha256": "<12 hex>"}`. Ids, enums,
   timestamps and numbers are stored as-is. Task history (`/tasks/{id}/history`) keeps field values and
   is deleted with the task.
 - Retention: the audit log is append-only for the application, has no automatic expiry, and is removed
-  only when the workspace is deleted (later phase). Deleting an item keeps its audit rows (without text).
+  only by `POST /data/delete-all` (one `workspace.delete_all` entry with counts is written afterwards). Deleting an item keeps its audit rows (without text).
 - Deleting a task audits each cascaded work session individually. SQLite runs with
   `secure_delete=ON` and a `wal_checkpoint(TRUNCATE)` follows every delete so removed text does not
   linger in the database file or WAL.

@@ -160,9 +160,24 @@ class ReadOnlyService(BaseService):
         return list(rows), total
 
     def audit(
-        self, entity: str | None, entity_id: str | None, actor: str | None, limit: int, offset: int
+        self,
+        entity: str | None,
+        entity_id: str | None,
+        actor: str | None,
+        limit: int,
+        offset: int,
+        *,
+        action: str | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
     ) -> tuple[list[AuditLog], int]:
         conds = [AuditLog.workspace_id == self.ctx.workspace_id]
+        if action:
+            conds.append(AuditLog.action == action)
+        if since:
+            conds.append(AuditLog.at >= since)
+        if until:
+            conds.append(AuditLog.at < until)
         if entity:
             conds.append(AuditLog.entity == entity)
         if entity_id:

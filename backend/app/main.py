@@ -12,12 +12,25 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import __version__
-from app.api import misc, notes, schedule, tasks
+from app.api import (
+    categories,
+    data,
+    documents,
+    imports,
+    inbox,
+    misc,
+    notes,
+    reminders,
+    schedule,
+    suggestions,
+    tasks,
+)
 from app.clock import Clock, SystemClock
 from app.config import Settings
 from app.db.session import make_engine, run_migrations
 from app.domain.errors import DomainError
 from app.errors import AppError
+from app.ingestion.base import IngestError
 from app.security.acl import secure_data_dir
 from app.security.logging import install_redaction
 from app.security.middleware import AuthMiddleware, GuardMiddleware
@@ -74,6 +87,10 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
         return _error(exc.status_code, exc.code, exc.message, exc.details)
 
+    @app.exception_handler(IngestError)
+    async def _ingest_error(_: Request, exc: IngestError) -> JSONResponse:
+        return _error(exc.status_code, exc.code, exc.message, exc.details)
+
     @app.exception_handler(DomainError)
     async def _domain_error(_: Request, exc: DomainError) -> JSONResponse:
         return _error(DOMAIN_STATUS.get(exc.code, 422), exc.code, exc.message, exc.details)
@@ -95,7 +112,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     app.include_router(misc.health, prefix=prefix)
     for router in (
         tasks.router, schedule.sessions, schedule.events, schedule.calendar,
-        notes.router, misc.router,
+        notes.router, suggestions.router, categories.router, reminders.router,
+        documents.router, imports.router, inbox.router, data.router, misc.router,
     ):  # fmt: skip
         app.include_router(router, prefix=prefix)
 

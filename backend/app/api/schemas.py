@@ -14,7 +14,17 @@ from pydantic import (
     model_validator,
 )
 
-from app.domain.enums import Locale, Priority, SessionStatus, TaskKind, TaskStatus, WeekStart
+from app.domain.enums import (
+    Locale,
+    Priority,
+    ReminderStatus,
+    ReminderTarget,
+    SessionStatus,
+    TaskKind,
+    TaskStatus,
+    TimeOfDay,
+    WeekStart,
+)
 from app.domain.errors import DomainError
 from app.domain.recurrence import get_zone, validate_rrule
 
@@ -93,6 +103,7 @@ class TaskCreate(In):
     description: str = Field(default="", max_length=10_000)
     priority: Priority = Priority.MEDIUM
     category: Short | None = None
+    category_id: str | None = Field(default=None, max_length=36)
     deadline_at: UtcDt | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, le=60 * 24 * 30)
     recurrence_rule: str | None = Field(default=None, max_length=500)
@@ -109,6 +120,7 @@ class TaskUpdate(In):
     description: str | None = Field(default=None, max_length=10_000)
     priority: Priority | None = None
     category: Short | None = None
+    category_id: str | None = Field(default=None, max_length=36)
     deadline_at: UtcDt | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, le=60 * 24 * 30)
     recurrence_rule: str | None = Field(default=None, max_length=500)
@@ -133,6 +145,7 @@ class TaskOut(Out):
     description: str
     priority: Priority
     category: str | None
+    category_id: str | None
     status: TaskStatus
     deadline_at: UtcDt | None
     estimated_minutes: int | None
@@ -218,6 +231,7 @@ class EventBase(In):
     recurrence_rule: str | None = Field(default=None, max_length=500)
     is_fixed: bool = True
     category: Short | None = None
+    category_id: str | None = Field(default=None, max_length=36)
     timezone: str | None = None
     allow_conflict: bool = False
 
@@ -247,6 +261,7 @@ class EventUpdate(In):
     recurrence_rule: str | None = Field(default=None, max_length=500)
     is_fixed: bool | None = None
     category: Short | None = None
+    category_id: str | None = Field(default=None, max_length=36)
     timezone: str | None = None
     allow_conflict: bool = False
 
@@ -265,6 +280,7 @@ class EventOut(Out):
     recurrence_rule: str | None
     is_fixed: bool
     category: str | None
+    category_id: str | None
     timezone: str | None
     created_at: UtcDt
     updated_at: UtcDt
@@ -344,6 +360,7 @@ class PreferencesUpdate(In):
     work_end: HHMM | None = None
     work_days: list[Annotated[int, Field(ge=1, le=7)]] | None = Field(default=None, max_length=7)
     buffer_minutes: int | None = Field(default=None, ge=0, le=240)
+    preferred_time_of_day: TimeOfDay | None = None
 
     _chk_tz = field_validator("timezone")(_zone)
 
@@ -364,6 +381,7 @@ class PreferencesOut(Out):
     work_end: str
     work_days: list[int]
     buffer_minutes: int
+    preferred_time_of_day: TimeOfDay
     updated_at: UtcDt
 
 
@@ -483,18 +501,6 @@ class SourceOut(GenericRow):
     status: str
 
 
-class DocumentOut(GenericRow):
-    filename: str
-    mime: str
-    size_bytes: int
-
-
-class InboxOut(GenericRow):
-    classification: str
-    status: str
-    proposed_payload: dict[str, Any]
-
-
 class MemoryOut(GenericRow):
     kind: str
     content: str
@@ -511,3 +517,324 @@ class HealthOut(BaseModel):
     version: str
     ai: Literal["not_connected"]
     database: Literal["ok"]
+
+
+# ---- categories -------------------------------------------------------------------------
+ColorToken = Literal[
+    "category-1", "category-2", "category-3", "category-4",
+    "category-5", "category-6", "category-7", "category-8",
+]  # fmt: skip
+IconName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,31}$")]
+
+
+class CategoryCreate(In):
+    name: Short
+    color_token: ColorToken | None = None
+    icon: IconName | None = None
+
+
+class CategoryUpdate(In):
+    name: Short | None = None
+    color_token: ColorToken | None = None
+    icon: IconName | None = None
+
+    @model_validator(mode="after")
+    def _no_null_required(self) -> "CategoryUpdate":
+        for name in ("name", "color_token"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} cannot be null")
+        return self
+
+
+class CategoryOut(Out):
+    id: str
+    name: str
+    color_token: ColorToken
+    icon: str | None
+    created_at: UtcDt
+    updated_at: UtcDt
+
+
+# ---- reminders --------------------------------------------------------------------------
+MAX_OFFSET_MINUTES = 60 * 24 * 365
+
+
+class ReminderCreate(In):
+    target_type: ReminderTarget
+    target_id: str = Field(max_length=36)
+    offset_minutes: int | None = Field(default=None, ge=0, le=MAX_OFFSET_MINUTES)
+    remind_at: UtcDt | None = None
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "ReminderCreate":
+        if (self.offset_minutes is None) == (self.remind_at is None):
+            raise ValueError("provide exactly one of offset_minutes or remind_at")
+        return self
+
+
+class ReminderUpdate(In):
+    offset_minutes: int | None = Field(default=None, ge=0, le=MAX_OFFSET_MINUTES)
+    remind_at: UtcDt | None = None
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "ReminderUpdate":
+        if (self.offset_minutes is None) == (self.remind_at is None):
+            raise ValueError("provide exactly one of offset_minutes or remind_at")
+        return self
+
+
+class ReminderSnooze(In):
+    minutes: int | None = Field(default=None, ge=1, le=60 * 24 * 14)
+    until: UtcDt | None = None
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "ReminderSnooze":
+        if (self.minutes is None) == (self.until is None):
+            raise ValueError("provide exactly one of minutes or until")
+        return self
+
+
+class ReminderOut(Out):
+    id: str
+    target_type: ReminderTarget
+    target_id: str
+    offset_minutes: int | None
+    remind_at: UtcDt | None
+    channel: str
+    status: ReminderStatus
+    snoozed_until: UtcDt | None
+    dismissed_at: UtcDt | None
+    trigger_at: UtcDt | None  # when it fires (None if its item or anchor no longer exists)
+    created_at: UtcDt
+    updated_at: UtcDt
+
+
+class DueReminderOut(ReminderOut):
+    due_at: UtcDt  # trigger_at, or snoozed_until if later
+    title: str | None
+
+
+class ReminderList(BaseModel):
+    items: list[ReminderOut]
+    total: int
+
+
+class DueReminderList(BaseModel):
+    until: UtcDt
+    items: list[DueReminderOut]
+
+
+# ---- scheduling suggestions -------------------------------------------------------------
+class SuggestIn(In):
+    task_id: str = Field(max_length=36)
+    start: UtcDt | None = None  # default now; never earlier than now
+    end: UtcDt | None = None  # default the task deadline; never later than the deadline
+    remaining_minutes: int | None = Field(default=None, ge=1, le=60 * 24 * 30)
+    min_session_minutes: int = Field(default=30, ge=5, le=240)
+    max_session_minutes: int = Field(default=120, ge=5, le=480)
+    buffer_minutes: int | None = Field(default=None, ge=0, le=240)
+    slot_minutes: Slot | None = None
+    preferred_time_of_day: TimeOfDay | None = None
+    horizon_days: int = Field(default=14, ge=1, le=90)  # search window when there is no deadline
+
+    @model_validator(mode="after")
+    def _bounds(self) -> "SuggestIn":
+        if self.max_session_minutes < self.min_session_minutes:
+            raise ValueError("max_session_minutes must be at least min_session_minutes")
+        if self.start and self.end and self.end <= self.start:
+            raise ValueError("end must be after start")
+        return self
+
+
+class ProposalOut(BaseModel):
+    start_at: UtcDt
+    end_at: UtcDt
+    minutes: int
+
+
+class InfeasibilityOut(BaseModel):
+    requested_minutes: int
+    proposed_minutes: int
+    shortfall_minutes: int
+    available_minutes: int
+    longest_block_minutes: int
+    reasons: list[str]
+
+
+class SuggestOut(BaseModel):
+    task_id: str
+    status: Literal["complete", "partial", "infeasible", "nothing_to_schedule"]
+    estimated_minutes: int | None
+    already_planned_minutes: int  # completed or still-planned sessions counted against the estimate
+    remaining_minutes: int
+    proposed_minutes: int
+    slot_minutes: int
+    window_start: UtcDt
+    window_end: UtcDt
+    deadline_at: UtcDt | None
+    proposals: list[ProposalOut]
+    infeasibility: InfeasibilityOut | None = None
+
+
+class ConfirmSession(In):
+    start_at: UtcDt
+    end_at: UtcDt
+
+
+class ConfirmIn(In):
+    task_id: str = Field(max_length=36)
+    sessions: list[ConfirmSession] = Field(min_length=1, max_length=50)
+
+
+class ConfirmOut(BaseModel):
+    created: list[SessionOut]
+
+
+# ---- documents and imports --------------------------------------------------------------
+class DocumentOut(Out):
+    id: str
+    filename: str
+    mime: str
+    size_bytes: int
+    sha256: str
+    page_count: int | None
+    truncated: bool
+    source_item_id: str | None
+    created_at: UtcDt
+    updated_at: UtcDt
+    snippet: str | None = None  # search hit context; untrusted text, render as plain text
+
+
+class DocumentDetail(DocumentOut):
+    extracted_text: str  # untrusted imported text: render as plain text, never as HTML
+
+
+class DocumentList(BaseModel):
+    items: list[DocumentOut]
+    total: int
+
+
+class AdapterOut(BaseModel):
+    kind: str
+    display_name: str
+    capabilities: list[str]
+    extensions: list[str]
+
+
+class AdaptersOut(BaseModel):
+    max_upload_bytes: int
+    adapters: list[AdapterOut]
+
+
+class ImportTextIn(In):
+    kind: Literal["manual", "pasted_text"] = "pasted_text"
+    title: str | None = Field(default=None, max_length=200)
+    text: str = Field(min_length=1, max_length=500_000)
+
+
+class ImportJobOut(Out):
+    id: str
+    adapter: str
+    status: Literal["processing", "completed", "partial", "failed"]
+    label: str
+    size_bytes: int
+    content_hash: str
+    items_total: int
+    items_created: int
+    items_duplicate: int
+    items_failed: int
+    warnings: dict[str, int]
+    result: dict[str, Any]  # ids only: documents, events, inbox
+    error_code: str | None
+    started_at: UtcDt
+    finished_at: UtcDt | None
+
+
+class ImportJobList(BaseModel):
+    items: list[ImportJobOut]
+    total: int
+
+
+# ---- AI Inbox ---------------------------------------------------------------------------
+InboxKind = Literal["task", "event", "note", "unclassified"]
+
+
+class ProvenanceOut(BaseModel):
+    source: str
+    external_id: str | None
+    content_hash: str
+    imported_at: UtcDt
+    processing_status: str
+    job_id: str | None
+
+
+class InboxOut(Out):
+    id: str
+    classification: InboxKind
+    status: Literal["pending_review", "approved", "rejected"]
+    title: str
+    proposed_payload: dict[str, Any]  # untrusted text inside; render as plain text
+    evidence: dict[str, Any]
+    confidence: float | None
+    document_id: str | None
+    source_item_id: str | None
+    provenance: ProvenanceOut | None
+    resolved_entity: str | None
+    resolved_id: str | None
+    resolved_at: UtcDt | None
+    created_at: UtcDt
+    updated_at: UtcDt
+
+
+class InboxList(BaseModel):
+    items: list[InboxOut]
+    total: int
+
+
+class InboxEdit(In):
+    classification: InboxKind | None = None
+    payload: dict[str, Any] | None = None  # merged into the proposal; null removes a field
+
+
+class InboxApproveIn(In):
+    allow_conflict: bool = False
+
+
+class InboxApproveOut(BaseModel):
+    item: InboxOut
+    created_entity: Literal["task", "event", "note"]
+    created_id: str
+
+
+# ---- data management --------------------------------------------------------------------
+class BackupOut(BaseModel):
+    name: str
+    kind: Literal["backup", "pre-restore"]
+    schema_version: str
+    size_bytes: int
+    created_at: UtcDt
+
+
+class BackupList(BaseModel):
+    items: list[BackupOut]
+
+
+class RestoreIn(In):
+    backup_name: str = Field(min_length=1, max_length=120)
+    confirm: bool = False  # must be true: restoring replaces all current data
+
+
+class RestoreOut(BaseModel):
+    restored: str
+    safety_backup: str
+    schema_version: str
+
+
+class DeleteAllIn(In):
+    confirm_phrase: str = Field(max_length=100)
+    delete_backups: bool = False
+
+
+class DeleteAllOut(BaseModel):
+    deleted_rows: dict[str, int]
+    backups_deleted: int

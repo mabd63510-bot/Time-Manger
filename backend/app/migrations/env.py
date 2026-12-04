@@ -10,7 +10,7 @@ target_metadata = Base.metadata
 
 def include_object(obj, name, type_, reflected, compare_to):  # noqa: ANN001, ANN201
     # The FTS5 virtual table and its shadow tables are managed by raw SQL in migrations.
-    return not (type_ == "table" and name and name.startswith("notes_fts"))
+    return not (type_ == "table" and name and name.startswith(("notes_fts", "documents_fts")))
 
 
 def run() -> None:

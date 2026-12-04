@@ -13,6 +13,8 @@ Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 HEALTH_PATH = "/api/v1/health"
+UPLOAD_PATH = "/api/v1/imports/files"
+UPLOAD_OVERHEAD = 4096
 CLIENT_HEADER = b"x-time-manger-client"
 CLIENT_VALUE = b"web"
 
@@ -51,6 +53,7 @@ class GuardMiddleware:
         self.hosts = settings.allowed_hosts
         self.origins = set(settings.origins)
         self.max_body = settings.max_body_bytes
+        self.max_upload = settings.max_upload_bytes + UPLOAD_OVERHEAD
         self.forwarded = settings.forwarded_hosts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -74,8 +77,11 @@ class GuardMiddleware:
         if origin is not None and origin.decode("latin-1") not in self.origins:
             await _reply(send, 403, "origin_not_allowed", "Origin not allowed.")
             return
+        # Only the file-upload endpoint may carry a large body (its own, separate limit).
+        is_upload = scope["method"] == "POST" and scope["path"] == UPLOAD_PATH
+        max_body = self.max_upload if is_upload else self.max_body
         length = _header(scope, b"content-length")
-        if length is not None and length.isdigit() and int(length) > self.max_body:
+        if length is not None and length.isdigit() and int(length) > max_body:
             await _reply(send, 413, "payload_too_large", "Request body too large.")
             return
 
@@ -88,7 +94,7 @@ class GuardMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_body:
+                if received > max_body:
                     too_large = True
                     raise BodyTooLarge
             return message

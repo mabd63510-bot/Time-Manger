@@ -1,4 +1,4 @@
-﻿[project]
+[project]
 name = "time-manger-backend"
 version = "0.1.0"
 description = "Time Manger local backend (FastAPI + SQLite). Binds to 127.0.0.1 only."

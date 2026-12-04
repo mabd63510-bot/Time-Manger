@@ -1,0 +1,261 @@
+"""Reminders on tasks, work sessions, events and deadlines (deterministic due computation).
+
+A reminder fires at an absolute ``remind_at`` or ``offset_minutes`` before its anchor: a task or
+deadline reminder anchors on the task's ``deadline_at``, a work-session reminder on the session
+start, an event reminder on the event start. For recurring events the next occurrence at or after
+the reminder's baseline (creation, or the last dismissal) is used, so dismissing rolls it forward.
+"""
+
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+
+from app.db.models import CalendarEvent, Reminder, Task, WorkSession
+from app.domain.enums import ReminderStatus, ReminderTarget, SessionStatus, TaskStatus
+from app.domain.errors import DomainError
+from app.domain.recurrence import expand_occurrences
+from app.errors import Conflict, NotFound, ValidationFailed
+from app.services.base import BaseService, snapshot
+
+RECURRING_HORIZON = timedelta(days=400)
+SCAN_LIMIT = 5000
+_DONE_TASK = (TaskStatus.COMPLETED, TaskStatus.CANCELED)
+_DONE_SESSION = (SessionStatus.COMPLETED, SessionStatus.CANCELED)
+
+
+def purge_reminders(svc: BaseService, targets: list[tuple[str, str]]) -> None:
+    """Delete (and audit) reminders of deleted items; ``targets`` are (target_type, id) pairs."""
+    for target_type, target_id in targets:
+        rows = svc.s.scalars(
+            select(Reminder).where(
+                Reminder.workspace_id == svc.ctx.workspace_id,
+                Reminder.target_type == target_type,
+                Reminder.target_id == target_id,
+            )
+        ).all()
+        for rem in rows:
+            svc.record("delete", "reminder", rem.id, snapshot(rem), None)
+            svc.s.delete(rem)
+
+
+class ReminderService(BaseService):
+    # ---- lookups -------------------------------------------------------------------------
+    def get(self, reminder_id: str) -> Reminder:
+        rem = self.get_scoped(Reminder, reminder_id)
+        if rem is None:
+            raise NotFound("Reminder not found")
+        return rem
+
+    def _target(
+        self, target_type: str, target_id: str
+    ) -> Task | WorkSession | CalendarEvent | None:
+        model = {
+            ReminderTarget.TASK: Task,
+            ReminderTarget.DEADLINE: Task,
+            ReminderTarget.WORK_SESSION: WorkSession,
+            ReminderTarget.EVENT: CalendarEvent,
+        }[ReminderTarget(target_type)]
+        return self.get_scoped(model, target_id)
+
+    def _finished(self, rem: Reminder, target: Any) -> bool:
+        if isinstance(target, Task):
+            return target.status in _DONE_TASK
+        if isinstance(target, WorkSession):
+            return target.status in _DONE_SESSION
+        return False
+
+    def title_of(self, rem: Reminder) -> str | None:
+        target = self._target(rem.target_type, rem.target_id)
+        if isinstance(target, WorkSession):
+            task = self.get_scoped(Task, target.task_id)
+            return task.title if task else None
+        return getattr(target, "title", None)
+
+    # ---- trigger computation -------------------------------------------------------------
+    def _anchor(self, target: Any) -> datetime | None:
+        if isinstance(target, Task):
+            return target.deadline_at
+        return target.start_at
+
+    def trigger_at(self, rem: Reminder) -> datetime | None:
+        """When the reminder fires next (None if its target or anchor is gone)."""
+        if rem.remind_at is not None:
+            return rem.remind_at
+        assert rem.offset_minutes is not None
+        target = self._target(rem.target_type, rem.target_id)
+        if target is None:
+            return None
+        offset = timedelta(minutes=rem.offset_minutes)
+        if isinstance(target, CalendarEvent) and target.recurrence_rule:
+            return self._recurring_trigger(rem, target, offset)
+        anchor = self._anchor(target)
+        return None if anchor is None else anchor - offset
+
+    def _recurring_trigger(
+        self, rem: Reminder, ev: CalendarEvent, offset: timedelta
+    ) -> datetime | None:
+        assert ev.recurrence_rule is not None
+        baseline = rem.dismissed_at or rem.created_at
+        lo = baseline + offset
+        try:
+            occurrences = expand_occurrences(
+                ev.recurrence_rule, ev.start_at, ev.end_at, ev.timezone or self.user_zone().key,
+                lo, lo + RECURRING_HORIZON,
+            )  # fmt: skip
+        except (DomainError, OverflowError, ValueError):
+            return None
+        for start, _ in occurrences:
+            trigger = start - offset
+            if trigger > baseline or (rem.dismissed_at is None and trigger >= baseline):
+                return trigger
+        return None
+
+    def view(self, rem: Reminder) -> dict[str, Any]:
+        out = {c.key: getattr(rem, c.key) for c in Reminder.__table__.columns}
+        out["trigger_at"] = self.trigger_at(rem)
+        return out
+
+    # ---- queries -------------------------------------------------------------------------
+    def list_reminders(
+        self,
+        *,
+        target_type: str | None,
+        target_id: str | None,
+        status: str | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[Reminder], int]:
+        conds = [Reminder.workspace_id == self.ctx.workspace_id]
+        if target_type:
+            conds.append(Reminder.target_type == target_type)
+        if target_id:
+            conds.append(Reminder.target_id == target_id)
+        if status:
+            conds.append(Reminder.status == status)
+        total = self.s.scalar(select(func.count()).select_from(Reminder).where(*conds)) or 0
+        rows = self.s.scalars(
+            select(Reminder)
+            .where(*conds)
+            .order_by(Reminder.created_at, Reminder.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(rows), total
+
+    def due(self, until: datetime, limit: int) -> list[dict[str, Any]]:
+        """Reminders whose time is at or before ``until``, oldest first.
+
+        Excluded: dismissed reminders (except those on recurring events, which roll to the next
+        occurrence), reminders whose item is completed or canceled, and reminders whose item or
+        anchor no longer exists. A snoozed reminder becomes due again at ``snoozed_until``.
+        """
+        rows = self.s.scalars(
+            select(Reminder)
+            .where(Reminder.workspace_id == self.ctx.workspace_id)
+            .order_by(Reminder.created_at, Reminder.id)
+            .limit(SCAN_LIMIT)
+        )
+        out: list[dict[str, Any]] = []
+        for rem in rows:
+            target = self._target(rem.target_type, rem.target_id)
+            if target is None or self._finished(rem, target):
+                continue
+            recurring = isinstance(target, CalendarEvent) and bool(target.recurrence_rule)
+            if rem.status == ReminderStatus.DISMISSED and not (
+                recurring and rem.offset_minutes is not None
+            ):
+                continue
+            trigger = self.trigger_at(rem)
+            if trigger is None:
+                continue
+            due_at = trigger
+            if rem.status == ReminderStatus.SNOOZED and rem.snoozed_until is not None:
+                due_at = max(trigger, rem.snoozed_until)
+            if due_at <= until:
+                item = self.view(rem)
+                item["due_at"] = due_at
+                item["title"] = self.title_of(rem)
+                out.append(item)
+        out.sort(key=lambda i: (i["due_at"], i["id"]))
+        return out[:limit]
+
+    # ---- commands ------------------------------------------------------------------------
+    def _check_anchor(self, target_type: str, target: Any, offset: int | None) -> None:
+        if offset is None:
+            return
+        if self._anchor(target) is None:
+            raise ValidationFailed(
+                f"A relative reminder on a {target_type} needs the task to have a deadline_at."
+            )
+
+    def create(self, data: dict[str, Any]) -> Reminder:
+        target = self._target(data["target_type"], data["target_id"])
+        if target is None:
+            raise NotFound("Reminder target not found")
+        self._check_anchor(str(data["target_type"]), target, data.get("offset_minutes"))
+        rem = self.add(
+            Reminder,
+            target_type=str(data["target_type"]),
+            target_id=data["target_id"],
+            offset_minutes=data.get("offset_minutes"),
+            remind_at=data.get("remind_at"),
+            channel="in_app",
+            status=ReminderStatus.ACTIVE,
+        )
+        self.s.flush()
+        self.record("create", "reminder", rem.id, None, snapshot(rem))
+        self.s.commit()
+        return rem
+
+    def update(self, reminder_id: str, changes: dict[str, Any]) -> Reminder:
+        rem = self.get(reminder_id)
+        before = snapshot(rem)
+        if changes.get("offset_minutes") is not None:
+            target = self._target(rem.target_type, rem.target_id)
+            if target is None:
+                raise NotFound("Reminder target not found")
+            self._check_anchor(rem.target_type, target, changes["offset_minutes"])
+            rem.offset_minutes, rem.remind_at = changes["offset_minutes"], None
+        elif changes.get("remind_at") is not None:
+            rem.remind_at, rem.offset_minutes = changes["remind_at"], None
+        rem.status = ReminderStatus.ACTIVE  # rescheduling re-arms it
+        rem.snoozed_until = rem.dismissed_at = None
+        rem.updated_at = self.ctx.now
+        self.s.flush()
+        self.record("update", "reminder", rem.id, before, snapshot(rem))
+        self.s.commit()
+        return rem
+
+    def dismiss(self, reminder_id: str) -> Reminder:
+        rem = self.get(reminder_id)
+        before = snapshot(rem)
+        rem.status = ReminderStatus.DISMISSED
+        rem.dismissed_at = self.ctx.now
+        rem.snoozed_until = None
+        rem.updated_at = self.ctx.now
+        self.record("dismiss", "reminder", rem.id, before, snapshot(rem))
+        self.s.commit()
+        return rem
+
+    def snooze(self, reminder_id: str, minutes: int | None, until: datetime | None) -> Reminder:
+        rem = self.get(reminder_id)
+        if rem.status == ReminderStatus.DISMISSED:
+            raise Conflict("A dismissed reminder cannot be snoozed.", code="invalid_reminder_state")
+        target = minutes and self.ctx.now + timedelta(minutes=minutes) or until
+        assert target is not None
+        if target <= self.ctx.now:
+            raise ValidationFailed("Snooze time must be in the future.")
+        before = snapshot(rem)
+        rem.status = ReminderStatus.SNOOZED
+        rem.snoozed_until = target
+        rem.updated_at = self.ctx.now
+        self.record("snooze", "reminder", rem.id, before, snapshot(rem))
+        self.s.commit()
+        return rem
+
+    def delete(self, reminder_id: str) -> None:
+        rem = self.get(reminder_id)
+        self.record("delete", "reminder", rem.id, snapshot(rem), None)
+        self.s.delete(rem)
+        self.s.commit()

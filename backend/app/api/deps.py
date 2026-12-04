@@ -6,6 +6,7 @@ from fastapi import Depends, Query, Request
 from sqlalchemy.orm import Session
 
 from app.api.schemas import UtcDt
+from app.config import Settings
 from app.errors import ConfirmationRequired, ValidationFailed
 from app.services.base import Ctx
 
@@ -19,6 +20,13 @@ def get_ctx(request: Request) -> Iterator[Ctx]:
 
 
 CtxDep = Annotated[Ctx, Depends(get_ctx)]
+
+
+def get_settings(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+SettingsDep = Annotated[Settings, Depends(get_settings)]
 
 
 def confirm_required(confirm: Annotated[bool, Query()] = False) -> None:

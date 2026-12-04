@@ -1,0 +1,137 @@
+"""Upgrades keep existing user data (foreign-key cascades must not fire during rebuilds)."""
+
+from sqlalchemy import text
+
+from app.db.session import make_engine, run_migrations
+
+NOW = "2026-06-01 10:00:00"
+
+
+def seed_0001(engine) -> None:
+    n = {"n": NOW}
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "insert into workspaces (id, name, created_at, updated_at) values ('w1','L',:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into tasks (id, workspace_id, kind, title, description, priority, category,"
+                " status, created_at, updated_at) values "
+                "('t1','w1','task','A','','medium','Study','pending',:n,:n), "
+                "('t2','w1','task','B','','medium',NULL,'pending',:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into work_sessions (id, workspace_id, task_id, start_at, end_at, status,"
+                " created_at, updated_at) values ('s1','w1','t1',:n,:n,'planned',:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into task_history (id, workspace_id, task_id, field, actor, at,"
+                " created_at, updated_at) values ('h1','w1','t1','created','user',:n,:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into calendar_events (id, workspace_id, title, description, start_at,"
+                " end_at, all_day, is_fixed, category, created_at, updated_at) values "
+                "('e1','w1','E','',:n,:n,0,1,'Study',:n,:n), "
+                "('e2','w1','F','',:n,:n,0,1,'Social',:n,:n)"
+            ),
+            n,
+        )
+
+
+def test_upgrade_from_0001_keeps_rows_and_backfills_categories(tmp_path):
+    engine = make_engine(tmp_path / "old.db")
+    run_migrations(engine, "0001_initial")
+    seed_0001(engine)
+    run_migrations(engine)
+    with engine.connect() as c:
+        assert c.execute(text("select count(*) from work_sessions")).scalar() == 1
+        assert c.execute(text("select count(*) from task_history")).scalar() == 1
+        assert c.execute(text("select count(*) from tasks")).scalar() == 2
+        cats = dict(c.execute(text("select name, color_token from categories")).fetchall())
+        assert cats == {"Social": "category-1", "Study": "category-2"}
+        row = c.execute(
+            text("select t.category, c.name from tasks t join categories c on c.id=t.category_id")
+        ).fetchall()
+        assert row == [("Study", "Study")]
+        assert c.execute(text("select category_id from tasks where id='t2'")).scalar() is None
+        linked = c.execute(
+            text("select count(*) from calendar_events e join categories c on c.id=e.category_id")
+        ).scalar()
+        assert linked == 2
+    engine.dispose()
+
+
+def test_upgrade_keeps_documents_inbox_and_provenance(tmp_path):
+    engine = make_engine(tmp_path / "old2.db")
+    run_migrations(engine, "0001_initial")
+    n = {"n": NOW}
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "insert into workspaces (id, name, created_at, updated_at) values ('w1','L',:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into source_items (id, workspace_id, adapter, content_hash, imported_at,"
+                " processing_status, created_at, updated_at) values ('si1','w1','manual','h1',:n,"
+                "'received',:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into documents (id, workspace_id, filename, mime, size_bytes, sha256,"
+                " source_item_id, created_at, updated_at) values ('d1','w1','old.pdf','',1,'',"
+                "'si1',:n,:n)"
+            ),
+            n,
+        )
+        c.execute(
+            text(
+                "insert into inbox_items (id, workspace_id, source_item_id, classification,"
+                " proposed_payload, status, created_at, updated_at) values ('i1','w1','si1',"
+                "'task','{}','proposed',:n,:n)"
+            ),
+            n,
+        )
+    run_migrations(engine)
+    with engine.connect() as c:
+        row = c.execute(text("select adapter, kind, text, meta from source_items")).one()
+        assert tuple(row) == ("manual", "text", "", "{}")
+        assert c.execute(text("select status, evidence from inbox_items")).one() == (
+            "pending_review", "{}",
+        )  # fmt: skip
+        doc = c.execute(text("select filename, extracted_text, truncated from documents")).one()
+        assert tuple(doc) == ("old.pdf", "", 0)
+        hits = c.execute(text("select doc_id from documents_fts where documents_fts match 'old'"))
+        assert hits.fetchall() == [("d1",)]  # existing documents are indexed by the migration
+    engine.dispose()
+
+
+def test_downgrade_to_base_from_head_after_data(tmp_path):
+    from app.db.session import run_downgrade
+
+    engine = make_engine(tmp_path / "down.db")
+    run_migrations(engine)
+    run_downgrade(engine, "0001_initial")
+    with engine.connect() as c:
+        cols = {r[1] for r in c.execute(text("pragma table_info(tasks)"))}
+        assert "category_id" not in cols and "reminders" not in {
+            r[0] for r in c.execute(text("select name from sqlite_master"))
+        }
+    run_migrations(engine)  # and back up again
+    engine.dispose()

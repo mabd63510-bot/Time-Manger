@@ -11,6 +11,7 @@ from app.domain.transitions import check_session_transition, is_session_overdue
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.scheduling.intervals import Interval
 from app.services.base import BaseService, snapshot
+from app.services.reminders import purge_reminders
 from app.services.schedule import ScheduleService
 from app.services.tasks import TaskService
 
@@ -157,6 +158,7 @@ class SessionService(BaseService):
     def delete(self, session_id: str) -> None:
         ws = self.get(session_id)
         self.record("delete", "work_session", ws.id, snapshot(ws), None)
+        purge_reminders(self, [("work_session", ws.id)])
         self.s.delete(ws)
         self.s.commit()
         self.checkpoint()

@@ -25,6 +25,7 @@ def list_tasks(
     status: TaskStatus | None = None,
     priority: Priority | None = None,
     category: Annotated[str | None, Query(max_length=64)] = None,
+    category_id: Annotated[str | None, Query(max_length=36)] = None,
     parent_id: Annotated[str | None, Query(max_length=36)] = None,
     due_start: UtcDt | None = None,
     due_end: UtcDt | None = None,
@@ -32,7 +33,8 @@ def list_tasks(
     offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> TaskList:
     rows, total = TaskService(ctx).list_tasks(
-        status=status, priority=priority, category=category, parent_id=parent_id,
+        status=status, priority=priority, category=category, category_id=category_id,
+        parent_id=parent_id,
         due_start=due_start, due_end=due_end, limit=limit, offset=offset,
     )  # fmt: skip
     return TaskList(items=[TaskOut.model_validate(r) for r in rows], total=total)
