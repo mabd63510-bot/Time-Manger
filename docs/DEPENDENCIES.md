@@ -31,34 +31,34 @@ Legend: ✅ permissive, compatible with commercial closed-source distribution ·
 
 | Package | Purpose | License | Commercial | Verified |
 |---|---|---|---|---|
-| React, React DOM | UI | MIT | ✅ | No |
-| TypeScript | Language | Apache-2.0 | ✅ | No |
-| Vite | Build/dev server | MIT | ✅ | No |
-| Tailwind CSS v4 | Styling | MIT | ✅ | No |
-| shadcn/ui (copied components) + Radix UI primitives | Components | MIT | ✅ | No |
-| FullCalendar **Standard** (core, daygrid, timegrid, interaction, list, rrule) | Calendar | MIT | ✅ | No |
+| React, React DOM | UI | MIT | ✅ | 2026-12-04 |
+| TypeScript | Language | Apache-2.0 | ✅ | 2026-12-04 |
+| Vite | Build/dev server | MIT | ✅ | 2026-12-04 |
+| Tailwind CSS v4 | Styling | MIT | ✅ | 2026-12-04 |
+| shadcn/ui (copied components) + Radix UI primitives | Components | MIT | ✅ | 2026-12-04 |
+| FullCalendar **Standard** (core, daygrid, timegrid, interaction, list, rrule) | Calendar | MIT | ✅ | 2026-12-04 |
 | FullCalendar **Premium** (timeline, resource views) | — | Commercial license | ❌ Not used | — |
-| lucide-react | Icons | ISC | ✅ | No |
+| lucide-react | Icons | ISC | ✅ | 2026-12-04 |
 | rrule (JS) | Recurrence | BSD-3-Clause | ✅ | No |
 | TanStack Query | Server state | MIT | ✅ | No |
-| i18next + react-i18next | i18n | MIT | ✅ | No |
-| Inter, Noto Sans Hebrew, Noto Sans Arabic | Fonts (self-hosted) | SIL OFL 1.1 | ✅ | No |
+| i18next + react-i18next | i18n | MIT | ✅ | 2026-12-04 |
+| Inter, Noto Sans Hebrew, Noto Sans Arabic | Fonts (self-hosted) | SIL OFL 1.1 | ✅ | 2026-12-04 |
 
 ### Backend
 
 | Package | Purpose | License | Commercial | Verified |
 |---|---|---|---|---|
-| FastAPI | API | MIT | ✅ | No |
-| Uvicorn | ASGI server | BSD-3-Clause | ✅ | No |
-| Pydantic v2 | Validation | MIT | ✅ | No |
-| SQLAlchemy 2 | ORM | MIT | ✅ | No |
-| Alembic | Migrations | MIT | ✅ | No |
-| SQLite (stdlib sqlite3) + FTS5 | Database | Public domain | ✅ | No |
+| FastAPI | API | MIT | ✅ | 2026-12-04 |
+| Uvicorn | ASGI server | BSD-3-Clause | ✅ | 2026-12-04 |
+| Pydantic v2 | Validation | MIT | ✅ | 2026-12-04 |
+| SQLAlchemy 2 | ORM | MIT | ✅ | 2026-12-04 |
+| Alembic | Migrations | MIT | ✅ | 2026-12-04 |
+| SQLite (stdlib sqlite3) + FTS5 | Database | Public domain | ✅ | 2026-12-04 |
 | sqlite-vec | Vector search | MIT / Apache-2.0 | ✅ | No |
-| python-dateutil | RRULE, dates | Apache-2.0 / BSD | ✅ | No |
+| python-dateutil | RRULE, dates | BSD-3-Clause / Apache-2.0 (dual) | ✅ | 2026-12-04 |
 | keyring | OS credential storage | MIT | ✅ | No |
 | platformdirs | Data directories | MIT | ✅ | No |
-| httpx | HTTP client | BSD-3-Clause | ✅ | No |
+| httpx | HTTP client | BSD-3-Clause | ✅ | 2026-12-04 |
 | icalendar | iCal parsing | BSD-2-Clause | ✅ | No |
 | pypdf | PDF text | BSD-3-Clause | ✅ | No |
 | **PyMuPDF** | PDF | **AGPL-3.0 / commercial** | ❌ Avoid | — |
@@ -82,14 +82,14 @@ Legend: ✅ permissive, compatible with commercial closed-source distribution ·
 
 | Package | License | Commercial | Verified |
 |---|---|---|---|
-| Vitest | MIT | ✅ | No |
-| Testing Library | MIT | ✅ | No |
-| Playwright | Apache-2.0 | ✅ | No |
-| axe-core / @axe-core/playwright | MPL-2.0 (dev only) | ✅ dev use | No |
-| Pytest | MIT | ✅ | No |
-| Hypothesis | MPL-2.0 (dev only) | ✅ dev use | No |
-| Ruff | MIT | ✅ | No |
-| ESLint, Prettier | MIT | ✅ | No |
+| Vitest | MIT | ✅ | 2026-12-04 |
+| Testing Library | MIT | ✅ | 2026-12-04 |
+| Playwright | Apache-2.0 | ✅ | 2026-12-04 |
+| axe-core / @axe-core/playwright | MPL-2.0 (dev only) | ✅ dev use | 2026-12-04 |
+| Pytest | MIT | ✅ | 2026-12-04 |
+| Hypothesis | MPL-2.0 (dev only) | ✅ dev use | 2026-12-04 |
+| Ruff | MIT | ✅ | 2026-12-04 |
+| ESLint, Prettier | MIT | ✅ | 2026-12-04 |
 | mypy / pyright | MIT | ✅ | No |
 
 ### Future platforms
@@ -176,25 +176,56 @@ The actual installed versions for the web app are in `apps/web/package.json` and
 These packages are in `apps/web/package.json`, `packages/ui/package.json` or `backend/pyproject.toml`
 but were missing from §2 and §4, so the R-190 "confirm licensing before installation" step is not
 documented for them. Licenses below are from general knowledge and **must be confirmed** from each
-package's LICENSE file (then set Verified to the date).
+package's LICENSE file (then set Verified to the date). **Confirmed 2026-12-04** from installed
+package metadata (see §4b); all match.
 
-| Package | Where | Purpose | License (to confirm) | Commercial | Verified |
+| Package | Where | Purpose | License | Commercial | Verified |
 |---|---|---|---|---|---|
-| react-router 8.5.3 | web | Routing | MIT | ✅ | No |
-| clsx 2.1.1 | web, ui | Class names | MIT | ✅ | No |
-| class-variance-authority 0.7.1 | ui | Component variants (shadcn/ui pattern) | Apache-2.0 | ✅ | No |
-| tailwind-merge 3.7.3 | ui | Class merging (shadcn/ui pattern) | MIT | ✅ | No |
-| @fontsource/inter, noto-sans-hebrew, noto-sans-arabic 5.3.0 | web | Self-hosted fonts | Package MIT; fonts SIL OFL 1.1 | ✅ | No |
-| jsdom 31.0.1 (dev) | web, ui | Test DOM | MIT | ✅ dev | No |
-| @testing-library/user-event, @testing-library/jest-dom (dev) | web, ui | Tests | MIT | ✅ dev | No |
-| pydantic-settings 2.16.3 | backend | Configuration | MIT | ✅ | No |
-| tzdata 2026.6 | backend | IANA time zones on Windows | Apache-2.0 (data public domain) | ✅ | No |
-| python-dateutil 4.0.0 | backend | RRULE (listed in §2 without version) | Apache-2.0 / BSD-3-Clause | ✅ | No |
-| httpx 0.29.0 (dev) | backend | API tests | BSD-3-Clause | ✅ dev | No |
+| react-router 8.5.3 | web | Routing | MIT | ✅ | 2026-12-04 |
+| clsx 2.1.1 | web, ui | Class names | MIT | ✅ | 2026-12-04 |
+| class-variance-authority 0.7.1 | ui | Component variants (shadcn/ui pattern) | Apache-2.0 | ✅ | 2026-12-04 |
+| tailwind-merge 3.7.3 | ui | Class merging (shadcn/ui pattern) | MIT | ✅ | 2026-12-04 |
+| @fontsource/inter, noto-sans-hebrew, noto-sans-arabic 5.3.0 | web | Self-hosted fonts | Package MIT; fonts SIL OFL 1.1 | ✅ | 2026-12-04 |
+| jsdom 31.0.1 (dev) | web, ui | Test DOM | MIT | ✅ dev | 2026-12-04 |
+| @testing-library/user-event, @testing-library/jest-dom (dev) | web, ui | Tests | MIT | ✅ dev | 2026-12-04 |
+| pydantic-settings 2.16.3 | backend | Configuration | MIT | ✅ | 2026-12-04 |
+| tzdata 2026.6 | backend | IANA time zones on Windows | Apache-2.0 (data public domain) | ✅ | 2026-12-04 |
+| python-dateutil 4.0.0 | backend | RRULE (listed in §2 without version) | Apache-2.0 / BSD-3-Clause | ✅ | 2026-12-04 |
+| httpx 0.29.0 (dev) | backend | API tests | BSD-3-Clause | ✅ dev | 2026-12-04 |
 
 Version drift to reconcile: `lucide-react` is installed at 1.85.0 while §4 lists 1.87.0;
 TanStack Query is listed but not installed. The backend pins Python `==3.13.*` (uv-managed 3.13.18),
 which settles decision D-6 in practice and should be recorded by the owner.
+
+## 4b. License audit of installed packages (R-190, 2026-12-04)
+
+Method: `pnpm -r licenses list --json` (license field of every installed npm package, direct and
+transitive, in all workspace packages) and `importlib.metadata` for every distribution in the backend
+`uv` environment (`License-Expression`, `License` or license classifiers). Nothing was installed or
+downloaded for the audit. Rows in §2 and §4a marked with the date were confirmed this way.
+
+**npm (331 packages):** MIT 275, Apache-2.0 21, ISC 11, BSD-2-Clause 8, BSD-3-Clause 3, 0BSD 1,
+MPL-2.0 4, OFL-1.1 3, BlueOak-1.0.0 4, CC-BY-4.0 1. No GPL, AGPL, LGPL, SSPL, BUSL or unknown licenses.
+
+| Non-standard license | Packages | Assessment |
+|---|---|---|
+| MPL-2.0 | axe-core, @axe-core/playwright (dev tests); lightningcss + win32 binary (Tailwind build tool) | File-level copyleft; used unmodified; not shipped in the app bundle. ✅ |
+| OFL-1.1 | @fontsource/inter, noto-sans-hebrew, noto-sans-arabic | Fonts may be bundled with software, not sold on their own. ✅ |
+| BlueOak-1.0.0 | minimatch, lru-cache, graceful-fs, @isaacs/nonrecursive-glob-match (dev tooling) | Permissive. ✅ |
+| CC-BY-4.0 | caniuse-lite (browser data used at build time) | Attribution; build-time only. ✅ |
+
+**Python backend (34 distributions incl. dev):** MIT (fastapi, pydantic, pydantic-core,
+pydantic-settings, SQLAlchemy, alembic, Mako, anyio, h11, annotated-types, annotated-doc,
+typing-inspection, pytest, pluggy, iniconfig, ruff), BSD-3-Clause (uvicorn, starlette, click, httpx,
+httpcore, idna, MarkupSafe, python-dateutil, python-dotenv), BSD-2-Clause (Pygments), BSD (colorama),
+Apache-2.0 (tzdata, opentelemetry-api, sortedcontainers), Apache-2.0 OR BSD-2-Clause (packaging),
+PSF-2.0 (typing_extensions), MPL-2.0 (certifi, hypothesis). Nothing more restrictive than MPL-2.0.
+
+Notes:
+- certifi (MPL-2.0) is a transitive runtime dependency via httpx; used unmodified. ✅
+- opentelemetry-api arrives transitively (API only, no exporter, no network). Keep plain `fastapi`
+  without `[standard]` so no OTLP exporter is installed.
+- Re-run this audit whenever a lockfile changes (planned CI step for R-190).
 
 ## 5. Process for adding a dependency
 
