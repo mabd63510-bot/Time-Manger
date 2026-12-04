@@ -18,6 +18,8 @@ from app.config import Settings
 from app.db.session import make_engine, run_migrations
 from app.domain.errors import DomainError
 from app.errors import AppError
+from app.security.acl import secure_data_dir
+from app.security.logging import install_redaction
 from app.security.middleware import AuthMiddleware, GuardMiddleware
 from app.security.token import generate_token, write_token_file
 from app.services.base import Ctx
@@ -38,9 +40,13 @@ def _error(status: int, code: str, message: str, details: Any = None) -> JSONRes
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
     settings = settings or Settings()
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    if settings.enforce_acl:
+        secure_data_dir(settings.data_dir)  # raises if other principals keep access
+    else:
+        settings.data_dir.mkdir(parents=True, exist_ok=True)
     engine = make_engine(settings.db_path)
     token = generate_token()
+    install_redaction(token)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

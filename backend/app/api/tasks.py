@@ -29,7 +29,7 @@ def list_tasks(
     due_start: UtcDt | None = None,
     due_end: UtcDt | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> TaskList:
     rows, total = TaskService(ctx).list_tasks(
         status=status, priority=priority, category=category, parent_id=parent_id,

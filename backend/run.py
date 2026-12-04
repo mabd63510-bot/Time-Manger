@@ -15,7 +15,11 @@ def main() -> int:
     except ValidationError as exc:
         print(f"Refusing to start: {exc.errors()[0]['msg']}", file=sys.stderr)
         return 2
-    app = create_app(settings)
+    try:
+        app = create_app(settings)
+    except RuntimeError as exc:  # data directory permissions
+        print(f"Refusing to start: {exc}", file=sys.stderr)
+        return 2
     # access_log off: URLs can carry search terms; tokens/bodies are never logged.
     uvicorn.run(app, host=settings.host, port=settings.port, access_log=False, log_level="info")
     return 0

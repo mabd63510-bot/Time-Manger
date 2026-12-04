@@ -18,9 +18,18 @@ from app.domain.enums import Locale, Priority, SessionStatus, TaskKind, TaskStat
 from app.domain.errors import DomainError
 from app.domain.recurrence import get_zone, validate_rrule
 
+MIN_DT = datetime(1970, 1, 1, tzinfo=UTC)
+MAX_DT = datetime(2200, 1, 1, tzinfo=UTC)
+
 
 def _utc(v: datetime) -> datetime:
-    return v.astimezone(UTC)
+    try:
+        v = v.astimezone(UTC)
+    except (OverflowError, ValueError) as exc:
+        raise ValueError("datetime out of range") from exc
+    if not MIN_DT <= v <= MAX_DT:
+        raise ValueError("datetime must be between 1970-01-01 and 2200-01-01")
+    return v
 
 
 UtcDt = Annotated[AwareDatetime, AfterValidator(_utc)]
@@ -32,10 +41,11 @@ HHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
 def _rule(v: str | None, allow_count: bool = True) -> str | None:
+    # Syntax only here; the services re-validate in the item's zone with its start date.
     if v is None:
         return None
     try:
-        return validate_rrule(v, allow_count=allow_count)
+        return validate_rrule(v, allow_count=allow_count, check_occurrence=False)
     except DomainError as exc:
         raise ValueError(exc.message) from exc
 

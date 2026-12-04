@@ -42,7 +42,7 @@ def list_sessions(
     task_id: Annotated[str | None, Query(max_length=36)] = None,
     status: SessionStatus | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[SessionOut]:
     rows = SessionService(ctx).list_sessions(
         start=start, end=end, task_id=task_id, status=status, limit=limit, offset=offset
@@ -85,7 +85,7 @@ def delete_session(session_id: str, ctx: CtxDep) -> Response:
 def list_events(
     ctx: CtxDep,
     limit: Annotated[int, Query(ge=1, le=500)] = 200,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> EventList:
     rows, total = EventService(ctx).list_events(limit, offset)
     return EventList(items=[EventOut.model_validate(r) for r in rows], total=total)

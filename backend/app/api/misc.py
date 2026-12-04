@@ -62,7 +62,7 @@ def read_audit(
     entity_id: Annotated[str | None, Query(max_length=36)] = None,
     actor: Annotated[str | None, Query(max_length=10)] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> AuditList:
     rows, total = ReadOnlyService(ctx).audit(entity, entity_id, actor, limit, offset)
     return AuditList(items=[AuditOut.model_validate(r) for r in rows], total=total)
@@ -97,7 +97,7 @@ def _page(ctx: CtxDep, name: str, limit: int, offset: int) -> tuple[list, int]: 
 
 
 Limit = Annotated[int, Query(ge=1, le=500)]
-Offset = Annotated[int, Query(ge=0)]
+Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 
 
 @router.get("/documents", response_model=DocumentList, tags=["read-only"])

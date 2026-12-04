@@ -17,6 +17,12 @@ CLIENT_HEADER = b"x-time-manger-client"
 CLIENT_VALUE = b"web"
 
 
+async def _close_ws(receive: Receive, send: Send) -> None:
+    """WebSockets are not part of this API: refuse with policy-violation (1008)."""
+    await receive()
+    await send({"type": "websocket.close", "code": 1008})
+
+
 class BodyTooLarge(Exception):
     pass
 
@@ -45,8 +51,12 @@ class GuardMiddleware:
         self.hosts = settings.allowed_hosts
         self.origins = set(settings.origins)
         self.max_body = settings.max_body_bytes
+        self.forwarded = settings.forwarded_hosts
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            await _close_ws(receive, send)
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -54,6 +64,12 @@ class GuardMiddleware:
         if host not in self.hosts:
             await _reply(send, 400, "invalid_host", "Host header not allowed.")
             return
+        fwd = _header(scope, b"x-forwarded-host")
+        if fwd is not None:
+            values = [v.strip().lower() for v in fwd.decode("latin-1").split(",")]
+            if not all(v in self.forwarded for v in values):
+                await _reply(send, 400, "invalid_forwarded_host", "X-Forwarded-Host not allowed.")
+                return
         origin = _header(scope, b"origin")
         if origin is not None and origin.decode("latin-1") not in self.origins:
             await _reply(send, 403, "origin_not_allowed", "Origin not allowed.")
@@ -104,6 +120,9 @@ class AuthMiddleware:
         self.token = token.encode()
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "websocket":
+            await _close_ws(receive, send)
+            return
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return

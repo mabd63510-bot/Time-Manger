@@ -45,12 +45,19 @@ class TaskService(BaseService):
             at=self.ctx.now,
         )
 
-    def _validate_recurrence(self, rule: str | None, deadline_at: datetime | None) -> str | None:
+    def _validate_recurrence(
+        self, rule: str | None, deadline_at: datetime | None, zone_name: str | None
+    ) -> str | None:
         if rule is None:
             return None
         if deadline_at is None:
             raise ValidationFailed("A recurring task needs a deadline_at to anchor the series.")
-        return validate_rrule(rule, allow_count=False)
+        return validate_rrule(
+            rule,
+            allow_count=False,
+            zone_name=zone_name or self.user_zone().key,
+            dtstart=deadline_at,
+        )
 
     def _check_parent(self, task_id: str | None, parent_id: str | None) -> None:
         if parent_id is None:
@@ -146,7 +153,9 @@ class TaskService(BaseService):
 
     # ---- commands ------------------------------------------------------------------------
     def create(self, data: dict[str, Any]) -> Task:
-        rule = self._validate_recurrence(data.get("recurrence_rule"), data.get("deadline_at"))
+        rule = self._validate_recurrence(
+            data.get("recurrence_rule"), data.get("deadline_at"), data.get("timezone")
+        )
         self._check_parent(None, data.get("parent_task_id"))
         task = self.add(
             Task,
@@ -175,7 +184,9 @@ class TaskService(BaseService):
         new_deadline = changes.get("deadline_at", task.deadline_at)
         new_rule = changes.get("recurrence_rule", task.recurrence_rule)
         if "recurrence_rule" in changes or "deadline_at" in changes:
-            changes["recurrence_rule"] = self._validate_recurrence(new_rule, new_deadline)
+            changes["recurrence_rule"] = self._validate_recurrence(
+                new_rule, new_deadline, changes.get("timezone") or task.timezone
+            )
         if "parent_task_id" in changes:
             self._check_parent(task.id, changes["parent_task_id"])
         for key in EDITABLE:
@@ -210,13 +221,14 @@ class TaskService(BaseService):
                 self.record("update", "task", child.id, before, snapshot(child))
         self._delete_one(task, extra={"subtasks": subtasks, "subtask_count": len(children)})
         self.s.commit()
+        self.checkpoint()
 
     def _delete_one(self, task: Task, extra: dict[str, Any] | None = None) -> None:
-        n_sessions = self.s.scalar(
-            select(func.count()).select_from(WorkSession).where(WorkSession.task_id == task.id)
-        )
+        sessions = list(self.s.scalars(select(WorkSession).where(WorkSession.task_id == task.id)))
+        for ws in sessions:  # cascaded deletes are audited one by one
+            self.record("delete", "work_session", ws.id, snapshot(ws), None)
         before = snapshot(task)
-        before["deleted_work_sessions"] = n_sessions or 0
+        before["deleted_work_sessions"] = len(sessions)
         before.update(extra or {})
         self.record("delete", "task", task.id, before, None)
         self.s.flush()

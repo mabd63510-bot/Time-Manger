@@ -61,6 +61,7 @@ class NoteService(BaseService):
         self.record("delete", "note", note.id, snapshot(note), None)
         self.s.delete(note)
         self.s.commit()
+        self.checkpoint()
 
     def search(
         self,

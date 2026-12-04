@@ -1,5 +1,7 @@
 """Shared service plumbing: request context, audit log, sync change log, snapshots."""
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, TypeVar
@@ -15,7 +17,8 @@ from app.domain.recurrence import get_zone
 
 M = TypeVar("M", bound=Base)
 
-SENSITIVE_COLUMNS = {"body"}  # note bodies are never copied into the audit log
+# Free text is never copied into the audit log: only its length and a short hash are kept.
+FREE_TEXT_COLUMNS = {"title", "description", "location", "display_name", "folder", "tags", "body"}
 
 
 @dataclass
@@ -32,12 +35,17 @@ class Ctx:
         return self.clock.now()
 
 
+def redacted(value: Any) -> dict[str, Any]:
+    text = json.dumps(value, ensure_ascii=False) if isinstance(value, list) else str(value)
+    return {"chars": len(text), "sha256": hashlib.sha256(text.encode()).hexdigest()[:12]}
+
+
 def snapshot(obj: Base) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for col in obj.__table__.columns:
         value = getattr(obj, col.key)
-        if col.key in SENSITIVE_COLUMNS:
-            out[f"{col.key}_chars"] = len(value or "")
+        if col.key in FREE_TEXT_COLUMNS and value is not None:
+            out[col.key] = redacted(value)
             continue
         out[col.key] = value.isoformat() if isinstance(value, datetime) else value
     return out
@@ -63,6 +71,14 @@ class BaseService:
         )  # fmt: skip
         self.s.add(obj)
         return obj
+
+    def checkpoint(self) -> None:
+        """Fold the WAL into the main file so deleted rows leave no readable copy (best effort)."""
+        try:
+            with self.s.get_bind().connect() as conn:
+                conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
+        except Exception:  # noqa: BLE001, S110 - never fail a request over housekeeping
+            pass
 
     def get_scoped(self, model: type[M], obj_id: str) -> M | None:
         obj = self.s.get(model, obj_id)

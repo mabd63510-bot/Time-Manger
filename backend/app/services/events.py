@@ -59,9 +59,13 @@ class EventService(BaseService):
             "category": data.get("category"),
             "timezone": data.get("timezone") or self.user_zone().key,
         }
-        if values["recurrence_rule"]:
-            values["recurrence_rule"] = validate_rrule(values["recurrence_rule"])
         get_zone(values["timezone"])
+        if values["recurrence_rule"]:
+            values["recurrence_rule"] = validate_rrule(
+                values["recurrence_rule"],
+                zone_name=values["timezone"],
+                dtstart=values["start_at"],
+            )
         override = self._check(values, None, data.get("allow_conflict", False))
         ev = self.add(CalendarEvent, **values)
         self.s.flush()
@@ -93,10 +97,14 @@ class EventService(BaseService):
         }
         if merged["end_at"] <= merged["start_at"]:
             raise ValidationFailed("end_at must be after start_at")
+        merged["timezone"] = merged["timezone"] or self.user_zone().key
+        get_zone(merged["timezone"])
         if merged["recurrence_rule"]:
-            merged["recurrence_rule"] = validate_rrule(merged["recurrence_rule"])
-        if merged["timezone"]:
-            get_zone(merged["timezone"])
+            merged["recurrence_rule"] = validate_rrule(
+                merged["recurrence_rule"],
+                zone_name=merged["timezone"],
+                dtstart=merged["start_at"],
+            )
         override = self._check(merged, ev.id, allow)
         for k, v in merged.items():
             setattr(ev, k, v)
@@ -113,6 +121,7 @@ class EventService(BaseService):
         self.record("delete", "event", ev.id, snapshot(ev), None)
         self.s.delete(ev)
         self.s.commit()
+        self.checkpoint()
 
 
 __all__ = ["EventService", "Interval"]

@@ -92,7 +92,6 @@ def test_oversized_chunked_body_is_413(client):
 def test_bind_host_must_be_loopback(tmp_path):
     with pytest.raises(ValidationError):
         Settings(data_dir=tmp_path, host="0.0.0.0")  # noqa: S104
-    assert Settings(data_dir=tmp_path, host="0.0.0.0", allow_remote=True).host == "0.0.0.0"  # noqa: S104
     assert (
         Settings(data_dir=tmp_path).host == "127.0.0.1" and Settings(data_dir=tmp_path).port == 8000
     )

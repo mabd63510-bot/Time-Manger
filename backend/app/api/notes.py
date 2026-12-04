@@ -24,7 +24,7 @@ def list_notes(
     tag: Annotated[str | None, Query(max_length=40)] = None,
     pinned: bool | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> NoteList:
     rows = NoteService(ctx).search(
         q=q, folder=folder, tag=tag, pinned=pinned, limit=limit, offset=offset

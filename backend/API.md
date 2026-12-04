@@ -7,29 +7,46 @@ in `app/api/schemas.py` (OpenAPI via `create_app().openapi()`).
 
 Every request must satisfy, in this order:
 
-1. `Host` is `127.0.0.1:<port>` or `localhost:<port>`, else **400** `invalid_host` (DNS rebinding).
-2. `Origin`, if present, is in `TM_ALLOWED_ORIGINS` (default `http://127.0.0.1:5173`,
+1. WebSocket upgrades are refused (close code 1008); the API is plain HTTP only.
+2. `Host` is `127.0.0.1:<port>` or `localhost:<port>`, else **400** `invalid_host` (DNS rebinding).
+3. `X-Forwarded-Host`, if present, has every value in `TM_ALLOWED_FORWARDED_HOSTS` (default
+   `127.0.0.1:5173,localhost:5173`), else **400** `invalid_forwarded_host`.
+4. `Origin`, if present, is in `TM_ALLOWED_ORIGINS` (default `http://127.0.0.1:5173`,
    `http://localhost:5173`), else **403** `origin_not_allowed`. CORS headers are sent only for those.
-3. Body at most 1 MB, else **413** `payload_too_large`.
-4. Except `GET /health`: header `Authorization: Bearer <token>`, else **401** `unauthorized`.
-5. Except `GET /health`: header `X-Time-Manger-Client: web`, else **403** `client_header_required`.
+5. Body at most 1 MB, else **413** `payload_too_large`.
+6. Except `GET /health`: header `Authorization: Bearer <token>`, else **401** `unauthorized`.
+7. Except `GET /health`: header `X-Time-Manger-Client: web`, else **403** `client_header_required`.
 
-The token is generated at each backend start and written only to `<TM_DATA_DIR>/session-token`
-(default `<repo>/.data/session-token`). It is never returned by the API or logged.
+The token is generated at each backend start and written only to `<data dir>/session-token`
+(owner-only: mode 0600 on POSIX, protected ACL on Windows). It is never returned by the API or logged
+(log output passes a redaction filter for bearer tokens).
+
+### Data directory
+
+Default: `%LOCALAPPDATA%\TimeManger` (Windows), `~/Library/Application Support/TimeManger` (macOS),
+`$XDG_DATA_HOME/TimeManger` or `~/.local/share/TimeManger` (Linux); override with `TM_DATA_DIR`.
+At startup the directory is restricted to the current user (and SYSTEM on Windows: inheritance
+removed, only those two principals) and verified; the backend refuses to start if any other principal
+keeps access (`TM_ENFORCE_ACL=false` exists for tests only).
 
 ### What the Vite dev proxy must do
 
-The browser must never hold or read the token file; the dev server does:
+The browser never holds the token file; the dev server reads it. The proxy is a credential-injecting
+hop, so it must not become a confused deputy for other websites:
 
-- Proxy `/api` to `http://127.0.0.1:8000` (do not rewrite the path).
-- On each request, read `<repo>/.data/session-token` (re-read when it changes or on a 401, since it
-  changes at every backend restart) and set `Authorization: Bearer <token>`.
-- Set `X-Time-Manger-Client: web`.
-- Keep `Origin` as `http://127.0.0.1:5173` or `http://localhost:5173` (the default browser value) and
-  make the upstream `Host` `127.0.0.1:8000` (`changeOrigin: true`).
+- Proxy `/api` to `http://127.0.0.1:8000` (do not rewrite the path) with `xfwd: true` so
+  `X-Forwarded-Host` is set (the backend checks it against `TM_ALLOWED_FORWARDED_HOSTS`).
+- **Reject** (do not forward) any request whose `Host` is not `127.0.0.1:5173` or `localhost:5173`,
+  whose `Origin` (if present) is not `http://127.0.0.1:5173` or `http://localhost:5173`, or whose
+  `Sec-Fetch-Site` header is present and is not `same-origin`.
+- Inject **only** `Authorization: Bearer <token>`, read from `<data dir>/session-token` (re-read when
+  the file changes or on a 401; it changes at every backend restart).
+- Do **not** inject `X-Time-Manger-Client`. The web client code adds it itself, so a request that did
+  not come from the app's own code never carries it.
+- Forward `Origin` unchanged. Make the upstream `Host` `127.0.0.1:8000` (`changeOrigin: true`).
 - Never expose the token to client code (no `define`, no HTML injection, no response header).
-- Same-origin requests through the proxy need no CORS; direct cross-origin calls are only possible
-  from the allowed origins and need the headers above (so a browser sends a preflight).
+- Direct cross-origin browser calls are only possible from the allowed origins and need both headers
+  (so a browser sends a preflight).
 
 ## Conventions
 
@@ -109,3 +126,23 @@ RRULE (RFC 5545) strings, validated by parsing; `DAILY/WEEKLY/MONTHLY/YEARLY` on
 item's `timezone` (default: user's preference) and stored in UTC. Recurring tasks need `deadline_at`,
 reject `COUNT` (use `UNTIL`), and spawn the next occurrence when completed. Per-occurrence exceptions
 (EXDATE, edited single instances) are not supported yet.
+
+## Audit log and deletion
+
+- Every state change by a user, system (missed derivation) or later ASTA/adapter writes an `audit_logs`
+  row (`actor, action, entity, entity_id, before, after`) and a `sync_records` change-log row.
+- Free-text fields (title, description, location, display name, note folder, tags, note body) are
+  never stored in the audit log; they appear as `{"chars": n, "sha256": "<12 hex>"}`. Ids, enums,
+  timestamps and numbers are stored as-is. Task history (`/tasks/{id}/history`) keeps field values and
+  is deleted with the task.
+- Retention: the audit log is append-only for the application, has no automatic expiry, and is removed
+  only when the workspace is deleted (later phase). Deleting an item keeps its audit rows (without text).
+- Deleting a task audits each cascaded work session individually. SQLite runs with
+  `secure_delete=ON` and a `wal_checkpoint(TRUNCATE)` follows every delete so removed text does not
+  linger in the database file or WAL.
+
+## Limits
+
+Datetimes must be within 1970-01-01 and 2200-01-01. Recurrence rules: `UNTIL` is clamped to 2200,
+`COUNT` at most 10000, and a rule must produce an occurrence within 10 years of its start. `limit`
+at most 500 (200 for notes); `offset` at most 1,000,000.

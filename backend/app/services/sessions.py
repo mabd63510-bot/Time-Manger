@@ -1,6 +1,6 @@
 """Work sessions (time blocks). A missed session never changes its task (R-051)."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -110,6 +110,8 @@ class SessionService(BaseService):
         end = changes.get("end_at", ws.end_at)
         if end <= start:
             raise ValidationFailed("end_at must be after start_at")
+        if end - start > timedelta(hours=24):
+            raise ValidationFailed("a work session cannot exceed 24 hours")
         moved = start != ws.start_at or end != ws.end_at
         override = False
         if moved and ws.status != SessionStatus.CANCELED:
@@ -157,3 +159,4 @@ class SessionService(BaseService):
         self.record("delete", "work_session", ws.id, snapshot(ws), None)
         self.s.delete(ws)
         self.s.commit()
+        self.checkpoint()

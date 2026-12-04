@@ -1,16 +1,19 @@
 """Bridges the database and the pure scheduling module (busy intervals, conflict checks)."""
 
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
 
 from app.db.models import CalendarEvent, WorkSession
+from app.domain.errors import DomainError
 from app.domain.recurrence import expand_occurrences
 from app.errors import ScheduleConflict
 from app.scheduling.intervals import Interval, find_conflicts
 from app.services.base import BaseService
 
+log = logging.getLogger("time_manger")
 RECURRING_CHECK_HORIZON = timedelta(days=90)
 
 
@@ -46,10 +49,15 @@ class ScheduleService(BaseService):
         zone_default = self.user_zone().key
         for ev in self.s.scalars(recurring):
             assert ev.recurrence_rule is not None
-            for s, e in expand_occurrences(
-                ev.recurrence_rule, ev.start_at, ev.end_at, ev.timezone or zone_default, start, end
-            ):
-                out.append((ev, s, e))
+            try:
+                occurrences = expand_occurrences(
+                    ev.recurrence_rule, ev.start_at, ev.end_at, ev.timezone or zone_default,
+                    start, end,
+                )  # fmt: skip
+            except (DomainError, OverflowError, ValueError):
+                log.warning("Skipping event %s: its recurrence cannot be expanded", ev.id)
+                continue
+            out.extend((ev, s, e) for s, e in occurrences)
         out.sort(key=lambda t: (t[1], t[0].id))
         return out
 

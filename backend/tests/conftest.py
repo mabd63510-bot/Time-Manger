@@ -17,7 +17,7 @@ def clock() -> FixedClock:
 
 @pytest.fixture
 def settings(tmp_path) -> Settings:
-    return Settings(data_dir=tmp_path / "data")
+    return Settings(data_dir=tmp_path / "data", enforce_acl=False)
 
 
 def auth_headers(app) -> dict[str, str]:
