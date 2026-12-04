@@ -83,6 +83,13 @@ Newer releases since this list was written must be added during the benchmark sp
 Proposal: start with OS-provided voices behind the `TTSProvider` interface and evaluate local
 neural TTS per language.
 
+**Local-only constraint (R-140, R-150, R-151, R-200):** the browser Web Speech API must not be used
+for speech recognition, and browser `speechSynthesis` voices may only be used when they are
+reported as local (`SpeechSynthesisVoice.localService === true`). In Chromium-based browsers the
+recognition service and some "natural"/online voices send audio or text to a cloud service. Speech
+goes through the backend `STTProvider`/`TTSProvider` (whisper.cpp, OS voices via the backend or a
+desktop/Android native bridge) so that audio and text stay on the device.
+
 ### 3.5 Android runtimes (R-146)
 
 LiteRT-LM (Apache-2.0, Google), MediaPipe LLM Inference, llama.cpp Android builds and ONNX Runtime

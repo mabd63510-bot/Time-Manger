@@ -8,28 +8,32 @@
 *.pfx
 secrets/
 credentials*.json
-token*.json
+token.json
+*-token.json
+*_token.json
+oauth*.json
+session-token
 .claude/settings.local.json
 CLAUDE.local.md
 
 # --- User data, databases, documents (never commit) ---
 .data/
-data/
-user-data/
+/data/
+/user-data/
 *.db
 *.sqlite
 *.sqlite3
 *.db-journal
 *.db-wal
 *.db-shm
-backups/
-exports/
-imports/
-uploads/
-recordings/
+/backups/
+/exports/
+/imports/
+/uploads/
+/recordings/
 
 # --- AI model weights and caches (never commit) ---
-models/
+/models/
 *.gguf
 *.safetensors
 *.bin

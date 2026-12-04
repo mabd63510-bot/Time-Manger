@@ -28,6 +28,12 @@ Delivery format (proposed): tokens in JSON (W3C Design Tokens format) inside
 `packages/design-tokens`, built into CSS custom properties consumed by Tailwind v4 `@theme`
 and shadcn/ui variables. See ADR-0006.
 
+Current implementation (Phase 1): the runtime source is `packages/design-tokens/src/tokens.css`
+(raw values) and `theme.css` (Tailwind mapping), mirrored in `src/index.ts` for tests. If a JSON
+token file is added later, **do not name it `tokens.json` or `token*.json`**: the root `.gitignore`
+and the Claude Code deny rules treat `token*.json` as a credential file, so it would be silently
+left out of Git and unreadable to agents. Use a name such as `design-tokens.json`.
+
 ## 3. Color tokens
 
 ### 3.1 Base (approved)

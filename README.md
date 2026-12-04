@@ -4,7 +4,8 @@
 It brings your calendar, tasks, notes, documents and information sources into one place and helps
 you organize your time with **ASTA**, a private, on-device personal assistant.
 
-> **Status: Phase 0 — documentation and architecture.** There is no runnable application yet.
+> **Status: early development.** Phase 1 (website with demo data) is built; Phase 2 (local backend and
+> real tasks, calendar and notes) is in progress. Not yet released.
 > See [docs/PROGRESS.md](docs/PROGRESS.md) for the verified state of the project.
 
 ## What it will do

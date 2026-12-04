@@ -1,7 +1,9 @@
 # Time Manger — Architecture
 
-Status: Draft v0.1 (Phase 0). Proposed architecture; nothing is implemented yet.
-Decisions are tracked in `docs/adr/`.
+Status: Draft v0.1. Proposed architecture. Implemented so far (2026-12-04): the web shell,
+design tokens and UI kit (Phase 1, committed, synthetic data) and a local FastAPI backend
+(Phase 2, in progress on `feature/phase-2-backend`, not yet committed). Differences between this
+document and the code are listed in §16. Decisions are tracked in `docs/adr/`.
 
 ## 1. Goals and constraints
 
@@ -241,3 +243,18 @@ See `docs/research/2026-12-tooling-review.md` and `docs/DEPENDENCIES.md` §4.
 
 Local structured logs (JSON lines, rotated, PII-redacted), audit log table, AI metrics table,
 and a diagnostics screen. No telemetry leaves the device without explicit opt-in.
+
+## 16. Implementation differences to resolve (traceability audit, 2026-12-04)
+
+Observed in the code; each needs either a code change or an update of this document.
+
+| # | This document | Code today | Proposed resolution |
+|---|---|---|---|
+| 1 | `packages/i18n` holds translation catalogs | Catalogs live in `apps/web/src/i18n/` | Acceptable while only the web app exists (Tauri and Capacitor reuse the web UI); move to `packages/i18n` before a second client needs them |
+| 2 | `packages/contracts` with a generated TS client (§11) | Being created in the Phase 2 frontend step (uncommitted on 2026-12-04); committed screens still use `apps/web/src/demo/data.ts` | Finish generation from the backend OpenAPI and add the drift test T-TR-07 |
+| 3 | `Category` entity with `color_token` and `icon` (§5) | `category` is a free string on tasks and events | Phase 4: add the entity, or record a decision that categories stay strings with a fixed token map |
+| 4 | `Reminder` entity (§5); ROADMAP Phase 2 lists reminders | No reminder model in `backend/app/db/models.py` | Phase 4 (R-039); ROADMAP note added |
+| 5 | `InboxItem.evidence_spans`, `Memory.embedding_ref/last_used_at`, `AIMetric` (§5) | Not in the Phase 2 schema | Add with migrations in Phases 7–9 |
+| 6 | Domain rules are pure and portable (ADR-0011) | Domain rules are being written in Python in Phase 2 while ADR-0011 is undecided | Decide ADR-0011 now; until then keep `domain/` and `scheduling/` pure and add shared JSON test vectors (T-TR-11) |
+| 7 | UI holds no business rules (rules/frontend.md) | Demo UI encodes "only sessions are draggable" and week start by language | Replace with API data and `/preferences` in the Phase 2 frontend step |
+| 8 | Session token required on every request (SECURITY §3) | Implemented in the backend; the browser gets it through the Vite dev proxy only | Production launcher (Phase 14) must provide an equivalent that never exposes the token to page scripts |

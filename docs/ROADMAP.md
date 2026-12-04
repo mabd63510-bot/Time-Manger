@@ -25,6 +25,19 @@ Phases can be split into several Claude Code sessions. Order follows the platfor
 | **16** | Android | Decide ADR-0011, Capacitor app, share intent, notification listener, LiteRT-LM spike | R-020 (3), R-146 |
 | **17** | Sync | E2E-encrypted device sync | R-020 (4), R-211 |
 
+## Delivery notes (traceability audit, 2026-12-04)
+
+Actual work has been sliced differently from the table above; the table is kept as the plan of record.
+- **Phase 1 as delivered** ("Website and design foundation") covered Phase 1 plus the visual parts of
+  Phase 3 (shell, 10 screens, ASTA button placeholder, en/he/ar, RTL, a11y baseline) and a demo of
+  Phase 4 calendar views, all with synthetic data.
+- **Phase 2 as briefed by the owner** adds, beyond the table: notes CRUD and search, work-session
+  conflicts, available-time detection and "impossible" reports (R-040, R-042, R-175), subtasks,
+  task history, preferences and profile, and schema stubs for documents, sources, inbox, conversations,
+  memories and sync records. **Reminders and a Category entity are not in Phase 2** and stay in Phase 4.
+- The ADR-0011 decision (Android business logic) was due "before Phase 4"; domain code now exists in
+  Python, so it should be decided during Phase 2.
+
 ## Phase 1 entry checklist (next step)
 
 1. Owner approves the documentation and open decisions in `docs/PROGRESS.md`.

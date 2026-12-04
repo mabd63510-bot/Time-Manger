@@ -8,8 +8,11 @@ personal assistant with memory and voice. The app must stay fully functional wit
 
 ## Current phase
 
-**Phase 0 — Documentation and architecture only.** No application code exists yet.
-Check `docs/PROGRESS.md` for the true state before claiming anything is implemented.
+Phase 1 (website and design foundation) is built on `feature/phase-1-website`; Phase 2 (backend,
+database, real tasks/calendar/notes) is in progress on `feature/phase-2-backend`. Neither is merged.
+Check `docs/PROGRESS.md` and `docs/HANDOFF.md` for the true state before claiming anything is implemented.
+The owner's verbatim brief is in `docs/MASTER_BRIEF.md`; coverage is tracked in
+`docs/REQUIREMENTS_TRACEABILITY.md`.
 Never report fictional progress.
 
 ## Source of truth
@@ -46,12 +49,12 @@ Never report fictional progress.
 8. **Design tokens only.** No hardcoded colors in components. Status colors are semantic tokens and
    always paired with a text label and an icon. Target WCAG 2.2 AA, keyboard navigation, RTL
    (Hebrew, Arabic).
-9. **ASTA floating button** sits bottom-right (bottom-*end* in RTL is a decision recorded in
-   `docs/DESIGN_SYSTEM.md`) on every primary screen.
+9. **ASTA floating button** sits at the physical bottom-right on every primary screen, in LTR and
+   RTL alike (documented exception to logical properties; open decision D-3 in `docs/DESIGN_SYSTEM.md` §7).
 10. **Do not install dependencies or download models** without the user's approval; check license
     and compatibility in `docs/DEPENDENCIES.md` first.
 
-## Planned stack (not installed yet)
+## Stack (installed, pinned — see `docs/DEPENDENCIES.md`)
 
 Frontend: React, TypeScript, Vite, Tailwind CSS, shadcn/ui, FullCalendar Standard (MIT only — no
 premium plugins), Lucide. Backend: Python, FastAPI, Pydantic, SQLite, Alembic migrations.

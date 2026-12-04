@@ -171,6 +171,31 @@ The actual installed versions for the web app are in `apps/web/package.json` and
 | claude-security plugin | **Do not install** | Proprietary license, very broad hooks |
 | Browser testing | `@playwright/test` as a pinned devDependency | Repeatable, scriptable, in CI |
 
+## 4a. Installed direct dependencies not yet recorded above (found by the 2026-12-04 traceability audit)
+
+These packages are in `apps/web/package.json`, `packages/ui/package.json` or `backend/pyproject.toml`
+but were missing from §2 and §4, so the R-190 "confirm licensing before installation" step is not
+documented for them. Licenses below are from general knowledge and **must be confirmed** from each
+package's LICENSE file (then set Verified to the date).
+
+| Package | Where | Purpose | License (to confirm) | Commercial | Verified |
+|---|---|---|---|---|---|
+| react-router 8.5.3 | web | Routing | MIT | ✅ | No |
+| clsx 2.1.1 | web, ui | Class names | MIT | ✅ | No |
+| class-variance-authority 0.7.1 | ui | Component variants (shadcn/ui pattern) | Apache-2.0 | ✅ | No |
+| tailwind-merge 3.7.3 | ui | Class merging (shadcn/ui pattern) | MIT | ✅ | No |
+| @fontsource/inter, noto-sans-hebrew, noto-sans-arabic 5.3.0 | web | Self-hosted fonts | Package MIT; fonts SIL OFL 1.1 | ✅ | No |
+| jsdom 31.0.1 (dev) | web, ui | Test DOM | MIT | ✅ dev | No |
+| @testing-library/user-event, @testing-library/jest-dom (dev) | web, ui | Tests | MIT | ✅ dev | No |
+| pydantic-settings 2.16.3 | backend | Configuration | MIT | ✅ | No |
+| tzdata 2026.6 | backend | IANA time zones on Windows | Apache-2.0 (data public domain) | ✅ | No |
+| python-dateutil 4.0.0 | backend | RRULE (listed in §2 without version) | Apache-2.0 / BSD-3-Clause | ✅ | No |
+| httpx 0.29.0 (dev) | backend | API tests | BSD-3-Clause | ✅ dev | No |
+
+Version drift to reconcile: `lucide-react` is installed at 1.85.0 while §4 lists 1.87.0;
+TanStack Query is listed but not installed. The backend pins Python `==3.13.*` (uv-managed 3.13.18),
+which settles decision D-6 in practice and should be recorded by the owner.
+
 ## 5. Process for adding a dependency
 
 1. Check the license (allowed: MIT, BSD, Apache-2.0, ISC, MPL-2.0 for dev tools, OFL for fonts).

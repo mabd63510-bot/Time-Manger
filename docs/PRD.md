@@ -5,6 +5,8 @@
 - **Owner:** Project owner (user)
 - **Source:** Master Project Instructions. Every requirement from that brief is kept here.
   Requirement IDs (`R-xxx`) are referenced by the roadmap, tests and ADRs.
+- **Traceability:** the status of every requirement (documented where, planned phase, current
+  evidence) is tracked in `docs/REQUIREMENTS_TRACEABILITY.md`.
 
 ---
 
@@ -216,7 +218,7 @@ Details: `docs/AI_MODELS.md`.
 |---|---|
 | R-180 | A separate developer assistant called **ASTA Studio** programs, maintains and improves Time Manger. |
 | R-181 | Implemented with **Claude Code project agents and skills**. |
-| R-182 | Capabilities: understand the whole project; implement and modify features; change design and colors; review UX/UI; fix bugs; run tests; review architecture; coordinate specialized agents; update documentation; preview changes; support rollback. |
+| R-182 | Capabilities (12): understand the whole project; implement new features; modify existing features; change design and colors; review UX/UI; fix bugs; run tests; review architecture; coordinate specialized agents; update documentation; preview changes; support rollback. |
 | R-183 | ASTA Studio is separate from production ASTA. |
 | R-184 | Ordinary application users never receive development permissions. |
 
@@ -224,15 +226,16 @@ Details: `docs/DEVELOPMENT_AGENTS.md`.
 
 ## 14. Proposed technology stack
 
-| Area | Technologies |
-|---|---|
-| Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, FullCalendar Standard, Lucide icons |
-| Backend | Python, FastAPI, Pydantic, SQLite, database migrations |
-| AI | Ollama, interchangeable local model providers, whisper.cpp, local speech synthesis, multilingual retrieval and embeddings |
-| Testing | Vitest, Pytest, Playwright, accessibility testing |
-| Future platforms | Evaluate Tauri for Windows; Capacitor and Kotlin for Android; evaluate LiteRT-LM for mobile inference; native platform adapters |
+| ID | Area | Technologies |
+|---|---|---|
+| R-191 | Frontend | React, TypeScript, Vite, Tailwind CSS, shadcn/ui, FullCalendar Standard, Lucide icons |
+| R-192 | Backend | Python, FastAPI, Pydantic, SQLite, database migrations |
+| R-193 | AI | Ollama, interchangeable local model providers, whisper.cpp, local speech synthesis, multilingual retrieval and embeddings |
+| R-194 | Testing | Vitest, Pytest, Playwright, accessibility testing |
+| R-195 | Future platforms | Evaluate Tauri for Windows; Capacitor and Kotlin for Android; evaluate LiteRT-LM for mobile inference; native platform adapters |
 
-R-190: Confirm compatibility and licensing before installation (`docs/DEPENDENCIES.md`).
+R-190: Confirm compatibility and licensing **before installation** (`docs/DEPENDENCIES.md`). This
+applies to every direct dependency, including small helper packages, and to model weights.
 
 ## 15. Security and privacy
 
@@ -285,7 +288,31 @@ Details: `docs/SECURITY.md`.
 - Continuous listening and wake word.
 - Paid cloud LLM APIs as a requirement (an optional "bring your own provider" may be evaluated later).
 
-## 19. Open product questions
+## 19. Phase 0 deliverables (from the brief)
+
+The brief asked for this documentation set before any code. IDs allow tracing them like other requirements.
+
+| ID | Deliverable |
+|---|---|
+| R-230 | `CLAUDE.md` (project instructions for Claude Code) |
+| R-231 | `README.md` |
+| R-232 | `CHANGELOG.md` |
+| R-233 | `docs/PRD.md` |
+| R-234 | `docs/ARCHITECTURE.md` |
+| R-235 | `docs/DESIGN_SYSTEM.md` |
+| R-236 | `docs/ROADMAP.md` |
+| R-237 | `docs/AI_MODELS.md` |
+| R-238 | `docs/SECURITY.md` |
+| R-239 | `docs/TEST_PLAN.md` |
+| R-240 | `docs/INTEGRATIONS.md` |
+| R-241 | `docs/DEVELOPMENT_AGENTS.md` |
+| R-242 | `docs/DEPENDENCIES.md` |
+| R-243 | `docs/PROGRESS.md` (verified facts only; never fictional progress) |
+| R-244 | `docs/adr/` architecture decision records directory |
+
+These documents must stay current as code is added (see `CLAUDE.md` working rules).
+
+## 20. Open product questions
 
 1. Primary audience for v1: students only, or general users too? (Affects Moodle priority.)
 2. Is an optional cloud AI provider (user's own key) acceptable as a non-default option?
