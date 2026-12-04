@@ -197,6 +197,26 @@ Version drift to reconcile: `lucide-react` is installed at 1.85.0 while §4 list
 TanStack Query is listed but not installed. The backend pins Python `==3.13.*` (uv-managed 3.13.18),
 which settles decision D-6 in practice and should be recorded by the owner.
 
+## 4c. Phase 6+ installs approved by the owner (2026-12-05)
+
+Owner approved "Document parsers", "AI models", "Voice (whisper.cpp)" and "Desktop/Android toolchains".
+Backend packages added with exact pins (`backend/pyproject.toml`, `uv.lock`); licenses read from
+installed metadata on 2026-12-05.
+
+| Package | Version | Purpose | License | Commercial | Verified |
+|---|---|---|---|---|---|
+| pypdf | 7.2.0 | PDF text | BSD-3-Clause | ✅ | 2026-12-05 |
+| python-docx | 1.2.0 | Word | MIT | ✅ | 2026-12-05 |
+| openpyxl | 3.1.5 | Excel | MIT | ✅ | 2026-12-05 |
+| python-pptx | 1.0.2 | PowerPoint | MIT | ✅ | 2026-12-05 |
+| icalendar | 7.3.2 | iCalendar import | BSD-2-Clause | ✅ | 2026-12-05 |
+| lxml | 6.2.1 (≥6.1 for the XXE advisory) | XML (docx/pptx) | BSD-3-Clause | ✅ | 2026-12-05 |
+| keyring | 25.7.0 | OS credential storage | MIT | ✅ | 2026-12-05 |
+| transitive: pillow 13.0.0 (MIT-CMU), xlsxwriter 3.3.5 (BSD-2), et-xmlfile 2.0.0 (MIT), jaraco-* (MIT), more-itertools 11.2.1 (MIT), pywin32-ctypes 0.2.3 (BSD-3) | | | permissive | ✅ | 2026-12-05 |
+
+Ollama models pulled (default model folder on C:, 113 GB free; moving to D: is still optional):
+`qwen3.5:4b-q4_K_M`, `qwen3:4b-instruct-2507-q4_K_M`, `bge-m3` (licenses per `docs/AI_MODELS.md`).
+
 ## 4b. License audit of installed packages (R-190, 2026-12-04)
 
 Method: `pnpm -r licenses list --json` (license field of every installed npm package, direct and
