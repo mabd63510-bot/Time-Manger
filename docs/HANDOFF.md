@@ -30,7 +30,14 @@ colors reflecting real states, works without AI. No AI features. Stop after cale
 1. [in progress] `backend/` built by backend-engineer (resumed after a stall). Verify with
    `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` in `backend/`, review code,
    then commit `backend/`.
-2. [todo] frontend-engineer: Vite proxy `/api` → 127.0.0.1:8000 injecting the token from
+   **Done:** backend committed (95782e7), 112 tests verified, live smoke test OK.
+   **Security review (2026-12-04): APPROVE WITH FIXES** — backend-engineer is applying: data dir moved
+   to `%LOCALAPPDATA%\TimeManger` with user-only ACL; proxy contract rewritten (proxy injects only
+   Authorization, forwards Origin unchanged, rejects foreign Host/Origin/Sec-Fetch-Site, xfwd +
+   backend X-Forwarded-Host check); recurrence overflow/DoS bounds; audit free-text redaction +
+   secure_delete; WebSocket rejection; no env remote-bind flag; hidden SQL params; session PATCH
+   limits; offset bounds. Verify with pytest, then commit.
+2. [in progress] frontend-engineer (told about the corrected proxy contract): Vite proxy `/api` → 127.0.0.1:8000 injecting the token from
    `.data/session-token` + `X-Time-Manger-Client: web`; replace demo data for Tasks, Calendar, Notes,
    Dashboard with the API; persistent drag-and-drop; delete confirmations; status colors from real
    states; keep other screens demo-labeled. Tests + Playwright with backend running.
