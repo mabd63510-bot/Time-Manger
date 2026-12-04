@@ -1,0 +1,118 @@
+"""Calendar events. Fixed events are never moved by the system."""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, select
+
+from app.db.models import CalendarEvent
+from app.domain.recurrence import get_zone, validate_rrule
+from app.errors import NotFound, ValidationFailed
+from app.scheduling.intervals import Interval
+from app.services.base import BaseService, snapshot
+from app.services.schedule import ScheduleService
+
+
+class EventService(BaseService):
+    def get(self, event_id: str) -> CalendarEvent:
+        ev = self.get_scoped(CalendarEvent, event_id)
+        if ev is None:
+            raise NotFound("Event not found")
+        return ev
+
+    def list_events(self, limit: int = 200, offset: int = 0) -> tuple[list[CalendarEvent], int]:
+        ws = CalendarEvent.workspace_id == self.ctx.workspace_id
+        total = self.s.scalar(select(func.count()).select_from(CalendarEvent).where(ws)) or 0
+        rows = self.s.scalars(
+            select(CalendarEvent)
+            .where(ws)
+            .order_by(CalendarEvent.start_at, CalendarEvent.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(rows), total
+
+    def occurrences(
+        self, start: datetime, end: datetime
+    ) -> list[tuple[CalendarEvent, datetime, datetime]]:
+        return ScheduleService(self.ctx).event_occurrences(start, end)
+
+    def _check(self, data: dict[str, Any], exclude: str | None, allow: bool) -> bool:
+        if data["all_day"] or not data["is_fixed"]:
+            return False
+        sched = ScheduleService(self.ctx)
+        cands = sched.event_candidates(
+            data["start_at"], data["end_at"], data["recurrence_rule"], data["timezone"]
+        )
+        return bool(sched.check(cands, allow_conflict=allow, exclude_event=exclude))
+
+    def create(self, data: dict[str, Any]) -> CalendarEvent:
+        values = {
+            "title": data["title"],
+            "description": data.get("description", ""),
+            "start_at": data["start_at"],
+            "end_at": data["end_at"],
+            "all_day": data.get("all_day", False),
+            "location": data.get("location"),
+            "recurrence_rule": data.get("recurrence_rule"),
+            "is_fixed": data.get("is_fixed", True),
+            "category": data.get("category"),
+            "timezone": data.get("timezone") or self.user_zone().key,
+        }
+        if values["recurrence_rule"]:
+            values["recurrence_rule"] = validate_rrule(values["recurrence_rule"])
+        get_zone(values["timezone"])
+        override = self._check(values, None, data.get("allow_conflict", False))
+        ev = self.add(CalendarEvent, **values)
+        self.s.flush()
+        after = snapshot(ev)
+        if override:
+            after["conflict_override"] = True
+        self.record("create", "event", ev.id, None, after)
+        self.s.commit()
+        return ev
+
+    def update(self, event_id: str, changes: dict[str, Any]) -> CalendarEvent:
+        ev = self.get(event_id)
+        before = snapshot(ev)
+        allow = changes.pop("allow_conflict", False)
+        merged = {
+            k: changes.get(k, getattr(ev, k))
+            for k in (
+                "title",
+                "description",
+                "start_at",
+                "end_at",
+                "all_day",
+                "location",
+                "recurrence_rule",
+                "is_fixed",
+                "category",
+                "timezone",
+            )  # fmt: skip
+        }
+        if merged["end_at"] <= merged["start_at"]:
+            raise ValidationFailed("end_at must be after start_at")
+        if merged["recurrence_rule"]:
+            merged["recurrence_rule"] = validate_rrule(merged["recurrence_rule"])
+        if merged["timezone"]:
+            get_zone(merged["timezone"])
+        override = self._check(merged, ev.id, allow)
+        for k, v in merged.items():
+            setattr(ev, k, v)
+        ev.updated_at = self.ctx.now
+        after = snapshot(ev)
+        if override:
+            after["conflict_override"] = True
+        self.record("update", "event", ev.id, before, after)
+        self.s.commit()
+        return ev
+
+    def delete(self, event_id: str) -> None:
+        ev = self.get(event_id)
+        self.record("delete", "event", ev.id, snapshot(ev), None)
+        self.s.delete(ev)
+        self.s.commit()
+
+
+__all__ = ["EventService", "Interval"]

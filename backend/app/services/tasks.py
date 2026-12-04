@@ -1,0 +1,287 @@
+"""Task use cases: CRUD, state machine, missed derivation, recurrence, subtasks."""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import func, literal_column, select
+
+from app.db.models import Task, TaskHistory, WorkSession
+from app.domain.enums import Actor, TaskStatus
+from app.domain.recurrence import next_occurrence_after, validate_rrule
+from app.domain.transitions import check_task_transition, is_task_overdue
+from app.errors import Conflict, NotFound, ValidationFailed
+from app.services.base import BaseService, snapshot
+
+EDITABLE = (
+    "kind", "title", "description", "priority", "category", "deadline_at",
+    "estimated_minutes", "recurrence_rule", "parent_task_id", "timezone",
+)  # fmt: skip
+
+
+def _s(value: Any) -> str | None:
+    if value is None:
+        return None
+    return value.isoformat() if isinstance(value, datetime) else str(value)
+
+
+class TaskService(BaseService):
+    # ---- helpers -------------------------------------------------------------------------
+    def get(self, task_id: str) -> Task:
+        task = self.get_scoped(Task, task_id)
+        if task is None:
+            raise NotFound("Task not found")
+        return task
+
+    def _history(
+        self, task: Task, field: str, old: Any, new: Any, actor: Actor | None = None
+    ) -> None:
+        self.add(
+            TaskHistory,
+            task_id=task.id,
+            field=field,
+            old_value=_s(old),
+            new_value=_s(new),
+            actor=str(actor or self.ctx.actor),
+            at=self.ctx.now,
+        )
+
+    def _validate_recurrence(self, rule: str | None, deadline_at: datetime | None) -> str | None:
+        if rule is None:
+            return None
+        if deadline_at is None:
+            raise ValidationFailed("A recurring task needs a deadline_at to anchor the series.")
+        return validate_rrule(rule, allow_count=False)
+
+    def _check_parent(self, task_id: str | None, parent_id: str | None) -> None:
+        if parent_id is None:
+            return
+        if parent_id == task_id:
+            raise ValidationFailed("A task cannot be its own subtask.")
+        parent = self.get_scoped(Task, parent_id)
+        if parent is None:
+            raise NotFound("Parent task not found")
+        if parent.parent_task_id is not None:
+            raise ValidationFailed("Subtasks can only be one level deep.")
+        if task_id is not None and self.s.scalar(
+            select(func.count()).select_from(Task).where(Task.parent_task_id == task_id)
+        ):
+            raise ValidationFailed("A task that has subtasks cannot become a subtask.")
+
+    # ---- missed derivation ---------------------------------------------------------------
+    def _derive_missed(self, task: Task) -> bool:
+        if not is_task_overdue(TaskStatus(task.status), task.deadline_at, self.ctx.now):
+            return False
+        before = snapshot(task)
+        self._history(task, "status", task.status, TaskStatus.MISSED, Actor.SYSTEM)
+        task.status = TaskStatus.MISSED
+        task.updated_at = self.ctx.now
+        self.record("update", "task", task.id, before, snapshot(task), actor=Actor.SYSTEM)
+        return True
+
+    def sweep_missed(self) -> int:
+        rows = self.s.scalars(
+            select(Task).where(
+                Task.workspace_id == self.ctx.workspace_id,
+                Task.status.in_([TaskStatus.PENDING, TaskStatus.IN_PROGRESS]),
+                Task.deadline_at < self.ctx.now,
+            )
+        ).all()
+        n = sum(self._derive_missed(t) for t in rows)
+        if n:
+            self.s.commit()
+        return n
+
+    # ---- queries -------------------------------------------------------------------------
+    def list_tasks(
+        self,
+        *,
+        status: TaskStatus | None = None,
+        priority: str | None = None,
+        category: str | None = None,
+        parent_id: str | None = None,
+        due_start: datetime | None = None,
+        due_end: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> tuple[list[Task], int]:
+        self.sweep_missed()
+        conds = [Task.workspace_id == self.ctx.workspace_id]
+        if status:
+            conds.append(Task.status == status)
+        if priority:
+            conds.append(Task.priority == priority)
+        if category:
+            conds.append(Task.category == category)
+        if parent_id:
+            conds.append(Task.parent_task_id == parent_id)
+        if due_start:
+            conds.append(Task.deadline_at >= due_start)
+        if due_end:
+            conds.append(Task.deadline_at < due_end)
+        total = self.s.scalar(select(func.count()).select_from(Task).where(*conds)) or 0
+        rows = self.s.scalars(
+            select(Task)
+            .where(*conds)
+            .order_by(Task.deadline_at.is_(None), Task.deadline_at, Task.created_at, Task.id)
+            .limit(limit)
+            .offset(offset)
+        ).all()
+        return list(rows), total
+
+    def get_fresh(self, task_id: str) -> Task:
+        task = self.get(task_id)
+        if self._derive_missed(task):
+            self.s.commit()
+        return task
+
+    def history(self, task_id: str) -> list[TaskHistory]:
+        self.get(task_id)
+        return list(
+            self.s.scalars(
+                select(TaskHistory)
+                .where(TaskHistory.task_id == task_id)
+                .order_by(TaskHistory.at, literal_column("task_history.rowid"))
+            )
+        )
+
+    # ---- commands ------------------------------------------------------------------------
+    def create(self, data: dict[str, Any]) -> Task:
+        rule = self._validate_recurrence(data.get("recurrence_rule"), data.get("deadline_at"))
+        self._check_parent(None, data.get("parent_task_id"))
+        task = self.add(
+            Task,
+            kind=str(data.get("kind", "task")),
+            title=data["title"],
+            description=data.get("description", ""),
+            priority=str(data.get("priority", "medium")),
+            category=data.get("category"),
+            status=TaskStatus.PENDING,
+            deadline_at=data.get("deadline_at"),
+            estimated_minutes=data.get("estimated_minutes"),
+            recurrence_rule=rule,
+            recurrence_parent_id=data.get("recurrence_parent_id"),
+            parent_task_id=data.get("parent_task_id"),
+            timezone=data.get("timezone") or self.user_zone().key,
+        )
+        self.s.flush()
+        self._history(task, "created", None, task.title)
+        self.record("create", "task", task.id, None, snapshot(task))
+        self.s.commit()
+        return task
+
+    def update(self, task_id: str, changes: dict[str, Any]) -> Task:
+        task = self.get_fresh(task_id)
+        before = snapshot(task)
+        new_deadline = changes.get("deadline_at", task.deadline_at)
+        new_rule = changes.get("recurrence_rule", task.recurrence_rule)
+        if "recurrence_rule" in changes or "deadline_at" in changes:
+            changes["recurrence_rule"] = self._validate_recurrence(new_rule, new_deadline)
+        if "parent_task_id" in changes:
+            self._check_parent(task.id, changes["parent_task_id"])
+        for key in EDITABLE:
+            if key in changes and getattr(task, key) != changes[key]:
+                self._history(task, key, getattr(task, key), changes[key])
+                setattr(
+                    task, key, str(changes[key]) if key in ("kind", "priority") else changes[key]
+                )
+        task.updated_at = self.ctx.now
+        self.s.flush()
+        self.record("update", "task", task.id, before, snapshot(task))
+        self.s.commit()
+        return task
+
+    def delete(self, task_id: str, subtasks: str | None) -> None:
+        task = self.get(task_id)
+        children = list(self.s.scalars(select(Task).where(Task.parent_task_id == task.id)))
+        if children and subtasks not in ("delete", "detach"):
+            raise Conflict(
+                "This task has subtasks. Choose subtasks=delete or subtasks=detach.",
+                code="task_has_subtasks",
+                details={"subtask_count": len(children)},
+            )
+        for child in children:
+            if subtasks == "delete":
+                self._delete_one(child)
+            else:
+                before = snapshot(child)
+                self._history(child, "parent_task_id", child.parent_task_id, None)
+                child.parent_task_id = None
+                child.updated_at = self.ctx.now
+                self.record("update", "task", child.id, before, snapshot(child))
+        self._delete_one(task, extra={"subtasks": subtasks, "subtask_count": len(children)})
+        self.s.commit()
+
+    def _delete_one(self, task: Task, extra: dict[str, Any] | None = None) -> None:
+        n_sessions = self.s.scalar(
+            select(func.count()).select_from(WorkSession).where(WorkSession.task_id == task.id)
+        )
+        before = snapshot(task)
+        before["deleted_work_sessions"] = n_sessions or 0
+        before.update(extra or {})
+        self.record("delete", "task", task.id, before, None)
+        self.s.flush()
+        self.s.delete(task)
+        self.s.flush()
+
+    def transition(self, task_id: str, to: TaskStatus) -> tuple[Task, Task | None]:
+        task = self.get_fresh(task_id)
+        now = self.ctx.now
+        current = TaskStatus(task.status)
+        check_task_transition(current, to, deadline_at=task.deadline_at, now=now)
+        before = snapshot(task)
+        self._history(task, "status", current, to)
+        task.status = to
+        if to == TaskStatus.COMPLETED:
+            task.completed_at, task.canceled_at = now, None
+        elif to == TaskStatus.CANCELED:
+            task.canceled_at, task.completed_at = now, None
+        elif to == TaskStatus.PENDING:
+            task.completed_at = task.canceled_at = None
+        task.updated_at = now
+        self.s.flush()
+        self.record("transition", "task", task.id, before, snapshot(task))
+        nxt = self._spawn_next(task) if to == TaskStatus.COMPLETED else None
+        self._derive_missed(task)  # e.g. reopening a task whose deadline already passed
+        self.s.commit()
+        return task, nxt
+
+    def _spawn_next(self, task: Task) -> Task | None:
+        if not task.recurrence_rule or task.deadline_at is None:
+            return None
+        zone = task.timezone or self.user_zone().key
+        nxt = next_occurrence_after(
+            task.recurrence_rule, task.deadline_at, zone, max(task.deadline_at, self.ctx.now)
+        )
+        if nxt is None:
+            return None
+        root = task.recurrence_parent_id or task.id
+        exists = self.s.scalar(
+            select(func.count())
+            .select_from(Task)
+            .where(
+                Task.recurrence_parent_id == root,
+                Task.deadline_at == nxt,
+                Task.status != TaskStatus.CANCELED,
+            )
+        )
+        if exists:
+            return None
+        child = self.add(
+            Task,
+            kind=task.kind,
+            title=task.title,
+            description=task.description,
+            priority=task.priority,
+            category=task.category,
+            status=TaskStatus.PENDING,
+            deadline_at=nxt,
+            estimated_minutes=task.estimated_minutes,
+            recurrence_rule=task.recurrence_rule,
+            recurrence_parent_id=root,
+            parent_task_id=task.parent_task_id,
+            timezone=task.timezone,
+        )
+        self.s.flush()
+        self._history(child, "created", None, f"next occurrence of {task.id}")
+        self.record("create", "task", child.id, None, snapshot(child))
+        return child

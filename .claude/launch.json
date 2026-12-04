@@ -2,6 +2,12 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "time-manger-api",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--directory", "backend", "python", "run.py"],
+      "port": 8000
+    },
+    {
       "name": "time-manger-web",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@time-manger/web", "dev"],

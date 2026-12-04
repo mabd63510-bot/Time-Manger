@@ -1,0 +1,25 @@
+"""Start the local API on 127.0.0.1 (``uv run python run.py``)."""
+
+import sys
+
+import uvicorn
+from pydantic import ValidationError
+
+from app.config import Settings
+from app.main import create_app
+
+
+def main() -> int:
+    try:
+        settings = Settings()
+    except ValidationError as exc:
+        print(f"Refusing to start: {exc.errors()[0]['msg']}", file=sys.stderr)
+        return 2
+    app = create_app(settings)
+    # access_log off: URLs can carry search terms; tokens/bodies are never logged.
+    uvicorn.run(app, host=settings.host, port=settings.port, access_log=False, log_level="info")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
