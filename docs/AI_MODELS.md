@@ -1,8 +1,8 @@
 # Time Manger — Local AI Models and Benchmark Plan
 
-Status: Draft v0.1. **No benchmarks have been run yet.** All model information below is a
-candidate list from general knowledge (as of late 2026). Versions, sizes and licenses must be
-re-checked on the official model cards before any download (R-190).
+Status: Draft v0.2. A first small benchmark has been run (2026-12-04, see §8 and
+`backend/evals/RESULTS.md`). Candidate lists below are from general knowledge (as of late 2026);
+versions, sizes and licenses must be re-checked on the official model cards before any download (R-190).
 
 ## 1. Strategy
 
@@ -31,8 +31,8 @@ re-checked on the official model cards before any download (R-190).
 | GPU | NVIDIA GeForce RTX 3060 Laptop, **6 GB VRAM** (plus AMD Radeon integrated) |
 | Disk free | C: 114 GB, D: 489 GB |
 | OS | Windows 11 Home |
-| Ollama | 0.40.19 installed |
-| Local models present | `qwen3-vl:4b-instruct` (3.3 GB) |
+| Ollama | 0.40.21 installed (benchmarks ran on 0.40.21) |
+| Local models present | `qwen3-vl:4b-instruct`, `qwen3.5:4b-q4_K_M`, `qwen3:4b-instruct-2507-q4_K_M`, `bge-m3` (pulled for the benchmark, owner-approved) |
 
 → **Standard tier, lower end.** 4B models fit fully in VRAM; 8B Q4 (~5 GB) fits tightly and
 leaves little room for context; 14B+ would partly run on the CPU and be much slower (to be measured).
@@ -131,7 +131,7 @@ Shown on the Settings → AI diagnostics page. Kept local.
 ## 7. Recommendations for this machine (2026-12-03, UNBENCHMARKED)
 
 From `docs/research/2026-12-tooling-review.md` §3 (sizes from the Ollama library pages; VRAM
-figures are arithmetic from model configs, not measurements). **No model has been downloaded.**
+figures are arithmetic from model configs, not measurements). (Models were pulled later for the benchmark, see §8.)
 
 | Role | Standard (this machine) | Lite tier | License |
 |---|---|---|---|
@@ -159,4 +159,47 @@ figures are arithmetic from model configs, not measurements). **No model has bee
 
 ## 8. Results
 
-_No benchmark results yet._ The benchmark spike is scheduled in `docs/ROADMAP.md` (Phase 7a).
+Measured on this machine (Ryzen 7 5800H, 15.3 GB RAM, RTX 3060 Laptop 6 GB, Windows 11, Ollama 0.40.21),
+2026-12-04. Full tables, method and caveats: [`backend/evals/RESULTS.md`](../backend/evals/RESULTS.md);
+raw data in `backend/evals/results/`. The set is small (32 tool cases, 15 extraction cases, one run
+each, written by the engineer): differences of one or two cases are noise.
+
+| Model | Tool+args correct | JSON valid (schema `format`) | Invented deadlines (raw / after validation) | TTFT p50 | Gen. tokens/s |
+|---|---|---|---|---|---|
+| `qwen3.5:4b-q4_K_M` | 94% (30/32) | 100% (15/15) | 0 of 8 / 0 of 8 | 67 ms | 73.0 |
+| `qwen3:4b-instruct-2507-q4_K_M` | 78% (25/32) | 100% | 0 of 8 / 0 of 8 | 31 ms | 81.6 |
+| `qwen3-vl:4b-instruct` | 81% (26/32) | 100% | 0 of 8 / 0 of 8 | 51 ms | 45.1 |
+
+**Chosen defaults (Standard tier, this machine):** chat and extraction `qwen3.5:4b-q4_K_M`
+(`TM_AI_CHAT_MODEL`, `TM_AI_EXTRACTION_MODEL`), embeddings `bge-m3` (`TM_AI_EMBEDDING_MODEL`). It is
+the only model that met the §4 decision rule on this set (tool+args 94%, JSON 100% with `format`,
+0 invented deadlines) and the only one that stayed fully on the GPU at 16k context. Its only tool
+errors were "by Friday" resolved to the following week in Hebrew and Arabic; the deterministic date
+resolver (`app/ai/dates.py`) now decides relative dates, so that error cannot reach stored data.
+Provider stays `none` until the user turns AI on (`TM_AI_PROVIDER=ollama`).
+
+Not measured: Hebrew/Arabic transcription accuracy, whisper `large`, long clips, image
+understanding, human 1-5 ratings, 8B+ models, cold-start latency.
+
+### Voice (ADR-0013)
+
+- **STT:** whisper.cpp `whisper-cli` (MIT) with `ggml-small-q5_1.bin` (default) or
+  `ggml-large-v3-turbo-q5_0.bin` (`TM_STT_MODEL=large`), enabled with `TM_STT_PROVIDER=whisper_cpp`.
+  Smoke test (real binary, 1 s of digital silence, `small-q5_1`, 4 threads, this machine): runs without
+  error in **6311, 6312 and 6409 ms** (3 runs, mostly model load), temp file removed. whisper returned
+  the hallucinated text "you" for the silent clip, so the backend skips clips with no audible signal.
+- **TTS:** the browser's `speechSynthesis` with local OS voices only (`localService === true`); the
+  backend `TTSProvider` is `client`. Piper (GPL-3.0 fork) is not bundled.
+
+### Operational limits in the product
+
+`num_predict` 1024 (chat) / 4096 (extraction), 180 s wall-clock and 40k characters per streamed call,
+240 s per chat turn, prompt fitted to `num_ctx` (oldest history dropped first), extraction windows
+of 6000 characters (longer texts are processed in up to 6 chunks).
+
+### Relative dates (R-134)
+
+`app/ai/dates.py` resolves en/he/ar relative phrases by fixed rules (today, tomorrow, weekday names,
+"by Friday" = next upcoming Friday, "next week" = ambiguous span, `30/6` day-first with inferred
+year). A model date for a relative phrase is replaced by the rule's date, or left unset with status
+`unverified` when the phrase is ambiguous; times are kept only if written inside the date phrase.

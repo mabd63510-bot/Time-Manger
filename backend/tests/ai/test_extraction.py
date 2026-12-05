@@ -119,7 +119,7 @@ def test_calendar_event_and_reminder_fields():
     text = "Exam on 2026-04-02 10:00 to 12:00. Remember to bring ID on 2026-04-02."
     e = item(
         kind="calendar_event",
-        evidence="Exam on 2026-04-02 10:00",
+        evidence="Exam on 2026-04-02 10:00 to 12:00",
         date_text="2026-04-02 10:00",
         date_iso="2026-04-02T10:00:00",
         end_iso="2026-04-02T12:00:00",
@@ -217,7 +217,7 @@ def test_near_verbatim_evidence_is_kept_but_flagged_and_fabrication_is_not():
         ),
     )
     p = r.proposals[0]
-    assert p.start_at == "2026-03-11T14:00" and p.needs_review
+    assert p.start_at == "2026-03-11" and p.needs_review  # time is not inside date_text
     assert any("not verbatim" in w for w in p.warnings)
     fake, _ = run(text, item(kind="task", evidence="שלח את הדוח השנתי למנהל עד סוף החודש"))
     assert fake.proposals == [] and fake.dropped == 1

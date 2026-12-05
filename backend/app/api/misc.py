@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel
 
 from app import __version__
@@ -28,9 +28,11 @@ router = APIRouter()
 
 
 @health.get("/health", response_model=HealthOut)
-def get_health(ctx: CtxDep) -> HealthOut:
+def get_health(ctx: CtxDep, request: Request) -> HealthOut:
     ctx.s.connection()  # fails (500) if the database is unreachable
-    return HealthOut(status="ok", version=__version__, ai="not_connected", database="ok")
+    asta = getattr(request.app.state, "asta", None)
+    ai = asta.health_label() if asta is not None else "not_connected"
+    return HealthOut(status="ok", version=__version__, ai=ai, database="ok")  # type: ignore[arg-type]
 
 
 @router.get("/preferences", response_model=PreferencesOut, tags=["preferences"])

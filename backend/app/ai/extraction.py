@@ -22,6 +22,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.ai.dates import resolve_date
 from app.ai.prompts import ImportedText, untrusted_block
 from app.ai.providers import AIProvider
 from app.ai.types import AIError, Message
@@ -35,7 +36,9 @@ ProposalKind = Literal[
     "useful_knowledge",
     "irrelevant",
 ]
-MAX_SOURCE_CHARS = 12000
+MAX_SOURCE_CHARS = (
+    6000  # fits num_ctx 8192 with the prompt and num_predict; longer texts are chunked
+)
 
 
 class RawProposal(BaseModel):
@@ -241,6 +244,29 @@ def _consistent(text_n: str, d: date) -> bool:
     return not (len(wd) == 1 and d.weekday() not in wd and not months)
 
 
+_CLOCK_IN = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
+
+
+def _clock(text: str) -> tuple[int, int] | None:
+    m = _CLOCK_IN.search(text)
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def _date_with_time(d: date, model_iso: str, phrase_n: str) -> str:
+    """ISO date, plus ``THH:MM`` only if the same clock time is written inside the date phrase."""
+    parsed = parse_iso(model_iso)
+    if parsed is None or not parsed[1]:
+        return d.isoformat()
+    try:
+        model_dt = datetime.fromisoformat(model_iso.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return d.isoformat()
+    written = _clock(phrase_n)
+    if written == (model_dt.hour, model_dt.minute):
+        return f"{d.isoformat()}T{model_dt.hour:02d}:{model_dt.minute:02d}"
+    return d.isoformat()
+
+
 def verify_date(
     date_text: str | None,
     date_iso: str | None,
@@ -248,7 +274,14 @@ def verify_date(
     source: str,
     reference: date,
 ) -> tuple[str | None, Literal["stated", "not stated", "unverified"], bool, str | None]:
-    """Return (iso, status, needs_review, reason_if_dropped)."""
+    """Return (iso, status, needs_review, note).
+
+    ``note`` explains a removal or a correction. A date written explicitly (numbers, month names,
+    ISO) is kept if it agrees with the quote. A *relative* phrase ("tomorrow", "by Friday",
+    "next week") is never taken from the model: the deterministic resolver (``app.ai.dates``)
+    decides, and if it cannot (ambiguous or not understood) the date is left unset with status
+    ``unverified``. A time of day is kept only if it is written inside the date phrase.
+    """
     if not date_text and not date_iso:
         return None, "not stated", False, None
     if not date_text or not date_iso:
@@ -266,14 +299,56 @@ def verify_date(
     d, _has_time = parsed
     if not (reference.year - 1 <= d.year <= reference.year + 3):
         return None, "not stated", False, "date year is implausible"
-    if not _consistent(t, d):
-        return None, "not stated", False, "date does not match the quoted phrase"
     explicit = bool(
         _NUMERIC_DATE.search(t)
         or _ISO_IN_TEXT.search(t)
         or (_month_hits(t) and re.search(r"\d", t))
     )
-    return date_iso.strip(), "stated", not explicit, None  # relative phrases need review
+    if explicit:
+        if not _consistent(t, d):
+            return None, "not stated", False, "date does not match the quoted phrase"
+        return _date_with_time(d, date_iso, t), "stated", False, None
+    # relative phrase: the model's date is only a claim to check against the resolver
+    res = resolve_date(date_text, reference)
+    if res is None or res.ambiguous or res.span_end is not None:
+        why = "ambiguous" if res is not None else "not understood"
+        return None, "unverified", True, f"relative date is {why}; it was not resolved by rule"
+    resolved = res.date.isoformat()
+    if res.time is not None:
+        resolved += f"T{res.time.hour:02d}:{res.time.minute:02d}"
+    note = None if d == res.date else f"model said {d.isoformat()}; the phrase means {res.date}"
+    return resolved, "stated", True, note
+
+
+def check_end(
+    end_iso: str | None, start_iso: str | None, evidence: str
+) -> tuple[str | None, str | None]:
+    """Keep an end time only if it is a real time written in the evidence and not before start."""
+    if not end_iso:
+        return None, None
+    parsed = parse_iso(end_iso)
+    if parsed is None or not parsed[1]:
+        return None, "End time removed: not a valid ISO date and time"
+    end_dt = datetime.fromisoformat(end_iso.strip().replace("Z", "+00:00"))
+    if _clock_text(end_dt) not in _CLOCK_IN_TEXT(norm(evidence)):
+        return None, "End time removed: it is not written in the quoted evidence"
+    if start_iso:
+        sp = parse_iso(start_iso)
+        if sp is None or not sp[1]:
+            return None, "End time removed: the start has no time"
+        start_dt = datetime.fromisoformat(start_iso.strip().replace("Z", "+00:00"))
+        if end_dt.replace(tzinfo=None) < start_dt.replace(tzinfo=None):
+            return None, "End time removed: it is before the start"
+        return f"{end_dt.date().isoformat()}T{end_dt:%H:%M}", None
+    return None, "End time removed: there is no start"
+
+
+def _clock_text(dt: datetime) -> str:
+    return f"{dt.hour}:{dt.minute:02d}"
+
+
+def _CLOCK_IN_TEXT(text: str) -> set[str]:  # noqa: N802
+    return {f"{int(m[1])}:{m[2]}" for m in _CLOCK_IN.finditer(text)}
 
 
 # --- the extraction call ---------------------------------------------------------------------
@@ -322,6 +397,7 @@ def extract_proposals(
     *,
     model: str | None = None,
     reference_date: date | None = None,
+    keep_raw: bool = False,
 ) -> ExtractionResult:
     meta = meta or SourceMeta()
     reference = reference_date or datetime.now(UTC).date()
@@ -363,7 +439,8 @@ def extract_proposals(
         result.status = "invalid_output"
         return result
     result.status, result.error = "ok", None
-    result.raw_proposals = list(raw.proposals)
+    if keep_raw:  # only the benchmark harness asks for this; the API never exposes it
+        result.raw_proposals = list(raw.proposals)
     for rp in raw.proposals:
         prop = _verify(rp, source, reference)
         if prop is None:
@@ -409,13 +486,13 @@ def _verify(rp: RawProposal, source: str, reference: date) -> Proposal | None:
         rp.date_text, rp.date_iso, rp.evidence, source, reference
     )
     if reason:
-        warnings.append(f"Date removed: {reason}")
+        warnings.append(f"Date {'removed' if iso is None else 'corrected'}: {reason}")
     prop: dict[str, Any] = {
         "kind": rp.kind,
         "title": rp.title.strip(),
         "description": rp.description,
         "evidence": rp.evidence.strip(),
-        "date_text": rp.date_text if iso else None,
+        "date_text": rp.date_text if (iso or status == "unverified") else None,
         "date_status": status,
         "needs_review": review or approx,
         "confidence": rp.confidence,
@@ -426,10 +503,9 @@ def _verify(rp: RawProposal, source: str, reference: date) -> Proposal | None:
             prop["deadline_at"] = iso
         elif rp.kind == "calendar_event":
             prop["start_at"] = iso
-            end = rp.end_iso.strip() if rp.end_iso and parse_iso(rp.end_iso) else None
-            if rp.end_iso and end is None:
-                warnings.append("End time removed: not valid ISO 8601")
-            prop["end_at"] = end
+            prop["end_at"], end_warning = check_end(rp.end_iso, iso, rp.evidence)
+            if end_warning and rp.end_iso:
+                warnings.append(end_warning)
         elif rp.kind == "reminder":
             prop["remind_at"] = iso
     return Proposal(**prop)

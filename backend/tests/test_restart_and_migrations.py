@@ -16,6 +16,7 @@ EXPECTED_TABLES = {
     "calendar_events", "notes", "documents", "sources", "inbox_items", "source_items",
     "conversations", "conversation_messages", "memories", "audit_logs", "sync_records",
     "categories", "reminders", "import_jobs",
+    "ai_memory_items", "ai_conversations", "ai_pending_actions", "ai_metrics",
 }  # fmt: skip
 
 
@@ -61,13 +62,16 @@ def test_migration_creates_everything_and_matches_models(tmp_path):
     run_migrations(engine)  # idempotent
     insp = inspect(engine)
     names = set(insp.get_table_names())
-    assert names >= EXPECTED_TABLES and {"notes_fts", "documents_fts"} <= names
+    assert names >= EXPECTED_TABLES and {"notes_fts", "documents_fts", "ai_memory_fts"} <= names
     with engine.connect() as conn:
         head = ScriptDirectory.from_config(alembic_config()).get_current_head()
         assert conn.execute(text("select version_num from alembic_version")).scalar() == head
 
         def include(obj, name, type_, reflected, compare_to):
-            return not (type_ == "table" and name.startswith(("notes_fts", "documents_fts")))
+            return not (
+                type_ == "table"
+                and name.startswith(("notes_fts", "documents_fts", "ai_memory_fts"))
+            )
 
         ctx = MigrationContext.configure(conn, opts={"include_object": include})
         assert compare_metadata(ctx, Base.metadata) == []

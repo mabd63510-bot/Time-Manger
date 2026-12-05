@@ -1,17 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CtxDep
 from app.api.schemas import (
     InboxApproveIn,
     InboxApproveOut,
     InboxEdit,
+    InboxExtractOut,
     InboxKind,
     InboxList,
     InboxOut,
 )
+from app.errors import Conflict
 from app.services.inbox import InboxService
+from app.services.inbox_ai import InboxAIService
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
 
@@ -33,6 +37,27 @@ def list_inbox(
         status=status, classification=classification, limit=limit, offset=offset
     )
     return InboxList(items=[_out(svc, r) for r in rows], total=total)
+
+
+@router.post("/extract/{job_id}", response_model=InboxExtractOut)
+async def extract_job(job_id: str, ctx: CtxDep, request: Request) -> InboxExtractOut:
+    """Run ASTA extraction on an import job's text (AI provider must be on).
+
+    The text is untrusted data. Proposals carry evidence and are always ``pending_review``;
+    duplicates of existing inbox items are skipped. Nothing is approved automatically.
+    """
+    st = request.app.state
+    asta = st.asta
+    if not asta.extract_lock.acquire(blocking=False):
+        raise Conflict("An extraction is already running.", code="extraction_in_progress")
+    try:
+        svc = InboxAIService(
+            ctx, asta.provider, asta.config, max_chunks=st.settings.ai_extract_max_chunks
+        )
+        summary = await run_in_threadpool(svc.extract_job, job_id)
+    finally:
+        asta.extract_lock.release()
+    return InboxExtractOut(**vars(summary))
 
 
 @router.get("/{item_id}", response_model=InboxOut)

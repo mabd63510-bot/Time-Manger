@@ -2,12 +2,20 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CtxDep, SettingsDep
 from app.api.schemas import AdapterOut, AdaptersOut, ImportJobList, ImportJobOut, ImportTextIn
+from app.services.inbox_ai import run_auto_extract
 from app.services.ingestion import IngestionService
+
+
+def _maybe_auto_extract(request: Request, tasks: BackgroundTasks, job_id: str) -> None:
+    st = request.app.state
+    if st.settings.ai_auto_extract and st.asta.enabled:  # off by default
+        tasks.add_task(run_auto_extract, st, st.asta.provider, st.asta.config, job_id)
+
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 
@@ -22,8 +30,15 @@ def list_adapters(ctx: CtxDep, settings: SettingsDep) -> AdaptersOut:
 
 
 @router.post("/text", response_model=ImportJobOut, status_code=201)
-def import_text(body: ImportTextIn, ctx: CtxDep, settings: SettingsDep) -> ImportJobOut:
+def import_text(
+    body: ImportTextIn,
+    ctx: CtxDep,
+    settings: SettingsDep,
+    request: Request,
+    background: BackgroundTasks,
+) -> ImportJobOut:
     job = IngestionService(ctx, settings).import_text(body.kind, body.text, body.title)
+    _maybe_auto_extract(request, background, job.id)
     return ImportJobOut.model_validate(job)
 
 
@@ -44,6 +59,7 @@ async def import_file(
     request: Request,
     ctx: CtxDep,
     settings: SettingsDep,
+    background: BackgroundTasks,
     filename: Annotated[str, Query(min_length=1, max_length=300)],
 ) -> ImportJobOut:
     """Upload one file as the raw request body (``Content-Type: application/octet-stream``).
@@ -54,6 +70,7 @@ async def import_file(
     """
     data = await request.body()
     job = await run_in_threadpool(IngestionService(ctx, settings).import_file, data, filename)
+    _maybe_auto_extract(request, background, job.id)
     return ImportJobOut.model_validate(job)
 
 

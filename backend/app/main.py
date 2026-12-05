@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app import __version__
+from app.ai.providers import AIProvider
+from app.ai.speech import SpeechError, STTProvider
 from app.api import (
     categories,
     data,
@@ -24,7 +26,9 @@ from app.api import (
     schedule,
     suggestions,
     tasks,
+    voice,
 )
+from app.asta.runtime import build_runtime
 from app.clock import Clock, SystemClock
 from app.config import Settings
 from app.db.session import make_engine, run_migrations
@@ -51,7 +55,14 @@ def _error(status: int, code: str, message: str, details: Any = None) -> JSONRes
     )
 
 
-def create_app(settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    clock: Clock | None = None,
+    *,
+    ai_provider: AIProvider | None = None,
+    stt_provider: STTProvider | None = None,
+) -> FastAPI:
+    """Build the app. ``ai_provider`` / ``stt_provider`` replace the configured ones (tests)."""
     settings = settings or Settings()
     if settings.enforce_acl:
         secure_data_dir(settings.data_dir)  # raises if other principals keep access
@@ -71,6 +82,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
         try:
             yield
         finally:
+            app.state.asta.close()
             engine.dispose()
 
     app = FastAPI(
@@ -86,6 +98,10 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
         return _error(exc.status_code, exc.code, exc.message, exc.details)
+
+    @app.exception_handler(SpeechError)
+    async def _speech_error(_: Request, exc: SpeechError) -> JSONResponse:
+        return _error(exc.status, exc.code, exc.message)
 
     @app.exception_handler(IngestError)
     async def _ingest_error(_: Request, exc: IngestError) -> JSONResponse:
@@ -108,12 +124,15 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
         log.error("Unhandled error: %s", type(exc).__name__)  # never log payloads
         return _error(500, "internal_error", "Internal server error.")
 
+    app.state.asta = build_runtime(app, settings, provider=ai_provider, stt=stt_provider)
+
     prefix = "/api/v1"
     app.include_router(misc.health, prefix=prefix)
     for router in (
         tasks.router, schedule.sessions, schedule.events, schedule.calendar,
         notes.router, suggestions.router, categories.router, reminders.router,
         documents.router, imports.router, inbox.router, data.router, misc.router,
+        app.state.asta.ai.router, voice.router,
     ):  # fmt: skip
         app.include_router(router, prefix=prefix)
 

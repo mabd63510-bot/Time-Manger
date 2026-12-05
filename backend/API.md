@@ -63,7 +63,11 @@ hop, so it must not become a confused deputy for other websites:
   `inbox_needs_classification` 409, `unsupported_file_type` 415, `file_type_mismatch` 415,
   `unsupported_encoding` 415, `archive_too_large` 413, `parse_failed` 422, `import_timeout` 422,
   `empty_input` 422, `encrypted_file` 422, `schema_version_mismatch` 409, `backup_corrupt` 409,
-  `backup_failed` 409, `restore_failed` 409.
+  `backup_failed` 409, `restore_failed` 409, `ai_off` 409, `ai_unavailable` 503,
+  `extraction_in_progress` 409, `import_not_finished` 409, `stt_off` 409, `stt_not_installed` 503,
+  `stt_busy` 429, `stt_timeout` 504, `stt_failed` 502, `invalid_audio` 415,
+  `unsupported_audio_format` 415, `unsupported_media_type` 415, `audio_too_large` 413,
+  `audio_too_long` 422, `unsupported_language` 422.
 
 ## Status values
 
@@ -98,7 +102,7 @@ pending task to in_progress; completing a session never completes the task.
 
 | Method and path | Notes |
 |---|---|
-| `GET /health` | No auth. `{status, version, ai:"not_connected", database}` |
+| `GET /health` | No auth. `{status, version, ai, database}`; `ai` is `not_connected` (AI off, the default), `connected`, `unreachable` (provider on, Ollama down) or `model_missing` (chat model not installed). Cached 15 s |
 | `GET/POST /tasks`, `GET/PATCH/DELETE /tasks/{id}` | Filters: `status, priority, category, parent_id, due_start, due_end`. `PATCH` cannot change status. `DELETE ?confirm=true[&subtasks=delete\|detach]` (required if subtasks exist) |
 | `POST /tasks/{id}/transition` | Returns `{task, next_task}`; `next_task` is set when completing a recurring task |
 | `GET /tasks/{id}/history` | Field changes with `actor` and `at` |
@@ -113,9 +117,10 @@ pending task to in_progress; completing a session never completes the task.
 | `GET /notes/folders`, `GET /notes/tags` | `[{name,count}]` |
 | `GET/PATCH /preferences` | `timezone` (IANA), `locale` en/he/ar, `week_start`, `default_slot_minutes`, `work_start/work_end` (HH:MM), `work_days` (1=Mon..7=Sun), `buffer_minutes` |
 | `GET/PATCH /profile` | `display_name` |
-| `GET /sources /memories /conversations` | Read-only lists `{items,total}` (memories and conversations stay empty until the AI phase) |
+| `GET /sources /memories /conversations` | Read-only lists `{items,total}` of the legacy tables (ASTA's memory is under `/ai/memories`) |
 | `GET /audit` | Filters `entity, entity_id, actor, action, since, until`; newest first |
 | Categories, reminders, suggestions, imports, documents, inbox, data | See the sections below |
+| `/ai/*` (ASTA), `POST /inbox/extract/{job_id}`, `POST /ai/transcribe` | See "ASTA and voice" |
 
 ### Scheduling and conflicts
 
@@ -225,10 +230,52 @@ Imported content is untrusted data: it is stored, searchable and reviewable, nev
   zone unless `deadline_at` is set; `unclassified` items must be classified first (409).
   A resolved item cannot be edited, approved or rejected again (409).
 
+## ASTA and voice
+
+Everything here is inside the authenticated API (token and client header as for every route). ASTA
+is **off by default** (`TM_AI_PROVIDER=none`): chat answers with an `ai_off` event and the rest of
+the app is unchanged. `ollama` is reached on 127.0.0.1 / ::1 only (a host name such as `localhost` is
+refused at startup).
+
+Settings: `TM_AI_PROVIDER` (`none|ollama`), `TM_AI_BASE_URL`, `TM_AI_CHAT_MODEL` and
+`TM_AI_EXTRACTION_MODEL` (default `qwen3.5:4b-q4_K_M`), `TM_AI_EMBEDDING_MODEL` (`bge-m3`),
+`TM_AI_NUM_CTX` (8192), `TM_AI_KEEP_ALIVE`, `TM_AI_TIMEOUT_S`, `TM_AI_USE_EMBEDDINGS` (true),
+`TM_AI_AUTO_EXTRACT` (false), `TM_AI_EXTRACT_MAX_CHUNKS` (6), `TM_STT_PROVIDER` (`none|whisper_cpp`),
+`TM_STT_MODEL` (`small|large`), `TM_WHISPER_BIN`, `TM_WHISPER_MODEL_PATH`, `TM_STT_TIMEOUT_SECONDS`
+(90), `TM_STT_MAX_BYTES` (10 MB), `TM_STT_MAX_SECONDS` (120), `TM_STT_THREADS` (4).
+
+| Method and path | Notes |
+|---|---|
+| `POST /ai/chat` | Body `{message (<=8000), conversation_id?, history? (<=20), imported? (<=5 {source,title,text})}`. Response is `text/event-stream` with events `delta {text}`, `tool {name,status,error}`, `pending_confirmation {pending}`, `error {code,message,conversation_id}` and a final `done {content,usage,tool_calls,pending[],tainted,truncated,conversation_id}`. Send the returned `conversation_id` with the next message; the server keeps the (sticky) taint state, a client can never clear it |
+| `GET /ai/status` | Provider, health, installed and missing models, configured models, metrics summary |
+| `GET /ai/metrics?limit=` | Per call: provider, model, operation, tokens, latency, time to first token, error kind (stored in SQLite, no text) |
+| `GET /ai/pending` | Actions waiting for confirmation: `{id, tool, tier, arguments, summary, reason, reasons[], from_imported_content, targets[], conversation_id, created_at, expires_at}`; survives restarts, expires after 15 minutes |
+| `POST /ai/pending/{id}/confirm` | Executes once through the normal services as actor `asta` (`{status: executed, result}` or `{status: error, error{code,message}}` with a fixed message); 404 if unknown, used or expired. Conflicts are never overridden |
+| `POST /ai/pending/{id}/cancel` | Discards it (audited) |
+| `GET /ai/memories?kind=&limit=&offset=` | `{items,total}` (`total` is the true count); item `{id,kind,text,source,origin: user|asta|imported,metadata,created_at,updated_at,has_embedding}` |
+| `GET /ai/memories/export?fmt=json\|markdown` | Every memory (all pages) |
+| `PATCH /ai/memories/{id}` `{text?, metadata? (<=4 KB)}` | Edit |
+| `DELETE /ai/memories/{id}?confirm=true`, `DELETE /ai/memories?confirm=true[&kind=]` | Delete one or all (`{status, count}`) |
+| `POST /inbox/extract/{job_id}` | Runs ASTA extraction on the text of an import job (untrusted data). Creates `pending_review` inbox items with `evidence {rule: "ai_extraction", quote, model_kind, date_text, date_status, needs_review, warnings, model, chunk}`; deduplicated against existing items of the same source (a re-run adds nothing); never approves. Long text is read in up to `TM_AI_EXTRACT_MAX_CHUNKS` windows (`truncated` if more). Response `{job_id, model, items_processed, chunks, proposals_created, duplicates, irrelevant, dropped, errors, truncated}`. 409 `ai_off`, 404 unknown job, 503 `ai_unavailable` if the model could not be reached for any chunk, 409 `extraction_in_progress` (one at a time) |
+| `GET /ai/speech` | Speech status `{stt: {provider, available, ...}, tts: {provider: "client"}}` |
+| `POST /ai/transcribe?language=auto\|en\|he\|ar` | Raw WAV body (`Content-Type: audio/wav`; 16 kHz, mono, 16-bit PCM; at most `TM_STT_MAX_BYTES` and `TM_STT_MAX_SECONDS`; this route has its own body limit). Returns `{text, language, audio_seconds, duration_ms, provider, model}`. The audio is written to a random temp file in `<data dir>/stt-tmp` and deleted; neither audio nor text is logged or audited (the audit entry `voice.transcribe` has seconds, language and a character count). Silent clips return `""` without running whisper. 409 `stt_off` when not configured |
+
+Tools, tiers and the confirmation policy: ADR-0007 and ADR-0014. ASTA's own writes appear in
+`GET /audit?actor=asta` as `asta.tool.executed|pending|rejected|failed|canceled` (entity `asta_tool`,
+ids, enums and field names only) next to the normal entity entries (`task.update`, ...) written by
+the services with actor `asta`.
+
+**Relative dates.** `app/ai/dates.py` resolves relative phrases in en/he/ar by fixed rules (`by
+Friday` is the next upcoming Friday; `30/6` is day-first with the next year if needed). A date the
+model gives for a relative phrase is replaced by the rule's date; if the phrase is ambiguous (`next
+week`, `next Friday`, `5/6`) or not understood the proposal has `date_status: "unverified"` and no
+date. A time of day is kept only if it is written inside the quoted date phrase.
+
 ## Data management (export, backup, restore, delete)
 
 - `GET /data/export`: `application/zip` with `manifest.json` (format, app and schema version, row counts)
-  and `data/<table>.json` for every table. No session token or credential is included (credentials live
+  and `data/<table>.json` for every table, including ASTA's `ai_memory_items` (without embeddings, which are
+  derived), `ai_conversations`, `ai_pending_actions` and `ai_metrics`. No session token or credential is included (credentials live
   in the OS keychain; search indexes are rebuilt, not exported). Audited without content.
 - `POST /data/backups` makes a consistent copy with SQLite's online backup API into
   `<data dir>/backups/backup-<UTC time>-<schema version>.db` (never overwrites); `GET /data/backups` lists.

@@ -189,6 +189,25 @@ class TaskService(BaseService):
 
     def update(self, task_id: str, changes: dict[str, Any]) -> Task:
         task = self.get_fresh(task_id)
+        self._apply_update(task, changes)
+        self.s.commit()
+        return task
+
+    def bulk_set_deadline(self, task_ids: list[str], deadline_at: datetime) -> list[Task]:
+        """Move several deadlines all-or-none in one transaction (each change is audited)."""
+        ids = list(dict.fromkeys(task_ids))
+        tasks = [self.get(i) for i in ids]  # NotFound before anything is changed
+        try:
+            for task in tasks:
+                self._apply_update(task, {"deadline_at": deadline_at})
+        except Exception:
+            self.s.rollback()
+            raise
+        self.s.commit()
+        return tasks
+
+    def _apply_update(self, task: Task, changes: dict[str, Any]) -> None:
+        """Validate and apply ``changes`` and write history and audit; the caller commits."""
         before = snapshot(task)
         new_deadline = changes.get("deadline_at", task.deadline_at)
         new_rule = changes.get("recurrence_rule", task.recurrence_rule)
@@ -209,8 +228,6 @@ class TaskService(BaseService):
         task.updated_at = self.ctx.now
         self.s.flush()
         self.record("update", "task", task.id, before, snapshot(task))
-        self.s.commit()
-        return task
 
     def delete(self, task_id: str, subtasks: str | None) -> None:
         task = self.get(task_id)

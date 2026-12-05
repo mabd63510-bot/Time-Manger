@@ -248,6 +248,7 @@ def suite_extraction(prov: MeteredProvider, cfg: AIConfig) -> dict[str, Any]:
             SourceMeta(source_type="email"),
             model=cfg.extraction_model,
             reference_date=C.NOW.date(),
+            keep_raw=True,
         )
         got = [d for p in res.proposals for d in _date_fields(p)]
         raw_dates = [rp.date_iso[:10] for rp in res.raw_proposals if rp.date_iso]

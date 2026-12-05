@@ -34,7 +34,6 @@ def test_default_config_is_none_provider():
     "url",
     [
         "http://127.0.0.1:11434",
-        "http://localhost:11434/",
         "http://[::1]:11434",
         "http://127.5.5.5:1",
     ],
@@ -57,6 +56,7 @@ def test_loopback_urls_accepted(url):
         "ftp://127.0.0.1",
         "",
         "http://localhost.evil.com",
+        "http://localhost:11434",
     ],
 )
 def test_non_loopback_urls_refused(url):

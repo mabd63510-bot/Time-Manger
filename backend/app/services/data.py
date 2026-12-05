@@ -35,7 +35,11 @@ DELETE_PHRASE = "DELETE ALL MY DATA"
 BACKUP_NAME = re.compile(
     r"^(?P<kind>backup|pre-restore)-(?P<ts>\d{8}T\d{6}Z)(?:-(?P<n>\d{1,3}))?-(?P<rev>[a-z0-9_]{1,64})\.db$"
 )
-FTS_TABLES = ("notes_fts", "documents_fts")
+FTS_TABLES = ("notes_fts", "documents_fts", "ai_memory_fts")
+# Tables without ``workspace_id`` (a single-user database): exported and deleted whole.
+GLOBAL_TABLES = frozenset({"ai_memory_items"})
+# Derived data that is rebuilt instead of exported (embeddings can be re-computed).
+EXPORT_SKIP_COLUMNS = {"ai_memory_items": frozenset({"embedding"})}
 EXPORT_FORMAT = 1
 
 
@@ -66,10 +70,14 @@ class DataService(BaseService):
         counts: dict[str, int] = {}
         with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
             for table in Base.metadata.sorted_tables:
+                skip = EXPORT_SKIP_COLUMNS.get(table.name, frozenset())
+                cols = [c for c in table.c if c.name not in skip]
                 if "workspace_id" in table.c:
-                    q = select(table).where(table.c.workspace_id == ws)
+                    q = select(*cols).where(table.c.workspace_id == ws)
+                elif table.name in GLOBAL_TABLES:
+                    q = select(*cols)
                 else:  # the workspace row itself
-                    q = select(table).where(table.c.id == ws)
+                    q = select(*cols).where(table.c.id == ws)
                 rows = [dict(r._mapping) for r in self.s.execute(q)]
                 counts[table.name] = len(rows)
                 payload = json.dumps(rows, default=_jsonable, ensure_ascii=False, indent=1)
@@ -234,6 +242,10 @@ class DataService(BaseService):
                 conn.execute(delete(table))
             for fts in FTS_TABLES:
                 conn.execute(text(f"DELETE FROM {fts}"))  # noqa: S608 - fixed names
+                # Deleted rows can linger in FTS5 segments: rebuild the (now empty) index and
+                # merge, so no removed text stays readable in the database file.
+                for command in ("rebuild", "optimize"):
+                    conn.execute(text(f"INSERT INTO {fts}({fts}) VALUES('{command}')"))  # noqa: S608
         with self.dc.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             try:
                 conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")

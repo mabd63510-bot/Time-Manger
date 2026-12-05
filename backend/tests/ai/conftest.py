@@ -136,7 +136,8 @@ class FakeServices:
 
     @property
     def names(self) -> list[str]:
-        return [n for n, _ in self.rec.calls if n != "memory.search"]  # retrieval is not an action
+        lookups = {"memory.search", "memory.get", "tasks.get_task", "sessions.get_session"}
+        return [n for n, _ in self.rec.calls if n not in lookups]  # read-only lookups
 
 
 @pytest.fixture

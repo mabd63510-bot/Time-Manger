@@ -101,7 +101,6 @@ class NoneProvider:
         return []
 
 
-_LOOPBACK_NAMES = {"localhost"}
 _ALLOWED_PATHS = frozenset({"/api/chat", "/api/embed", "/api/tags", "/api/ps", "/api/version"})
 
 
@@ -114,12 +113,11 @@ def validate_loopback_url(base_url: str) -> str:
     if parts.path not in ("", "/") or parts.query or parts.fragment:
         raise refused
     host = parts.hostname
-    if host.lower() not in _LOOPBACK_NAMES:
-        try:
-            if not ipaddress.ip_address(host).is_loopback:
-                raise refused
-        except ValueError:
-            raise refused from None
+    try:  # only IP literals: a name ("localhost") could be resolved to something else
+        if not ipaddress.ip_address(host).is_loopback:
+            raise refused
+    except ValueError:
+        raise refused from None
     try:
         port = parts.port
     except ValueError:
@@ -147,6 +145,15 @@ class OllamaProvider:
 
     def __init__(self, config: AIConfig) -> None:
         self.config = config
+        for name in ("timeout_s", "health_timeout_s", "max_stream_seconds"):
+            if getattr(config, name) <= 0:
+                raise AIError(ErrorKind.UNSUPPORTED, f"{name} must be greater than zero.")
+        if (
+            config.num_ctx <= 0
+            or config.num_predict_chat <= 0
+            or config.num_predict_extraction <= 0
+        ):
+            raise AIError(ErrorKind.UNSUPPORTED, "Context and prediction limits must be positive.")
         self.base_url = validate_loopback_url(config.base_url)  # refuses non-loopback
         # No proxies (a proxy would take the request off the machine), no redirects.
         self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
@@ -208,8 +215,10 @@ class OllamaProvider:
         schema: dict[str, Any] | None,
         stream: bool,
         temperature: float | None,
+        operation: str = "chat",
     ) -> dict[str, Any]:
         cfg = self.config
+        limit = cfg.num_predict_extraction if schema is not None else cfg.num_predict_chat
         body: dict[str, Any] = {
             "model": model or cfg.chat_model,
             "messages": [self._wire_message(m) for m in messages],
@@ -218,6 +227,7 @@ class OllamaProvider:
             "keep_alive": cfg.keep_alive,
             "options": {
                 "num_ctx": cfg.num_ctx,  # always set: Ollama's default is too small
+                "num_predict": limit,  # generation is always bounded
                 "temperature": cfg.temperature if temperature is None else temperature,
             },
         }
@@ -264,7 +274,9 @@ class OllamaProvider:
         operation: str = "chat",
         temperature: float | None = None,
     ) -> ChatResult:
-        body = self._chat_body(messages, model, tools, response_schema, False, temperature)
+        body = self._chat_body(
+            messages, model, tools, response_schema, False, temperature, operation
+        )
         t0 = time.perf_counter()
         out = self._json("/api/chat", body, self.config.timeout_s)
         latency = (time.perf_counter() - t0) * 1000
@@ -288,16 +300,19 @@ class OllamaProvider:
         operation: str = "stream",
         temperature: float | None = None,
     ) -> Iterator[StreamEvent]:
-        body = self._chat_body(messages, model, tools, None, True, temperature)
+        body = self._chat_body(messages, model, tools, None, True, temperature, operation)
         t0 = time.perf_counter()
         resp = self._open("/api/chat", body, self.config.timeout_s)
         parts: list[str] = []
         calls: list[ToolCall] = []
         ttft: float | None = None
         final: dict[str, Any] = {}
+        total = 0
         try:
             with resp:
                 for raw in resp:
+                    if time.perf_counter() - t0 > self.config.max_stream_seconds:
+                        raise AIError(ErrorKind.TIMEOUT, "The model took too long and was stopped.")
                     line = raw.strip()
                     if not line:
                         continue
@@ -312,6 +327,10 @@ class OllamaProvider:
                     if text:
                         if ttft is None:
                             ttft = (time.perf_counter() - t0) * 1000
+                        total += len(text)
+                        if total > self.config.max_stream_chars:
+                            final = {"done_reason": "length"}  # stop reading; the with closes it
+                            break
                         parts.append(text)
                         yield StreamEvent("delta", text=text)
                     for c in self._calls(msg):
@@ -324,6 +343,8 @@ class OllamaProvider:
             raise AIError(ErrorKind.TIMEOUT, "Ollama did not answer in time.") from None
         except OSError:
             raise AIError(ErrorKind.UNAVAILABLE, "Connection to Ollama was lost.") from None
+        finally:
+            resp.close()  # also when the consumer closes the generator early
         result = ChatResult(
             content="".join(parts),
             tool_calls=tuple(calls),

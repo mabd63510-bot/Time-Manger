@@ -21,6 +21,7 @@ M = TypeVar("M", bound=Base)
 FREE_TEXT_COLUMNS = {
     "title", "description", "location", "display_name", "folder", "tags", "body", "name",
     "filename", "text", "extracted_text", "proposed_payload", "evidence", "meta", "label",
+    "arguments", "summary", "targets",
 }  # fmt: skip
 
 

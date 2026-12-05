@@ -1,7 +1,7 @@
 ﻿# Time Manger backend
 
-Local FastAPI + SQLite service. No AI is required or connected in this phase
-(`/api/v1/health` reports `"ai": "not_connected"`).
+Local FastAPI + SQLite service. AI is optional and off by default (`/api/v1/health` reports
+`"ai": "not_connected"` until `TM_AI_PROVIDER=ollama` is set); see `API.md` "ASTA and voice".
 
 ## Run
 
@@ -34,6 +34,8 @@ uv run python run.py
 | `TM_IMPORT_MAX_PAGES` | `300` | PDF pages, slides or sheets read per import (more are cut, flagged `truncated`) |
 | `TM_IMPORT_MAX_CHARS` | `2000000` | Extracted characters kept per import |
 | `TM_IMPORT_MAX_EVENTS` | `2000` | Events read from one `.ics` file |
+| `TM_AI_PROVIDER` | `none` | `none` or `ollama` (127.0.0.1 only); more `TM_AI_*` and `TM_STT_*` settings in `API.md` |
+| `TM_AI_AUTO_EXTRACT` | `false` | Run ASTA extraction in the background after every import |
 
 No `.env` file is read.
 

@@ -95,16 +95,13 @@ def test_request_validation():
 def test_provider_error_midstream_becomes_error_event_not_500():
     c, _, _ = make(AIError(ErrorKind.UNAVAILABLE, "Ollama is not reachable on 127.0.0.1."))
     ev = sse(c.post("/api/v1/ai/chat", json={"message": "hi"}))
-    assert ev == [
-        (
-            "error",
-            {
-                "type": "error",
-                "code": "unavailable",
-                "message": "Ollama is not reachable on 127.0.0.1.",
-            },
-        )
-    ]
+    assert len(ev) == 1 and ev[0][0] == "error"
+    body = {k: v for k, v in ev[0][1].items() if k != "conversation_id"}
+    assert body == {
+        "type": "error",
+        "code": "unavailable",
+        "message": "Ollama is not reachable on 127.0.0.1.",
+    }
     assert c.get("/api/v1/ai/metrics").json()["items"][0]["error_kind"] == "unavailable"
 
 

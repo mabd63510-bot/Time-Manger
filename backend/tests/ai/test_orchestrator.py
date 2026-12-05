@@ -147,7 +147,9 @@ def test_max_steps_forces_a_final_answer_without_tools():
 def test_ai_off_is_a_clear_error_event():
     orch, _, _ = setup(AIError(ErrorKind.AI_OFF, "AI is turned off."))
     evs = events(orch, ChatTurn("hi"))
-    assert evs == [{"type": "error", "code": "ai_off", "message": "AI is turned off."}]
+    assert [{k: v for k, v in e.items() if k != "conversation_id"} for e in evs] == [
+        {"type": "error", "code": "ai_off", "message": "AI is turned off."}
+    ]
 
 
 def test_history_roles_are_limited_and_truncated():

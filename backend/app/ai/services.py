@@ -39,6 +39,16 @@ class TasksPort(Protocol):
 
     def delete_task(self, task_id: str) -> dict[str, Any]: ...
 
+    def get_task(self, task_id: str) -> dict[str, Any]:
+        """Read-only lookup used to describe a pending change (title, status, deadline)."""
+        ...
+
+    def bulk_move_deadlines(
+        self, task_ids: list[str], deadline_at: datetime
+    ) -> list[dict[str, Any]]:
+        """All-or-none: either every task moves (each audited) or none does."""
+        ...
+
 
 class SessionsPort(Protocol):
     def list_sessions(
@@ -52,6 +62,8 @@ class SessionsPort(Protocol):
     def move_session(
         self, session_id: str, *, start_at: datetime, end_at: datetime
     ) -> dict[str, Any]: ...
+
+    def get_session(self, session_id: str) -> dict[str, Any]: ...
 
 
 class EventsPort(Protocol):
@@ -94,6 +106,8 @@ class MemoryPort(Protocol):
     def add(self, *, kind: str, text: str, source: str | None, origin: str) -> Any: ...
 
     def delete(self, memory_id: str) -> bool: ...
+
+    def get(self, memory_id: str) -> Any: ...
 
 
 class AuditPort(Protocol):

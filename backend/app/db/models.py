@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -313,4 +314,68 @@ class SyncRecord(Scoped, Base):
     op: Mapped[str] = mapped_column(String(10), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     device_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+# ---- ASTA (production assistant) tables, migration 0005 --------------------------------------
+class AiMemoryItem(Base):
+    """Retrieval memory item (ADR-0010). Created and queried by ``app.ai.memory`` with raw SQL.
+
+    Single-user, single-workspace database: no ``workspace_id`` (see ``GLOBAL_TABLES`` in the data
+    service). Timestamps are ISO-8601 text written by the memory store. ``embedding`` is a derived
+    float32 index and is excluded from exports.
+    """
+
+    __tablename__ = "ai_memory_items"
+    __table_args__ = (Index("ix_ai_memory_kind", "kind"), {"sqlite_autoincrement": True})
+    rowid: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str | None] = mapped_column(Text)
+    origin: Mapped[str] = mapped_column(Text, nullable=False, default="user", server_default="user")
+    meta: Mapped[str] = mapped_column(
+        "metadata", Text, nullable=False, default="{}", server_default="{}"
+    )
+    created_at: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary)
+    embedding_model: Mapped[str | None] = mapped_column(Text)
+    embedding_dim: Mapped[int | None] = mapped_column(Integer)
+
+
+class AiConversation(Scoped, Base):
+    """Server-side ASTA conversation state: the sticky taint flag (the client cannot clear it)."""
+
+    __tablename__ = "ai_conversations"
+    tainted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
+class AiPendingAction(Scoped, Base):
+    """A proposed ASTA action waiting for the user's confirmation (survives restarts)."""
+
+    __tablename__ = "ai_pending_actions"
+    __table_args__ = (Index("ix_ai_pending_conv", "conversation_id"),)
+    tool: Mapped[str] = mapped_column(String(60), nullable=False)
+    tier: Mapped[str] = mapped_column(String(12), nullable=False)
+    arguments: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    summary: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    reasons: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    targets: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    conversation_id: Mapped[str | None] = mapped_column(String(36))
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class AiMetricRow(Scoped, Base):
+    """One AI call (R-148). Never contains prompt or response text."""
+
+    __tablename__ = "ai_metrics"
+    provider: Mapped[str] = mapped_column(String(30), nullable=False)
+    model: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    operation: Mapped[str] = mapped_column(String(40), nullable=False)
+    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    latency_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    ttft_ms: Mapped[float | None] = mapped_column(Float)
+    error_kind: Mapped[str | None] = mapped_column(String(30))
     at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)

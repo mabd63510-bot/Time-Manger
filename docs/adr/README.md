@@ -16,3 +16,5 @@ Numbered decisions for Time Manger. Copy `0000-template.md` to add one.
 | [0010](0010-retrieval-memory-sqlite.md) | Retrieval memory with SQLite FTS5 and sqlite-vec | Proposed |
 | [0011](0011-cross-platform-business-logic.md) | Where shared business logic runs on Android | Proposed — open decision |
 | [0012](0012-fullcalendar-v6-standard.md) | Use FullCalendar v6 Standard packages | Proposed |
+| [0013](0013-voice-providers.md) | Voice providers: whisper.cpp input, browser OS voices for output | Accepted (pending owner review) |
+| [0014](0014-asta-confirmation-policy.md) | ASTA confirmation policy: tiers, taint rule, persistence | Accepted (pending owner review) |

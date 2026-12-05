@@ -515,7 +515,9 @@ class ConversationOut(GenericRow):
 class HealthOut(BaseModel):
     status: Literal["ok"]
     version: str
-    ai: Literal["not_connected"]
+    # not_connected = AI off; connected; unreachable = provider on but Ollama is down;
+    # model_missing = Ollama is up but the chat model is not installed.
+    ai: Literal["not_connected", "connected", "unreachable", "model_missing"]
     database: Literal["ok"]
 
 
@@ -838,3 +840,32 @@ class DeleteAllIn(In):
 class DeleteAllOut(BaseModel):
     deleted_rows: dict[str, int]
     backups_deleted: int
+
+
+class InboxExtractOut(BaseModel):
+    """Result of running ASTA extraction on one import job (proposals are ``pending_review``)."""
+
+    job_id: str
+    model: str
+    items_processed: int
+    chunks: int
+    proposals_created: int
+    duplicates: int
+    irrelevant: int
+    dropped: int
+    errors: int
+    truncated: bool
+
+
+class TranscriptionOut(BaseModel):
+    text: str
+    language: Literal["auto", "en", "he", "ar"]
+    audio_seconds: float
+    duration_ms: int
+    provider: str
+    model: str | None = None
+
+
+class SpeechStatusOut(BaseModel):
+    stt: dict[str, Any]
+    tts: dict[str, Any]

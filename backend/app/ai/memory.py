@@ -32,6 +32,7 @@ MemoryKind = Literal[
 ]
 MemoryOrigin = Literal["user", "asta", "imported"]
 MAX_TEXT = 2000
+MAX_METADATA_BYTES = 4096
 RRF_K = 60
 
 Embedder = Callable[[list[str]], list[list[float]]]
@@ -76,11 +77,18 @@ class MemoryStore(Protocol):
 
     def delete_all(self, *, kind: str | None = None) -> int: ...
 
+    def count(self, *, kind: str | None = None) -> int: ...
+
     def export(self, *, fmt: Literal["json", "markdown"] = "json") -> str: ...
 
     def search(
         self, query: str, *, k: int = 5, token_budget: int = 600, kinds: list[str] | None = None
     ) -> list[MemoryItem]: ...
+
+
+def _check_metadata(metadata: dict[str, Any] | None) -> None:
+    if metadata is not None and len(json.dumps(metadata).encode()) > MAX_METADATA_BYTES:
+        raise ValueError(f"Memory metadata must be at most {MAX_METADATA_BYTES} bytes.")
 
 
 def estimate_tokens(text: str) -> int:
@@ -138,6 +146,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS ai_memory_fts USING fts5(
     text, tokenize = 'unicode61 remove_diacritics 2'
 );
 """
+# FTS5 keeps deleted tokens in segments until merged; secure-delete overwrites them.
+FTS_SECURE_DELETE = "INSERT INTO ai_memory_fts(ai_memory_fts, rank) VALUES('secure-delete', 1)"
 _COLS = "rowid, id, kind, text, source, origin, metadata, created_at, updated_at, embedding_dim"
 
 
@@ -149,18 +159,22 @@ class SqliteMemoryStore:
         embedder: Embedder | None = None,
         embedding_model: str = "bge-m3",
         min_similarity: float = 0.3,
+        create_schema: bool = True,
     ) -> None:
         self._conn = conn
         self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA secure_delete=ON")  # deleted text must not linger in pages
         self._lock = threading.RLock()
         self._embedder = embedder
         self._model = embedding_model
         self._min_sim = min_similarity
-        self.ensure_schema()
+        if create_schema:  # the app uses the Alembic migration and passes False
+            self.ensure_schema()
 
     def ensure_schema(self) -> None:
         with self._lock:
             self._conn.executescript(_SCHEMA)
+            self._conn.execute(FTS_SECURE_DELETE)
             self._conn.commit()
 
     # -- helpers ------------------------------------------------------------------------------
@@ -204,6 +218,7 @@ class SqliteMemoryStore:
             raise ValueError("Unknown memory kind.")
         if origin not in ("user", "asta", "imported"):
             raise ValueError("Unknown memory origin.")
+        _check_metadata(metadata)
         vec = self._embed_one(text)  # outside the DB lock: it is a network call
         now = _now()
         mid = str(uuid.uuid4())
@@ -259,6 +274,7 @@ class SqliteMemoryStore:
         cur = self.get(memory_id)
         if cur is None:
             return None
+        _check_metadata(metadata)
         vec = None
         if text is not None:
             text = text.strip()
@@ -321,8 +337,20 @@ class SqliteMemoryStore:
             self._conn.commit()
         return len(ids)
 
+    def count(self, *, kind: str | None = None) -> int:
+        sql, params = "SELECT COUNT(*) FROM ai_memory_items", ()
+        if kind:
+            sql, params = sql + " WHERE kind = ?", (kind,)
+        with self._lock:
+            return int(self._conn.execute(sql, params).fetchone()[0])
+
     def export(self, *, fmt: Literal["json", "markdown"] = "json") -> str:
-        items = self.list(limit=500)
+        items: list[MemoryItem] = []
+        while True:  # every row, page by page (a single page would silently drop the rest)
+            page = self.list(limit=500, offset=len(items))
+            items.extend(page)
+            if len(page) < 500:
+                break
         if fmt == "json":
             data = [i.model_dump(exclude={"has_embedding"}) for i in items]
             return json.dumps(data, ensure_ascii=False, indent=2)

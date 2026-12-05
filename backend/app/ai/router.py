@@ -14,9 +14,10 @@ from typing import Any, Literal
 
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.ai.config import AIConfig
+from app.ai.conversations import ConversationStore
 from app.ai.memory import MemoryStore
 from app.ai.metrics import InMemoryMetricsSink, MeteredProvider, MetricsSink
 from app.ai.orchestrator import ChatTurn, Orchestrator
@@ -25,6 +26,7 @@ from app.ai.providers import AIProvider, create_provider
 from app.ai.services import AstaServices
 from app.ai.tools import (
     InMemoryPendingStore,
+    PendingStore,
     ToolExecutor,
     ToolRegistry,
     build_default_registry,
@@ -45,6 +47,7 @@ class ImportedItem(BaseModel):
 
 
 class ChatBody(BaseModel):
+    conversation_id: str | None = Field(default=None, max_length=64)
     message: str = Field(min_length=1, max_length=8000)
     history: list[HistoryItem] = Field(default_factory=list, max_length=20)
     imported: list[ImportedItem] = Field(default_factory=list, max_length=5)
@@ -53,6 +56,13 @@ class ChatBody(BaseModel):
 class MemoryPatch(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=2000)
     metadata: dict[str, Any] | None = None
+
+    @field_validator("metadata")
+    @classmethod
+    def _small(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        if v is not None and len(json.dumps(v).encode()) > 4096:
+            raise ValueError("metadata must be at most 4096 bytes")
+        return v
 
 
 @dataclass
@@ -78,7 +88,8 @@ def build_ai(
     config: AIConfig | None = None,
     provider: AIProvider | None = None,
     sink: MetricsSink | None = None,
-    pending: InMemoryPendingStore | None = None,
+    pending: PendingStore | None = None,
+    conversations: ConversationStore | None = None,
     registry: ToolRegistry | None = None,
     memory_store: MemoryStore | None = None,
     now_fn: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -91,7 +102,14 @@ def build_ai(
     executor = ToolExecutor(
         registry or build_default_registry(), services, pending or InMemoryPendingStore()
     )
-    orch = Orchestrator(metered, executor, config, now_fn=now_fn, timezone_fn=timezone_fn)  # type: ignore[arg-type]
+    orch = Orchestrator(
+        metered,  # type: ignore[arg-type]
+        executor,
+        config,
+        now_fn=now_fn,
+        timezone_fn=timezone_fn,
+        conversations=conversations,
+    )
     router = APIRouter(prefix="/ai", tags=["ai"])
 
     @router.post("/chat")
@@ -100,6 +118,7 @@ def build_ai(
             message=body.message,
             history=[(h.role, h.content) for h in body.history],
             imported=[ImportedText(i.source, i.title, i.text) for i in body.imported],
+            conversation_id=body.conversation_id,
         )
 
         def gen() -> Iterator[str]:
@@ -134,12 +153,12 @@ def build_ai(
                 "keep_alive": config.keep_alive,
             },
             "missing_models": sorted(wanted - installed) if health.ok else [],
-            "metrics": sink.summary() if isinstance(sink, InMemoryMetricsSink) else None,
+            "metrics": sink.summary() if hasattr(sink, "summary") else None,
         }
 
     @router.get("/metrics")
     def metrics(limit: int = 100) -> dict[str, Any]:
-        if not isinstance(sink, InMemoryMetricsSink):
+        if not (hasattr(sink, "summary") and hasattr(sink, "recent")):
             return {"items": [], "summary": None}
         return {
             "items": [m.as_dict() for m in sink.recent(max(1, min(limit, 500)))],
@@ -175,7 +194,7 @@ def build_ai(
         @router.get("/memories")
         def memories(kind: str | None = None, limit: int = 100, offset: int = 0) -> dict[str, Any]:
             items = store.list(kind=kind, limit=limit, offset=offset)
-            return {"items": [i.model_dump() for i in items], "total": len(items)}
+            return {"items": [i.model_dump() for i in items], "total": store.count(kind=kind)}
 
         @router.get("/memories/export")
         def memories_export(fmt: Literal["json", "markdown"] = "json") -> PlainTextResponse:
