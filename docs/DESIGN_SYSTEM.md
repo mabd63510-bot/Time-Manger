@@ -63,7 +63,7 @@ In progress and Pending share the yellow family, and Missed and Canceled share t
 as the brief requires. Each pair is told apart by its **icon, label and a slight background shift**,
 never by color alone.
 
-### 3.3 Proposed additions (need approval)
+### 3.3 Proposed additions (approved under D-4, decided on the owner's behalf 2026-12-05)
 
 | Token | Value | Reason |
 |---|---|---|
@@ -92,9 +92,56 @@ never by color alone.
 | Border `#E5E1D8` on surface (non-text) | 1.30 | Fails 3:1, decorative use only |
 | Proposed strong border `#8A8270` on surface / canvas | 3.81 / 3.53 | Pass 3:1 |
 
-**Open decision (D-DS-1):** secondary text on the beige canvas is 4.33:1. Options: (a) only use
-secondary text on white surfaces; (b) darken secondary text to around `#5F6B7B` (to be computed and
-approved). Recommendation: (b), which keeps the look and passes everywhere.
+**Decision D-2 (D-DS-1), decided on the owner's behalf (2026-12-05):** the owner's exact value
+`#697586` (MASTER_BRIEF §4) is **kept unchanged**. Secondary text on the beige canvas is 4.33:1, so the
+**usage rule** is: normal-size secondary text (under 18.66 px bold / 24 px regular) goes only on white
+surfaces (4.68:1). On beige, use it only for large text (4.33 passes 3:1), or use `color.text.primary`
+(11.37:1) instead. Any future darker value needs the owner's explicit approval. The token test
+"D-2" in `packages/design-tokens/src/tokens.test.ts` guards the value and both ratios.
+
+**Decision D-4, decided on the owner's behalf (2026-12-05):** the proposed values in-progress bg
+`#FFE7A3`, canceled bg `#F6EDED` and strong border `#8A8270` (plus focus ring and on-accent white in
+§3.3) are **approved** as the recommended values. Changing them again needs the owner's approval.
+
+### 3.5 Phase 2 semantic tokens (light theme; no dark theme is defined yet)
+
+Added 2026-12-05. Source: `tokens.css`; Tailwind names in `theme.css` (text utility `text-<name>`,
+soft background `bg-<name>-soft`). Values below marked "alias" reuse another token where the meaning
+matches. These are **proposed** values (new, not owner-approved hex). Every pair is tested from
+`tokens.css` (text pairs >= 4.5:1; borders, dots and chart marks >= 3:1 on white). Every state is shown
+as color + Lucide icon + text label (see `*Meta` exports in `src/index.ts`).
+
+| Group | Token (Tailwind) | fg / bg | Ratio | Notes |
+|---|---|---|---|---|
+| Neutral | `neutral`, `neutral-warm` | `#455064`/`#ECEEF2`; `#5C5444`/`#F0EBDD` | 6.99; 6.28 | Off, unclassified, task and note kinds |
+| Category 1 violet | `category-1` | `#6B3FA0`/`#EFE8F8` | 6.18 | |
+| Category 2 teal | `category-2` | `#0F6B6B`/`#DDF2F0` | 5.41 | |
+| Category 3 magenta | `category-3` | `#A3246B`/`#FBE6F1` | 5.85 | |
+| Category 4 copper | `category-4` | `#8A4B1F`/`#F7E9DD` | 5.68 | |
+| Category 5 cyan | `category-5` | `#0B6478`/`#DDF1F6` | 5.79 | |
+| Category 6 slate | `category-6` | `#4A5568`/`#EAEDF2` | 6.41 | |
+| Category 7 olive | `category-7` | `#5A6B12`/`#EFF3D6` | 5.21 | |
+| Category 8 khaki | `category-8` | `#6E5A3A`/`#F1EBDD` | 5.54 | |
+| Inbox state | `inbox-pending-review` / `-approved` / `-rejected` / `-unclassified` | alias pending / completed / canceled / neutral | 5.98 / 5.86 / 5.99 / 6.99 | |
+| Inbox kind | `kind-task` / `-event` / `-note` | alias neutral / event / neutral-warm | 6.99 / 5.42 / 6.28 | Icon + label tell kinds apart |
+| Reminder | `reminder-active` / `-snoozed` / `-dismissed` | alias accent on accent-soft; alias neutral-warm; `#5B6472`/`#EEF0F3` | 5.42 / 6.28 / 5.24 | |
+| Untrusted marker | `untrusted`, `untrusted-border` | `#7A3E00`/`#FDEBD8`, border `#B35F00` | 7.17; border 4.61 on white, 3.96 on its bg | Imported content; also the ASTA "from imported content" warning (`asta-imported-warning`, alias) |
+| ASTA confirmation | `asta-confirm`, `asta-confirm-border` | `#26364A`/`#EEF3FB`, border alias accent | 11.03; border 6.27 on white, 5.63 on bg | Important-change card |
+| Recording | `recording`, `recording-dot` | `#A3201F`/`#FDECEA`, dot `#C62828` | 6.60; dot 5.62 | With Mic icon, "Listening" label, stop control; pulse stops under reduced motion |
+| AI off / unavailable | `ai-off`, `ai-unavailable` | alias neutral; alias neutral-warm | 6.99 / 6.28 | App stays fully usable |
+| Import job | `import-processing` / `-completed` / `-partial` / `-failed` | alias accent-soft; completed; pending; missed | 5.42 / 5.86 / 5.98 / 5.82 | `partial` exists in the API |
+| Chart series | `chart-planned` / `-actual` / `-met` / `-late` / `-missed` / `-open` | alias accent; completed; completed; pending; missed; text-secondary | on white 6.27 / 6.74 / 6.74 / 6.68 / 6.89 / 4.68 | Planned vs actual; met/late/missed deadlines. Add patterns/direct labels and a data-table fallback; deadlines and sessions stay separate series |
+
+Category hues avoid green, yellow, red and event blue, so a category is never read as a status;
+categories always show the **name** as text. Category text also passes 4.5:1 on beige (5.21 to 6.96).
+
+## 3.6 Decision log
+
+| ID | Decision | Date | Basis |
+|---|---|---|---|
+| D-2 | Keep `#697586`; usage rule in §3.4 | 2026-12-05 | decided on the owner's behalf |
+| D-3 | ASTA button stays physical bottom-right in LTR and RTL (§7) | 2026-12-05 | decided on the owner's behalf |
+| D-4 | Proposed in-progress bg, canceled bg, strong border approved | 2026-12-05 | decided on the owner's behalf |
 
 ## 4. Typography (proposed)
 
@@ -128,9 +175,9 @@ approved). Recommendation: (b), which keeps the look and passes everywhere.
 - Keyboard shortcut to open (proposed `Alt+A`, to be checked for conflicts with screen readers and browsers).
 - Opens a side panel on desktop and a full-height sheet on mobile.
 - Recording state shows a visible indicator with a text label ("Listening…") and stop control (R-153).
-- **RTL (open decision D-DS-2):** the brief says bottom-right. Proposal: keep **physical bottom-right**
-  in all languages for brand consistency, implemented with physical (not logical) positioning on
-  purpose and documented as such. Alternative: mirror to bottom-left in RTL.
+- **RTL (decision D-3 / D-DS-2, decided on the owner's behalf 2026-12-05):** keep **physical
+  bottom-right** in all languages as the brief says, implemented with physical (not logical)
+  positioning on purpose and documented as such. Mirroring to bottom-left in RTL was rejected.
 
 ## 8. Accessibility (WCAG 2.2 AA)
 

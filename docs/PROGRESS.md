@@ -52,10 +52,10 @@ short calendar events clip their status text; English fallback strings show bidi
 
 | ID | Decision | Recommendation |
 |---|---|---|
-| D-1 | Business logic location for Android (ADR-0011) | Decide before Phase 4; leaning TypeScript core for shared logic or Android thin client |
-| D-2 | Secondary text on beige fails AA (4.33:1) | Darken secondary text slightly |
-| D-3 | ASTA button position in RTL | Keep bottom-right as specified |
-| D-4 | Proposed tokens: in-progress bg, canceled bg, strong border | Approve values in DESIGN_SYSTEM §3 |
+| D-1 | Business logic location for Android (ADR-0011) | **Decided on the owner's behalf (2026-12-05):** ADR-0011 option D, Python core on Android via Chaquopy; fallback thin client |
+| D-2 | Secondary text on beige fails AA (4.33:1) | **Decided on the owner's behalf (2026-12-05):** keep owner value `#697586`; normal text on white only, large text or primary text on beige (DESIGN_SYSTEM §3.4) |
+| D-3 | ASTA button position in RTL | **Decided on the owner's behalf (2026-12-05):** keep physical bottom-right in LTR and RTL |
+| D-4 | Proposed tokens: in-progress bg, canceled bg, strong border | **Decided on the owner's behalf (2026-12-05):** values approved as in DESIGN_SYSTEM §3.3 |
 | D-5 | Encryption at rest | Decide before Windows release |
 | D-6 | Python version (3.11 present vs 3.12+) | uv-managed 3.12 |
 | D-7 | Local TTS for Hebrew/Arabic | Start with OS voices |

@@ -13,16 +13,15 @@
 | 6 | LOW | Deleted memory text can remain in the WAL (`ai/memory.py:315-338`) | `PRAGMA wal_checkpoint(TRUNCATE)` after delete/delete-all | Fixed (f6145e3): `tests/ai/test_wiring_review_fixes.py::test_finding6_delete_checkpoints_and_truncates_the_wal` |
 | 7 | LOW | whisper binary/model paths unvalidated; a `.bat`/`.cmd` would run via cmd.exe (`config.py:58-59,89-100`, `ai/speech.py:205,222-242`) | Absolute path, `.exe` on Windows, outside data dir; model must end in `.bin` | Fixed (f6145e3): `tests/ai/test_wiring_review_fixes.py::test_finding7_unsafe_whisper_paths_are_refused, test_finding7_unsafe_settings_leave_speech_off_and_the_app_running` |
 | 8 | LOW | Unauthenticated `/health` probes Ollama and reveals AI state (`api/misc.py`, `asta/runtime.py:53-69`) | Static value in /health; live probe only in authenticated `/ai/status` | Fixed (f6145e3): `tests/ai/test_wiring_review_fixes.py::test_finding8_health_never_probes_the_provider` |
-| 9 | LOW | Pending actions not bound to a conversation; no per-conversation rate limit (`ai/router.py:173-189`, `asta/stores.py:113-129`) | Require matching `conversation_id` on confirm; per-conversation tool-call rate limit | Fixed (f6145e3): `tests/ai/test_wiring_review_fixes.py::test_finding9_pending_action_is_confirmed_only_by_its_conversation, ..._http_confirm_requires_the_matching_conversation_id, ..._tool_calls_are_rate_limited_per_conversation. Open: frontend must send conversation_id` |
+| 9 | LOW | Pending actions not bound to a conversation; no per-conversation rate limit (`ai/router.py:173-189`, `asta/stores.py:113-129`) | Require matching `conversation_id` on confirm; per-conversation tool-call rate limit | Fixed (f6145e3): `tests/ai/test_wiring_review_fixes.py::test_finding9_pending_action_is_confirmed_only_by_its_conversation, ..._http_confirm_requires_the_matching_conversation_id, ..._tool_calls_are_rate_limited_per_conversation`; frontend sends `conversation_id` on confirm/reject (be12019) |
 | 10 | LOW | `is_silent` may read the wrong offset for non-canonical WAV (`ai/speech.py:118`) | Return the data offset from `validate_wav` | Fixed (f6145e3): `tests/ai/test_wiring_review_fixes.py::test_finding10_silence_check_uses_the_data_offset_of_non_canonical_wav` |
 | — | INFO | Voice transcripts are treated as typed user messages | Mark voice turns in the UI | Open (frontend) |
 
 ## Fix verification (2026-12-05)
 
 A fix-verification review of f6145e3 and 0dcc997 returned APPROVE WITH FIXES. Item below is
-`Fixed (pending commit)`. ASTA #9 remains partly open: the frontend must still send `conversation_id`
-on confirm (not part of this change).
+`Fixed (pending commit)`. ASTA #9 frontend part was completed in be12019.
 
 | # | Sev | Finding | Fix | Status |
 |---|---|---|---|---|
-| V7 | LOW | `asta.tool.executed` / `asta.tool.failed` rows of auto-executed calls had no id joining them to their service audit rows | `_execute` generates the tool call id once and writes it as `tool_call_id` in the detail of both rows | Fixed (pending commit): `tests/ai/test_wiring_review_fixes.py::test_verification7_executed_and_failed_rows_carry_a_tool_call_id_that_joins_service_rows`, `test_verification7_failed_unit_row_has_tool_call_id` |
+| V7 | LOW | `asta.tool.executed` / `asta.tool.failed` rows of auto-executed calls had no id joining them to their service audit rows | `_execute` generates the tool call id once and writes it as `tool_call_id` in the detail of both rows | Fixed (d1668f3): `tests/ai/test_wiring_review_fixes.py::test_verification7_executed_and_failed_rows_carry_a_tool_call_id_that_joins_service_rows`, `test_verification7_failed_unit_row_has_tool_call_id` |
