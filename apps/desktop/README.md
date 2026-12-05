@@ -13,6 +13,8 @@ Windows shell (Tauri 2.13.0) for the unchanged web app plus the unchanged backen
   into memory and injects `Authorization: Bearer ...`. The page never sees the token. Guard:
   same-origin `Origin`, `Sec-Fetch-Site: same-origin`, path under `/api/v1`, 21 MB body cap; the
   client header `X-Time-Manger-Client` is forwarded from app code, never invented.
+- The sidecar runs in a kill-on-close Job Object (spawned suspended, assigned, resumed); the shell checks via the TCP table that the port listener belongs to it before reading the token, deletes the stale token file before spawn, and allows one instance per user (named mutex).
+- The sidecar environment is scrubbed: inherited `TM_*` and `PYTHON*` path variables are removed; `TM_ENFORCE_ACL=true`; `TM_DATA_DIR` is the only supported override (used for tests and portable runs).
 - No Tauri commands, plugins, shell or fs capability are exposed (`capabilities/default.json` is empty).
 
 ## Commands (from the repo root, PowerShell)
@@ -30,5 +32,8 @@ Needs Rust on PATH (`$env:Path += ";$env:USERPROFILE\.cargo\bin"`). Installer ou
 
 ## Not done (needs the owner)
 
-Code signing (certificate), auto-update (updater signing key and a release host), single-instance
-guard, graceful sidecar shutdown, backend-side token injection by environment or stdin. See the ADR.
+Code signing (certificate), auto-update (updater signing key and a release host), graceful sidecar
+shutdown, streaming chat, backend-side token injection by stdin and exclusive bind (backend change),
+third-party notices, WebView2 profile cleanup. See the ADR and `docs/security/2026-12-05-desktop-shell-review.md`.
+
+Tests: `cargo test` in `src-tauri` (17 tests; `cargo clippy` is not installed here).

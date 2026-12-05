@@ -12,6 +12,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # Exact pin (docs/DEPENDENCIES.md section 4d). No plugins: no shell, fs, http or opener plugin.
 tauri = { version = "=2.13.0", features = [] }
+# Already in Cargo.lock as a dependency of tauri (same exact version): Job Object, mutex, TCP table.
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock"] }
 
 [profile.release]
 opt-level = "s"
