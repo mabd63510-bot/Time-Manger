@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "@playwright/test";
-import { AXE_TAGS, openScreen, screens } from "./helpers";
+import { AXE_TAGS, apiPost, desktopOnly, openScreen, screens, todayAtUtc, uid } from "./helpers";
 
 const mobileScreens = new Set(["dashboard", "calendar", "tasks"]);
 
@@ -31,5 +31,54 @@ test("axe: dashboard and calendar in Hebrew (RTL)", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator(".fc")).toBeVisible();
   results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+});
+
+test("axe: tasks with data, expanded details and the task dialog open", async ({ page, request }, info) => {
+  test.skip(desktopOnly(info), "desktop covers the data screens");
+  const task = await apiPost<{ id: string }>(request, "/tasks", { title: `A11y task ${uid()}`, priority: "urgent", category: "study" });
+  await apiPost(request, `/tasks/${task.id}/subtasks`, { title: "A11y subtask" });
+  await openScreen(page, "/tasks", "Tasks");
+  await page.getByRole("button", { name: "Details" }).first().click();
+  let results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  await page.getByRole("button", { name: "New task" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+});
+
+test("axe: calendar with events and sessions, and the session dialog", async ({ page, request }, info) => {
+  test.skip(desktopOnly(info), "desktop covers the data screens");
+  const task = await apiPost<{ id: string }>(request, "/tasks", { title: `A11y cal ${uid()}` });
+  await apiPost(request, "/work-sessions", { task_id: task.id, start_at: todayAtUtc(10).toISOString(), end_at: todayAtUtc(10, 30).toISOString() });
+  await apiPost(request, "/events", { title: `A11y event ${uid()}`, start_at: todayAtUtc(12).toISOString(), end_at: todayAtUtc(12, 15).toISOString() });
+  await openScreen(page, "/calendar", "Calendar");
+  await expect(page.locator(".fc-event").first()).toBeVisible();
+  let results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  await page.getByRole("button", { name: "New work session" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+});
+
+test("axe: notes with data and the note dialog", async ({ page, request }, info) => {
+  test.skip(desktopOnly(info), "desktop covers the data screens");
+  await apiPost(request, "/notes", { title: `A11y note ${uid()}`, body: "text", folder: "F", tags: ["x"], pinned: true });
+  await openScreen(page, "/notes", "Notes");
+  let results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  await page.getByRole("button", { name: "New note" }).first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+});
+
+test("axe: settings with preferences loaded", async ({ page }, info) => {
+  test.skip(desktopOnly(info), "desktop covers the data screens");
+  await openScreen(page, "/settings", "Settings");
+  await expect(page.getByLabel("Time zone")).toBeVisible();
+  const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
 });

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { DemoBadge } from "../components/common";
 import { demoDocuments, type DocProcessing, type DocType } from "../demo/data";
 import { useFormat } from "../i18n/useFormat";
 
@@ -38,7 +39,7 @@ export function DocumentsPage() {
   const docs = useMemo(() => demoDocuments(), []);
   return (
     <div className="space-y-4">
-      <PageHeader description={t("documents.intro")} />
+      <PageHeader description={t("documents.intro")} actions={<DemoBadge />} />
       <Card className="overflow-x-auto p-0">
         <table className="w-full min-w-[34rem] text-start text-sm">
           <caption className="sr-only">{t("nav.documents")}</caption>

@@ -1,0 +1,18 @@
+{
+  "name": "@time-manger/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "API contract: OpenAPI export from the backend, generated TypeScript types and a typed fetch client.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "5.1.2"
+  }
+}

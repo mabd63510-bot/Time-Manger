@@ -1,13 +1,14 @@
 import { Badge, Button, Card, CardTitle, PageHeader } from "@time-manger/ui";
 import { Plug, Unplug } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { DemoBadge } from "../components/common";
 import { integrationSources } from "../demo/data";
 
 export function IntegrationsPage() {
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
-      <PageHeader description={t("integrations.intro")} />
+      <PageHeader description={t("integrations.intro")} actions={<DemoBadge />} />
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {integrationSources.map((id) => (
           <li key={id}>

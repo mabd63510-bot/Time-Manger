@@ -1,9 +1,9 @@
-import { ChevronDown, ChevronsUp, Equal } from "lucide-react";
+import { ChevronDown, ChevronsUp, Equal, TriangleAlert } from "lucide-react";
 import { cn } from "../lib/cn";
 
-export type Priority = "high" | "medium" | "low";
+export type Priority = "urgent" | "high" | "medium" | "low";
 
-const icons = { high: ChevronsUp, medium: Equal, low: ChevronDown } as const;
+const icons = { urgent: TriangleAlert, high: ChevronsUp, medium: Equal, low: ChevronDown } as const;
 
 export interface PriorityIndicatorProps {
   level: Priority;
@@ -19,7 +19,7 @@ export function PriorityIndicator({ level, label, className }: PriorityIndicator
       data-priority={level}
       className={cn(
         "inline-flex items-center gap-1 text-xs text-ink",
-        level === "high" ? "font-semibold" : "font-medium",
+        level === "high" || level === "urgent" ? "font-semibold" : "font-medium",
         className,
       )}
     >

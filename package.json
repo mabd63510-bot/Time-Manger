@@ -11,9 +11,11 @@
   },
   "scripts": {
     "dev": "pnpm --filter @time-manger/web dev",
+    "api": "uv run --directory backend python run.py",
+    "contracts:generate": "uv run --directory backend python scripts/export_openapi.py && pnpm --filter @time-manger/contracts generate",
     "build": "pnpm -r build",
     "preview": "pnpm --filter @time-manger/web preview",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/check-css-colors.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @time-manger/web test:e2e",

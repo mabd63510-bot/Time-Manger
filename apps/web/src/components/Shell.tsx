@@ -1,5 +1,4 @@
 import {
-  Badge,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -8,7 +7,7 @@ import {
   cn,
   focusRing,
 } from "@time-manger/ui";
-import { Ellipsis, FlaskConical } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { locales, localeDir, setLocale, isLocale, type Locale } from "../i18n";
@@ -92,7 +91,6 @@ export function Shell() {
             <p className="text-sm text-ink">{fmt.long(new Date())}</p>
           </div>
           <div className="flex items-center gap-3">
-            <Badge icon={<FlaskConical className="size-3.5" />}>{t("app.demoData")}</Badge>
             <LanguageSwitch />
           </div>
         </header>

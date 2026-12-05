@@ -1,50 +1,100 @@
-import { taskStatuses } from "@time-manger/design-tokens";
-import { Card, CardTitle, CategoryChip, EmptyState, Label, PageHeader, PriorityIndicator } from "@time-manger/ui";
-import { ListChecks } from "lucide-react";
+import { ApiError, api, TaskStatusValues, type TaskOut } from "@time-manger/contracts";
+import { Button, Card, CardTitle, EmptyState, Label, PageHeader, Select } from "@time-manger/ui";
+import { ListChecks, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppStatusBadge } from "../components/AppStatusBadge";
-import { demoTasks } from "../demo/data";
-import { useFormat } from "../i18n/useFormat";
+import { ConfirmDialog, ErrorState, InlineError } from "../components/common";
+import { errorMessage, useResource } from "../data/useResource";
+import { TaskCard } from "./tasks/TaskCard";
+import { TaskDialog } from "./tasks/TaskDialog";
 
-const selectCls =
-  "h-10 w-full rounded-md border border-strong bg-surface px-3 text-sm text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
 
 export function TasksPage() {
   const { t } = useTranslation();
-  const fmt = useFormat();
+  const tasks = useResource(() => api.tasks.list(), []);
   const [status, setStatus] = useState("all");
   const [priority, setPriority] = useState("all");
   const [category, setCategory] = useState("all");
   const [deadline, setDeadline] = useState("all");
-  const tasks = useMemo(() => demoTasks(), []);
+  const [editing, setEditing] = useState<TaskOut | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deleting, setDeleting] = useState<TaskOut | null>(null);
+  const [needsSubtaskChoice, setNeedsSubtaskChoice] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Subtasks are shown inside their parent's card.
+  const top = useMemo(() => (tasks.data?.items ?? []).filter((x) => !x.parent_task_id), [tasks.data]);
+  const categories = useMemo(() => [...new Set(top.map((x) => x.category).filter((c): c is string => !!c))].sort(), [top]);
 
   const shown = useMemo(() => {
-    const now = new Date();
-    const week = new Date(now.getTime() + 7 * 86400000);
-    return tasks
+    const now = Date.now();
+    const week = now + 7 * 86400000;
+    const due = (x: TaskOut) => (x.deadline_at ? Date.parse(x.deadline_at) : null);
+    return top
       .filter((x) => status === "all" || x.status === status)
       .filter((x) => priority === "all" || x.priority === priority)
       .filter((x) => category === "all" || x.category === category)
       .filter((x) => {
-        if (deadline === "overdue") return x.due < now && x.status !== "completed";
-        if (deadline === "week") return x.due >= now && x.due <= week;
-        if (deadline === "later") return x.due > week;
+        const d = due(x);
+        if (deadline === "none") return d === null;
+        if (deadline === "overdue") return d !== null && d < now && x.status !== "completed" && x.status !== "canceled";
+        if (deadline === "week") return d !== null && d >= now && d <= week;
+        if (deadline === "later") return d !== null && d > week;
         return true;
       })
-      .sort((a, b) => a.due.getTime() - b.due.getTime());
-  }, [tasks, status, priority, category, deadline]);
+      .sort((a, b) => (a.deadline_at ?? "9999").localeCompare(b.deadline_at ?? "9999"));
+  }, [top, status, priority, category, deadline]);
 
-  const filters: { id: string; label: string; value: string; set: (v: string) => void; options: string[]; prefix: string }[] = [
-    { id: "f-status", label: t("tasks.status"), value: status, set: setStatus, options: [...taskStatuses], prefix: "status" },
-    { id: "f-priority", label: t("tasks.priority"), value: priority, set: setPriority, options: ["high", "medium", "low"], prefix: "priority" },
-    { id: "f-category", label: t("tasks.category"), value: category, set: setCategory, options: ["study", "work", "personal", "health"], prefix: "category" },
-    { id: "f-deadline", label: t("tasks.due"), value: deadline, set: setDeadline, options: ["overdue", "week", "later"], prefix: "deadlineFilter" },
+  function changed(message?: string) {
+    setNotice(message ?? null);
+    tasks.reload();
+  }
+
+  async function remove(subtasks?: "delete" | "detach") {
+    if (!deleting) return;
+    setDeleteError(null);
+    try {
+      await api.tasks.remove(deleting.id, subtasks);
+      closeDelete();
+      changed();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "task_has_subtasks") setNeedsSubtaskChoice(true);
+      else setDeleteError(errorMessage(e));
+    }
+  }
+
+  function closeDelete() {
+    setDeleting(null);
+    setNeedsSubtaskChoice(false);
+    setDeleteError(null);
+  }
+
+  const filters = [
+    { id: "f-status", label: t("tasks.status"), value: status, set: setStatus, options: [...TaskStatusValues].map((s) => [s, t(`status.${s}`)] as const) },
+    { id: "f-priority", label: t("tasks.priority"), value: priority, set: setPriority, options: PRIORITIES.map((p) => [p, t(`priority.${p}`)] as const) },
+    { id: "f-category", label: t("tasks.category"), value: category, set: setCategory, options: categories.map((c) => [c, t(`category.${c}`, { defaultValue: c })] as const) },
+    {
+      id: "f-deadline",
+      label: t("tasks.due"),
+      value: deadline,
+      set: setDeadline,
+      options: ["overdue", "week", "later", "none"].map((d) => [d, t(`deadlineFilter.${d}`)] as const),
+    },
   ];
 
   return (
     <div className="space-y-4">
-      <PageHeader description={t("tasks.intro")} />
+      <PageHeader
+        description={t("tasks.intro")}
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" className="size-4" />
+            {t("tasks.new")}
+          </Button>
+        }
+      />
 
       <Card>
         <CardTitle as="h2">{t("tasks.filters")}</CardTitle>
@@ -52,82 +102,81 @@ export function TasksPage() {
           {filters.map((f) => (
             <div key={f.id} className="space-y-1">
               <Label htmlFor={f.id}>{f.label}</Label>
-              <select id={f.id} className={selectCls} value={f.value} onChange={(e) => f.set(e.target.value)}>
+              <Select id={f.id} value={f.value} onChange={(e) => f.set(e.target.value)}>
                 <option value="all">{t("common.all")}</option>
-                {f.options.map((o) => (
-                  <option key={o} value={o}>
-                    {t(`${f.prefix}.${o}`)}
+                {f.options.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           ))}
         </div>
       </Card>
 
-      {shown.length === 0 ? (
-        <EmptyState icon={<ListChecks className="size-8" />} title={t("tasks.emptyTitle")} description={t("tasks.emptyText")} />
+      <div aria-live="polite">{notice ? <p className="rounded-md border border-subtle bg-surface p-2 text-sm">{notice}</p> : null}</div>
+
+      {tasks.error ? (
+        <ErrorState error={tasks.error} onRetry={tasks.reload} />
+      ) : !tasks.data ? (
+        <p role="status" className="text-sm">
+          {t("common.loading")}
+        </p>
+      ) : shown.length === 0 ? (
+        top.length === 0 ? (
+          <EmptyState
+            icon={<ListChecks className="size-8" />}
+            title={t("tasks.noneTitle")}
+            description={t("tasks.noneText")}
+            action={<Button onClick={() => setCreating(true)}>{t("tasks.new")}</Button>}
+          />
+        ) : (
+          <EmptyState icon={<ListChecks className="size-8" />} title={t("tasks.emptyTitle")} description={t("tasks.emptyText")} />
+        )
       ) : (
         <ul className="space-y-3" aria-label={t("nav.tasks")}>
           {shown.map((x) => (
             <li key={x.id}>
-              <Card>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <CardTitle as="h2" className="min-w-0 text-base" >
-                    <span dir="auto">{x.title}</span>
-                  </CardTitle>
-                  <AppStatusBadge status={x.status} />
-                </div>
-                <dl className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-                  <div className="flex items-center gap-2">
-                    <dt className="text-ink-muted">{t("tasks.priority")}</dt>
-                    <dd>
-                      <PriorityIndicator level={x.priority} label={t(`priority.${x.priority}`)} />
-                    </dd>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <dt className="text-ink-muted">{t("tasks.category")}</dt>
-                    <dd>
-                      <CategoryChip label={t(`category.${x.category}`)} />
-                    </dd>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <dt className="text-ink-muted">{t("tasks.due")}</dt>
-                    <dd>{fmt.dayTime(x.due)}</dd>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <dt className="text-ink-muted">{t("tasks.estimate")}</dt>
-                    <dd>{t("tasks.minutes", { n: x.estimateMin })}</dd>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <dt className="text-ink-muted">{t("tasks.sessions")}</dt>
-                    <dd>{fmt.num(x.sessions.length)}</dd>
-                  </div>
-                </dl>
-
-                {x.sessions.length > 0 ? (
-                  <div className="mt-3 border-t border-subtle pt-3">
-                    <h3 className="text-sm font-semibold">{t("tasks.workSessions")}</h3>
-                    <ul className="mt-2 space-y-2">
-                      {x.sessions.map((s) => (
-                        <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                          <span>
-                            {fmt.day(s.start)} · {fmt.timeRange(s.start, s.end)}
-                          </span>
-                          <AppStatusBadge status={s.status} />
-                        </li>
-                      ))}
-                    </ul>
-                    {x.sessions.some((s) => s.status === "missed") && x.status !== "missed" ? (
-                      <p className="mt-2 text-xs text-ink-muted">{t("tasks.missedSessionNote")}</p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </Card>
+              <TaskCard task={x} onChanged={changed} onEdit={setEditing} onDelete={setDeleting} />
             </li>
           ))}
         </ul>
       )}
+
+      <TaskDialog
+        open={creating || editing !== null}
+        task={editing}
+        categories={categories}
+        onClose={() => {
+          setCreating(false);
+          setEditing(null);
+        }}
+        onSaved={() => {
+          setCreating(false);
+          setEditing(null);
+          changed();
+        }}
+      />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t("tasks.deleteTitle")}
+        description={deleting ? t("tasks.deleteText", { title: deleting.title }) : ""}
+        confirmLabel={needsSubtaskChoice ? t("tasks.deleteWithSubtasks") : t("common.delete")}
+        onCancel={closeDelete}
+        onConfirm={() => remove(needsSubtaskChoice ? "delete" : undefined)}
+        extraActions={
+          needsSubtaskChoice ? (
+            <Button variant="secondary" onClick={() => void remove("detach")}>
+              {t("tasks.keepSubtasks")}
+            </Button>
+          ) : null
+        }
+      >
+        {needsSubtaskChoice ? <p className="text-sm font-medium">{t("tasks.hasSubtasks")}</p> : null}
+        {deleteError ? <InlineError>{deleteError}</InlineError> : null}
+      </ConfirmDialog>
     </div>
   );
 }

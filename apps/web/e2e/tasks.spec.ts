@@ -1,0 +1,185 @@
+import { test, expect, type Page } from "@playwright/test";
+import { apiPost, openScreen, tokenBackground, uid } from "./helpers";
+
+test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
+
+const card = (page: Page, title: string) => page.locator('[data-testid="task-card"]', { hasText: title });
+
+async function createViaUi(page: Page, title: string) {
+  await page.getByRole("button", { name: "New task" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card(page, title)).toBeVisible();
+}
+
+test("create a task, reload, it is still there (persistence)", async ({ page }) => {
+  const title = `Persist ${uid()}`;
+  await openScreen(page, "/tasks", "Tasks");
+  await createViaUi(page, title);
+  await expect(card(page, title).locator("span[data-status]")).toHaveText("Pending");
+  await page.reload();
+  await expect(card(page, title)).toBeVisible();
+});
+
+test("create with priority, category, deadline, estimate and recurrence; edit keeps them", async ({ page }) => {
+  const title = `Full ${uid()}`;
+  await openScreen(page, "/tasks", "Tasks");
+  await page.getByRole("button", { name: "New task" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Title").fill(title);
+  await dialog.getByLabel("Priority").selectOption("urgent");
+  await dialog.getByLabel("Category").fill("study");
+  await dialog.getByLabel("Deadline").fill("2031-05-01T10:00");
+  await dialog.getByLabel("Estimated minutes").fill("90");
+  await dialog.getByLabel("Repeat").selectOption("weekly");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  const c = card(page, title);
+  await expect(c).toContainText("Urgent");
+  await expect(c).toContainText("Study");
+  await expect(c).toContainText("90 min");
+  await expect(c).toContainText("Repeats");
+
+  await c.getByRole("button", { name: "Edit" }).click();
+  await expect(dialog.getByLabel("Estimated minutes")).toHaveValue("90");
+  await expect(dialog.getByLabel("Repeat")).toHaveValue("weekly");
+  await dialog.getByLabel("Estimated minutes").fill("45");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(c).toContainText("45 min");
+});
+
+test("form validation shows errors and rejects COUNT in a custom rule", async ({ page }) => {
+  await openScreen(page, "/tasks", "Tasks");
+  await page.getByRole("button", { name: "New task" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Enter a title.")).toBeVisible();
+  await dialog.getByLabel("Title").fill(`Rule ${uid()}`);
+  await dialog.getByLabel("Deadline").fill("2031-05-01T10:00");
+  await dialog.getByLabel("Repeat").selectOption("custom");
+  await dialog.getByLabel("Recurrence rule").fill("FREQ=DAILY;COUNT=3");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText(/COUNT is not supported/)).toBeVisible();
+  await dialog.getByLabel("Recurrence rule").fill("FREQ=WEEKLY;BYDAY=MO");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("complete and cancel show the real status badge text and status token class", async ({ page }) => {
+  const title = `Flow ${uid()}`;
+  await openScreen(page, "/tasks", "Tasks");
+  await createViaUi(page, title);
+  const c = card(page, title);
+  const badge = c.locator("span[data-status]");
+
+  await c.getByRole("button", { name: "Start" }).click();
+  await expect(badge).toHaveText("In progress");
+
+  await c.getByRole("button", { name: "Complete" }).click();
+  await expect(badge).toHaveText("Completed");
+  await expect(badge).toHaveAttribute("data-status", "completed");
+  await expect(badge).toHaveClass(/text-status-completed/);
+  expect(await badge.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenBackground(page, "bg-status-completed-soft"));
+  // Only "Reopen" is offered for a completed task.
+  await expect(c.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await expect(c.getByRole("button", { name: "Start" })).toHaveCount(0);
+
+  await c.getByRole("button", { name: "Reopen" }).click();
+  await expect(badge).toHaveText("Pending");
+
+  await c.getByRole("button", { name: "Cancel task" }).click();
+  await expect(badge).toHaveText("Canceled");
+  await expect(badge).toHaveClass(/text-status-canceled/);
+  await c.getByRole("button", { name: "Restore" }).click();
+  await expect(badge).toHaveText("Pending");
+
+  // History records the changes.
+  await c.getByRole("button", { name: "Details" }).click();
+  await expect(c.getByRole("list", { name: "History" })).toContainText("status");
+});
+
+test("all five statuses come from the API with text and icon", async ({ page, request }) => {
+  const tag = uid();
+  const pending = await apiPost<{ id: string }>(request, "/tasks", { title: `S-pending ${tag}` });
+  const inProgress = await apiPost<{ id: string }>(request, "/tasks", { title: `S-progress ${tag}` });
+  const done = await apiPost<{ id: string }>(request, "/tasks", { title: `S-done ${tag}` });
+  const canceled = await apiPost<{ id: string }>(request, "/tasks", { title: `S-canceled ${tag}` });
+  await apiPost(request, `/tasks/${inProgress.id}/transition`, { to: "in_progress" });
+  await apiPost(request, `/tasks/${done.id}/transition`, { to: "completed" });
+  await apiPost(request, `/tasks/${canceled.id}/transition`, { to: "canceled" });
+  await apiPost(request, "/tasks", { title: `S-missed ${tag}`, deadline_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+  expect(pending.id).toBeTruthy();
+
+  await openScreen(page, "/tasks", "Tasks");
+  const expected: [string, string][] = [
+    [`S-pending ${tag}`, "Pending"],
+    [`S-progress ${tag}`, "In progress"],
+    [`S-done ${tag}`, "Completed"],
+    [`S-canceled ${tag}`, "Canceled"],
+    [`S-missed ${tag}`, "Missed"],
+  ];
+  for (const [title, label] of expected) {
+    const badge = card(page, title).locator("span[data-status]");
+    await expect(badge).toHaveText(label);
+    await expect(badge.locator("svg")).toBeVisible();
+  }
+});
+
+test("filters narrow the list by status", async ({ page, request }) => {
+  const tag = uid();
+  await apiPost(request, "/tasks", { title: `F-open ${tag}` });
+  const t2 = await apiPost<{ id: string }>(request, "/tasks", { title: `F-done ${tag}` });
+  await apiPost(request, `/tasks/${t2.id}/transition`, { to: "completed" });
+  await openScreen(page, "/tasks", "Tasks");
+  await page.getByLabel("Status").selectOption("completed");
+  await expect(card(page, `F-done ${tag}`)).toBeVisible();
+  await expect(card(page, `F-open ${tag}`)).toHaveCount(0);
+});
+
+test("subtasks can be added and completed", async ({ page }) => {
+  const title = `Parent ${uid()}`;
+  await openScreen(page, "/tasks", "Tasks");
+  await createViaUi(page, title);
+  const c = card(page, title);
+  await c.getByRole("button", { name: "Details" }).click();
+  await c.getByLabel("New subtask").fill("Sub one");
+  await c.getByRole("button", { name: "Add" }).click();
+  await expect(c.getByText("Sub one")).toBeVisible();
+  await c.getByRole("region", { name: "Subtasks" }).getByRole("button", { name: "Complete" }).click();
+  await expect(c.getByRole("region", { name: "Subtasks" }).locator("span[data-status]")).toHaveText("Completed");
+});
+
+test("delete asks for confirmation and removes the task", async ({ page }) => {
+  const title = `Del ${uid()}`;
+  await openScreen(page, "/tasks", "Tasks");
+  await createViaUi(page, title);
+  const c = card(page, title);
+  await c.getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Delete this task?");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(c).toBeVisible();
+
+  await c.getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(card(page, title)).toHaveCount(0);
+  await page.reload();
+  await expect(card(page, title)).toHaveCount(0);
+});
+
+test("deleting a task with subtasks asks what to do with them", async ({ page, request }) => {
+  const title = `Tree ${uid()}`;
+  const parent = await apiPost<{ id: string }>(request, "/tasks", { title });
+  await apiPost(request, `/tasks/${parent.id}/subtasks`, { title: `Child ${uid()}` });
+  await openScreen(page, "/tasks", "Tasks");
+  await card(page, title).getByRole("button", { name: "Delete" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(dialog).toContainText("has subtasks");
+  await dialog.getByRole("button", { name: "Delete with subtasks" }).click();
+  await expect(card(page, title)).toHaveCount(0);
+});

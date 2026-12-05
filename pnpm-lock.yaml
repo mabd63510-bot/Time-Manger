@@ -239,6 +239,9 @@ importers:
       '@fullcalendar/timegrid':
         specifier: 6.1.22
         version: 6.1.22(@fullcalendar/core@6.1.22)
+      '@time-manger/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@time-manger/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens
@@ -309,6 +312,12 @@ importers:
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
+
+  packages/contracts:
+    devDependencies:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(jsdom@31.0.1)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))

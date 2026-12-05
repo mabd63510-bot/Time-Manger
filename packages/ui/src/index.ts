@@ -8,6 +8,8 @@ export { statusToneClasses } from "./components/status-tones";
 export { PriorityIndicator, type Priority } from "./components/priority-indicator";
 export { CategoryChip } from "./components/category-chip";
 export { Input, Textarea, Label } from "./components/input";
+export { Dialog, type DialogProps } from "./components/dialog";
+export { Select } from "./components/select";
 export { Switch } from "./components/switch";
 export { Tabs, TabsList, TabsTrigger, TabsContent } from "./components/tabs";
 export {

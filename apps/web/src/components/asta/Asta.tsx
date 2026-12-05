@@ -11,6 +11,23 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+
+const MOBILE_QUERY = "(max-width: 767px)";
+
+/** True below the md breakpoint, where the panel is full screen and therefore modal. */
+function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(() => typeof window.matchMedia === "function" && window.matchMedia(MOBILE_QUERY).matches);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const on = () => setMobile(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return mobile;
+}
+
+const FOCUSABLE = "button:not([disabled]), [href], input:not([disabled]):not([hidden]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex=\"-1\"])";
 import { useTranslation } from "react-i18next";
 
 type Message = { id: number; role: "user"; text: string } | { id: number; role: "system"; key: string };
@@ -32,6 +49,8 @@ export function Asta() {
   const fileRef = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
   const wasOpen = useRef(false);
+  const panelRef = useRef<HTMLElement>(null);
+  const modal = useIsMobile();
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -47,6 +66,25 @@ export function Asta() {
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+
+  /** Full-screen (mobile) panel is modal: Tab and Shift+Tab cycle inside it. */
+  function trapFocus(e: KeyboardEvent<HTMLElement>) {
+    if (e.key !== "Tab") return;
+    const nodes = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter(
+      (n) => n.offsetParent !== null || n === document.activeElement,
+    );
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !panelRef.current?.contains(active))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (active === last || !panelRef.current?.contains(active))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
 
   function send(e?: FormEvent) {
     e?.preventDefault();
@@ -89,7 +127,9 @@ export function Asta() {
       {open ? (
         <section
           role="dialog"
-          aria-modal="false"
+          ref={panelRef}
+          aria-modal={modal ? "true" : "false"}
+          onKeyDown={modal ? trapFocus : undefined}
           aria-labelledby="asta-title"
           className={cn(
             "fixed inset-0 z-50 flex flex-col bg-surface text-ink",

@@ -1,6 +1,7 @@
 import { Card, CardTitle, PageHeader, StatCard, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
 import { Clock, Percent, Target } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { DemoBadge } from "../components/common";
 import { categoryMinutes, weeklyMinutes } from "../demo/data";
 import { intlLocale } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
@@ -57,7 +58,7 @@ export function AnalyticsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader description={t("analytics.intro")} />
+      <PageHeader description={t("analytics.intro")} actions={<DemoBadge />} />
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label={t("analytics.planned")} value={t("dashboard.hours", { n: fmt.num(plannedTotal / 60) })} icon={<Target className="size-5" />} />
         <StatCard label={t("analytics.completed")} value={t("dashboard.hours", { n: fmt.num(doneTotal / 60) })} icon={<Clock className="size-5" />} />

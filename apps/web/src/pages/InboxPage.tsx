@@ -2,6 +2,7 @@ import { Badge, Button, Card, CardTitle, PageHeader } from "@time-manger/ui";
 import { Ban, Bell, BookOpen, CalendarDays, FileText, GraduationCap, Info, ListChecks, type LucideIcon } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { DemoBadge } from "../components/common";
 import { demoInbox, type InboxKind } from "../demo/data";
 import { useFormat } from "../i18n/useFormat";
 
@@ -22,7 +23,7 @@ export function InboxPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader description={t("inbox.intro")} />
+      <PageHeader description={t("inbox.intro")} actions={<DemoBadge />} />
       <div role="note" className="flex items-start gap-2 rounded-lg border border-strong bg-surface p-3 text-sm text-ink">
         <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
         <p>{t("inbox.banner")}</p>

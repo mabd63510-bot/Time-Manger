@@ -1,0 +1,344 @@
+import { ApiError, api, type SessionOut, type TaskOut } from "@time-manger/contracts";
+import { Button, Dialog, Input, Select } from "@time-manger/ui";
+import { Lock, TriangleAlert } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Field, InlineError } from "../../components/common";
+import { usePrefs } from "../../data/prefs";
+import { errorMessage, validationMessages } from "../../data/useResource";
+import { useFormat } from "../../i18n/useFormat";
+import { conflictsOf, type ConflictInfo } from "../../lib/conflicts";
+import { localInputToIso, parseLocalInput } from "../../lib/tz";
+
+export function ConflictList({ conflicts }: { conflicts: ConflictInfo[] }) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  return (
+    <div role="alert" className="space-y-2 rounded-md border border-status-missed bg-status-missed-soft p-3 text-sm text-status-missed">
+      <p className="flex items-center gap-2 font-semibold">
+        <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+        {t("calendar.conflictTitle")}
+      </p>
+      <ul className="space-y-1" aria-label={t("calendar.conflictTitle")}>
+        {conflicts.map((c) => (
+          <li key={`${c.kind}-${c.id}`} data-testid="conflict-item">
+            <span dir="auto" className="font-medium">
+              {c.title}
+            </span>{" "}
+            · {fmt.day(c.start_at)} {fmt.timeRange(c.start_at, c.end_at)}
+            {c.is_fixed ? (
+              <span className="ms-2 inline-flex items-center gap-1 font-medium">
+                <Lock aria-hidden="true" className="size-3.5" />
+                {t("calendar.fixedItem")}
+              </span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Conflict prompt for drag/resize and keyboard moves. */
+export function ConflictDialog({
+  conflicts,
+  onAnyway,
+  onCancel,
+}: {
+  conflicts: ConflictInfo[] | null;
+  onAnyway: () => Promise<void> | void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open={conflicts !== null}
+      onClose={onCancel}
+      title={t("calendar.conflictDialogTitle")}
+      description={t("calendar.conflictText")}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onCancel}>
+            {t("calendar.revert")}
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void Promise.resolve(onAnyway()).finally(() => setBusy(false));
+            }}
+          >
+            {t("calendar.scheduleAnyway")}
+          </Button>
+        </>
+      }
+    >
+      {conflicts ? <ConflictList conflicts={conflicts} /> : null}
+    </Dialog>
+  );
+}
+
+function nextHourInput(tz: string): string {
+  const now = Date.now() + 3600_000;
+  const rounded = new Date(Math.floor(now / 3600_000) * 3600_000);
+  const wall = new Date(rounded.getTime() + 0);
+  // Render in the preference zone through Intl-free math: reuse localInputToIso's inverse.
+  const f = new Intl.DateTimeFormat("sv-SE", { timeZone: tz, dateStyle: "short", timeStyle: "short" });
+  return f.format(wall).replace(" ", "T");
+}
+
+function addMinutesInput(value: string, minutes: number, tz: string): string {
+  const iso = localInputToIso(value, tz);
+  if (!iso) return value;
+  const f = new Intl.DateTimeFormat("sv-SE", { timeZone: tz, dateStyle: "short", timeStyle: "short" });
+  return f.format(new Date(Date.parse(iso) + minutes * 60000)).replace(" ", "T");
+}
+
+export interface SessionDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: (s: SessionOut) => void;
+  /** Prefill from a free slot (ISO strings). */
+  prefill?: { start: string; end: string } | null;
+}
+
+export function SessionDialog(props: SessionDialogProps) {
+  const { t } = useTranslation();
+  const { timeZone } = usePrefs();
+  // The form remounts on every opening so its fields always start from the defaults.
+  return (
+    <Dialog open={props.open} onClose={props.onClose} title={t("calendar.newSession")} description={t("calendar.newSessionText", { tz: timeZone })}>
+      {props.open ? <SessionForm {...props} /> : null}
+    </Dialog>
+  );
+}
+
+function zonedInput(iso: string, tz: string): string {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: tz, dateStyle: "short", timeStyle: "short" }).format(new Date(iso)).replace(" ", "T");
+}
+
+function SessionForm({ onClose, onCreated, prefill }: SessionDialogProps) {
+  const { t } = useTranslation();
+  const { timeZone } = usePrefs();
+  const [tasks, setTasks] = useState<TaskOut[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [taskId, setTaskId] = useState("");
+  const [start, setStart] = useState(() => (prefill ? zonedInput(prefill.start, timeZone) : nextHourInput(timeZone)));
+  const [end, setEnd] = useState(() =>
+    prefill ? zonedInput(prefill.end, timeZone) : addMinutesInput(nextHourInput(timeZone), 60, timeZone),
+  );
+  const [error, setError] = useState<string[]>([]);
+  const [conflicts, setConflicts] = useState<ConflictInfo[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    api.tasks
+      .list()
+      .then((r) => {
+        if (!live) return;
+        const open = r.items.filter((x) => x.status !== "completed" && x.status !== "canceled");
+        setTasks(open);
+        setTaskId((cur) => cur || open[0]?.id || "");
+      })
+      .catch((e: unknown) => live && setLoadError(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function submit(allow: boolean) {
+    const startIso = localInputToIso(start, timeZone);
+    const endIso = localInputToIso(end, timeZone);
+    setError([]);
+    if (!taskId) return setError([t("calendar.form.errTask")]);
+    if (!startIso || !endIso) return setError([t("calendar.form.errDates")]);
+    if (Date.parse(endIso) <= Date.parse(startIso)) return setError([t("calendar.form.errOrder")]);
+    setBusy(true);
+    try {
+      const s = await api.sessions.create({ task_id: taskId, start_at: startIso, end_at: endIso, allow_conflict: allow });
+      onCreated(s);
+    } catch (e) {
+      const c = conflictsOf(e);
+      if (c) setConflicts(c);
+      else setError(e instanceof ApiError && e.code === "validation_error" ? validationMessages(e) : [errorMessage(e)]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submit(false);
+  }
+
+  return (
+    <>
+      <form onSubmit={onSubmit} className="space-y-3" noValidate>
+        <Field id="ses-task" label={t("calendar.form.task")}>
+          <Select id="ses-task" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+            {(tasks ?? []).length === 0 ? <option value="">{t("calendar.form.noTasks")}</option> : null}
+            {(tasks ?? []).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.title}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id="ses-start" label={t("calendar.form.start")}>
+            <Input id="ses-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
+          </Field>
+          <Field id="ses-end" label={t("calendar.form.end")}>
+            <Input id="ses-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </Field>
+        </div>
+        {loadError ? <InlineError>{loadError}</InlineError> : null}
+        {error.length > 0 ? <InlineError>{error.join(" ")}</InlineError> : null}
+        {conflicts ? <ConflictList conflicts={conflicts} /> : null}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+          <Button variant="secondary" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          {conflicts ? (
+            <Button disabled={busy} onClick={() => void submit(true)}>
+              {t("calendar.scheduleAnyway")}
+            </Button>
+          ) : (
+            <Button type="submit" disabled={busy}>
+              {t("common.save")}
+            </Button>
+          )}
+        </div>
+      </form>
+    </>
+  );
+}
+
+export interface EventDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}
+
+export function EventDialog(props: EventDialogProps) {
+  const { t } = useTranslation();
+  const { timeZone } = usePrefs();
+  return (
+    <Dialog open={props.open} onClose={props.onClose} title={t("calendar.newEvent")} description={t("calendar.newEventText", { tz: timeZone })}>
+      {props.open ? <EventForm {...props} /> : null}
+    </Dialog>
+  );
+}
+
+function EventForm({ onClose, onCreated }: EventDialogProps) {
+  const { t } = useTranslation();
+  const { timeZone } = usePrefs();
+  const [title, setTitle] = useState("");
+  const [start, setStart] = useState(() => nextHourInput(timeZone));
+  const [end, setEnd] = useState(() => addMinutesInput(nextHourInput(timeZone), 60, timeZone));
+  const [allDay, setAllDay] = useState(false);
+  const [fixed, setFixed] = useState(true);
+  const [location, setLocation] = useState("");
+  const [error, setError] = useState<string[]>([]);
+  const [titleError, setTitleError] = useState<string | undefined>();
+  const [conflicts, setConflicts] = useState<ConflictInfo[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(allow: boolean) {
+    setError([]);
+    setTitleError(undefined);
+    if (!title.trim()) return setTitleError(t("tasks.form.errTitleRequired"));
+    let startIso: string | null;
+    let endIso: string | null;
+    if (allDay) {
+      // All-day: inclusive dates, stored as midnight to midnight in the preference zone.
+      const endDay = parseLocalInput(`${end.slice(0, 10)}T00:00`);
+      startIso = localInputToIso(`${start.slice(0, 10)}T00:00`, timeZone);
+      endIso = endDay ? localInputToIso(`${new Date(endDay.getTime() + 86400000).toISOString().slice(0, 10)}T00:00`, timeZone) : null;
+    } else {
+      startIso = localInputToIso(start, timeZone);
+      endIso = localInputToIso(end, timeZone);
+    }
+    if (!startIso || !endIso) return setError([t("calendar.form.errDates")]);
+    if (Date.parse(endIso) <= Date.parse(startIso)) return setError([t("calendar.form.errOrder")]);
+    setBusy(true);
+    try {
+      await api.events.create({
+        title: title.trim(),
+        start_at: startIso,
+        end_at: endIso,
+        all_day: allDay,
+        is_fixed: fixed,
+        location: location.trim() || null,
+        allow_conflict: allow,
+      });
+      onCreated();
+    } catch (e) {
+      const c = conflictsOf(e);
+      if (c) setConflicts(c);
+      else setError(e instanceof ApiError && e.code === "validation_error" ? validationMessages(e) : [errorMessage(e)]);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const dateType = allDay ? "date" : "datetime-local";
+  const val = (v: string) => (allDay ? v.slice(0, 10) : v);
+  const setVal = (setter: (s: string) => void) => (v: string) => setter(allDay ? `${v}T00:00` : v);
+
+  return (
+    <>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(false);
+        }}
+        className="space-y-3"
+        noValidate
+      >
+        <Field id="ev-title" label={t("tasks.form.title")} error={titleError}>
+          <Input id="ev-title" dir="auto" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+        </Field>
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-4 accent-accent" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
+            {t("calendar.form.allDay")}
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" className="size-4 accent-accent" checked={fixed} onChange={(e) => setFixed(e.target.checked)} />
+            {t("calendar.form.fixed")}
+          </label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id="ev-start" label={t("calendar.form.start")}>
+            <Input id="ev-start" type={dateType} value={val(start)} onChange={(e) => setVal(setStart)(e.target.value)} />
+          </Field>
+          <Field id="ev-end" label={t("calendar.form.end")}>
+            <Input id="ev-end" type={dateType} value={val(end)} onChange={(e) => setVal(setEnd)(e.target.value)} />
+          </Field>
+        </div>
+        <Field id="ev-location" label={t("calendar.form.location")}>
+          <Input id="ev-location" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} />
+        </Field>
+        {error.length > 0 ? <InlineError>{error.join(" ")}</InlineError> : null}
+        {conflicts ? <ConflictList conflicts={conflicts} /> : null}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+          <Button variant="secondary" onClick={onClose}>
+            {t("common.cancel")}
+          </Button>
+          {conflicts ? (
+            <Button disabled={busy} onClick={() => void submit(true)}>
+              {t("calendar.scheduleAnyway")}
+            </Button>
+          ) : (
+            <Button type="submit" disabled={busy}>
+              {t("common.save")}
+            </Button>
+          )}
+        </div>
+      </form>
+    </>
+  );
+}

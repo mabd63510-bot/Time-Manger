@@ -2,6 +2,7 @@ import { Button, Card, PageHeader } from "@time-manger/ui";
 import { Download, Pencil, Trash } from "lucide-react";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { DemoBadge } from "../components/common";
 import { demoMemory } from "../demo/data";
 import { useFormat } from "../i18n/useFormat";
 
@@ -14,10 +15,13 @@ export function MemoryPage() {
       <PageHeader
         description={t("memory.intro")}
         actions={
-          <Button variant="secondary" disabled aria-describedby="mem-hint">
-            <Download aria-hidden="true" className="size-4" />
-            {t("memory.export")}
-          </Button>
+          <>
+            <DemoBadge />
+            <Button variant="secondary" disabled aria-describedby="mem-hint">
+              <Download aria-hidden="true" className="size-4" />
+              {t("memory.export")}
+            </Button>
+          </>
         }
       />
       <p id="mem-hint" className="text-sm">

@@ -34,11 +34,14 @@ function initialLocale(): Locale {
   return "en";
 }
 
-export function setLocale(l: Locale): void {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, l);
-  } catch {
-    /* ignore */
+/** `remember: false` applies the language without recording a local choice (used for the saved preference). */
+export function setLocale(l: Locale, remember = true): void {
+  if (remember) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, l);
+    } catch {
+      /* ignore */
+    }
   }
   void i18n.changeLanguage(l);
 }
