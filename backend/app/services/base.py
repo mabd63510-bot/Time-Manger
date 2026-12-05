@@ -22,12 +22,14 @@ M = TypeVar("M", bound=Base)
 # clear: primary/foreign keys, numbers, booleans, timestamps, and the string columns named
 # below, which hold enums, hashes or machine-generated values. Every other String/Text/JSON column
 # (present or future) is reduced to ``{"chars", "sha256"}``, so a new free-text column is safe by
-# default. Adding a name here needs a review; ``tests/test_audit_allowlist.py`` pins this set.
+# default. Adding a name here needs a review; ``tests/test_review_fixes.py``
+# (``test_audit_snapshot_is_an_allow_list_over_every_model``) pins this set.
+# Hashes (``content_hash``, ``sha256``) and ``recurrence_rule`` are NOT listed: they are redacted.
 SAFE_STRING_COLUMNS = frozenset({
     "status", "kind", "priority", "classification", "adapter", "role", "channel", "target_type",
     "week_start", "locale", "timezone", "preferred_time_of_day", "color_token", "error_code",
-    "processing_status", "resolved_entity", "tier", "work_start", "work_end", "mime", "sha256",
-    "content_hash", "recurrence_rule", "work_days", "actor", "origin", "target_id", "resolved_id",
+    "processing_status", "resolved_entity", "tier", "work_start", "work_end", "mime",
+    "work_days", "actor", "origin", "target_id", "resolved_id",
     "conversation_id", "entity_id", "device_id", "tool_call_id",
 })  # fmt: skip
 

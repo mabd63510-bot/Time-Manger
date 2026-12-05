@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import re
+import shutil
 import sqlite3
 import tempfile
 import time
@@ -87,7 +88,8 @@ def _schema_of(con: sqlite3.Connection) -> frozenset[tuple[Any, ...]]:
             sig.add(("fks", name, tuple(sorted(tuple(f[2:]) for f in fks))))
             idx: list[tuple[Any, ...]] = []
             for _, iname, unique, origin, partial in con.execute(f"PRAGMA index_list({quoted})"):
-                keys = tuple(r[2] for r in con.execute(f"PRAGMA index_xinfo({iname!r})") if r[5])
+                qi = '"' + iname.replace('"', '""') + '"'
+                keys = tuple(r[2] for r in con.execute(f"PRAGMA index_xinfo({qi})") if r[5])
                 idx.append((iname if origin == "c" else "", unique, origin, partial, keys))
             sig.add(("indexes", name, tuple(sorted(idx))))
     return frozenset(sig)
@@ -240,33 +242,51 @@ class DataService(BaseService):
         return path
 
     @staticmethod
-    def _inspect(path: Path) -> tuple[str, int]:
-        """(schema version, workspace count) of a backup, opened read-only."""
+    def _inspect(copy: Path, name_rev: str) -> tuple[str, int]:
+        """(schema version, workspace count) of a private copy of a backup, opened read-only.
+
+        The structural signature is compared FIRST, using only ``sqlite_master`` and PRAGMAs; no
+        data query (version, workspace count) runs against a schema that is not the expected one.
+        """
         try:
-            with closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as con:
+            with closing(sqlite3.connect(f"file:{copy.as_posix()}?mode=ro", uri=True)) as con:
                 con.execute("PRAGMA trusted_schema=OFF")
+                schema = _schema_of(con)
+                if schema != _expected_schema(head_revision()):
+                    if name_rev != head_revision():  # an older backup: report its version
+                        return name_rev, 0
+                    raise Conflict(
+                        "The backup's database structure does not match this app.",
+                        code="backup_schema_mismatch",
+                    )
                 if con.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                     raise Conflict("The backup failed its integrity check.", code="backup_corrupt")
                 row = con.execute("SELECT version_num FROM alembic_version").fetchone()
                 version = row[0] if row else ""
-                # Only a backup of the running schema is compared (a different version is
-                # refused by the caller with its own error).
-                schema = _schema_of(con) if version == head_revision() else None
                 workspaces = con.execute("SELECT count(*) FROM workspaces").fetchone()[0]
         except sqlite3.Error as exc:
             raise Conflict("The file is not a valid backup.", code="backup_corrupt") from exc
-        if schema is not None and schema != _expected_schema(version):
-            raise Conflict(
-                "The backup's database structure does not match this app.",
-                code="backup_schema_mismatch",
-            )
         return version, int(workspaces)
 
     def restore(self, name: str, confirm: bool) -> dict[str, Any]:
         if not confirm:
             raise ConfirmationRequired("Restoring replaces all current data; set confirm to true.")
         path = self._backup_path(name)
-        version, workspaces = self._inspect(path)
+        # One private copy (inside the data dir, owner-only) is inspected and restored from, so the
+        # file that was checked is the file that is restored (no swap between check and use).
+        with tempfile.TemporaryDirectory(prefix=".restore-", dir=self.dc.settings.data_dir) as tmp:
+            copy = Path(tmp) / "backup.db"
+            try:
+                shutil.copyfile(path, copy)
+                copy.chmod(0o600)
+            except OSError as exc:
+                raise Conflict("The backup could not be read.", code="backup_corrupt") from exc
+            m = BACKUP_NAME.fullmatch(name)
+            assert m is not None  # _backup_path validated the name
+            return self._restore_from(copy, name, m["rev"])
+
+    def _restore_from(self, copy: Path, name: str, name_rev: str) -> dict[str, Any]:
+        version, workspaces = self._inspect(copy, name_rev)
         current = head_revision()
         if version != current:
             raise Conflict(
@@ -281,7 +301,7 @@ class DataService(BaseService):
         self.dc.engine.dispose()
         try:
             with (
-                closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as src,
+                closing(sqlite3.connect(f"file:{copy.as_posix()}?mode=ro", uri=True)) as src,
                 closing(sqlite3.connect(self.dc.settings.db_path, timeout=30)) as dst,
             ):
                 src.execute("PRAGMA trusted_schema=OFF")

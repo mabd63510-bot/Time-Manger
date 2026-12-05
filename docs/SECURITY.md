@@ -67,6 +67,10 @@ Status: Draft v0.1. These are the security requirements and the planned design. 
 - Files opened only when the user selects them or from folders they authorized (R-123).
 - Parsers run with size, page and time limits; archives checked for zip bombs; no macro execution
   (Office files are parsed, never opened in Office).
+- Binary parsers (PDF, DOCX, XLSX, PPTX, ICS) run in a spawned child process with a wall-clock
+  deadline, memory cap, CPU-time limit and a parent-liveness watchdog; one import at a time (a second
+  gets 429). The child returns JSON only (never pickle), size-capped and validated by the parent.
+  The child is a **resource sandbox, not a privilege boundary**: it runs as the same OS user.
 - URL fetching: http/https only, block private and loopback IP ranges (SSRF), size and time limits,
   no cookies.
 - Deduplication by external id and content hash (R-133).

@@ -363,3 +363,28 @@ def test_finding10_silence_check_uses_the_data_offset_of_non_canonical_wav():
     assert is_silent(silent) is True and is_silent(silent, info) is True
     assert is_silent(loud) is False
     assert is_silent(wav(1, amp=0)) and not is_silent(wav(1, amp=1000))  # canonical files unchanged
+
+
+# --- fix verification: auto-executed calls join with their service audit rows ------------------
+def test_verification7_executed_and_failed_rows_carry_a_tool_call_id_that_joins_service_rows(
+    settings, clock
+):
+    call = ToolCall("create_task", {"title": "Joined"})
+    with make(settings, clock, reply("", call), reply("Done.")) as c:
+        chat(c, "add a task")
+        items = audit(c, actor="asta")
+        tool_row = next(i for i in items if i["action"] == "asta.tool.executed")
+        service_row = next(i for i in items if i["action"] == "task.create")
+        call_id = tool_row["after"]["tool_call_id"] if "after" in tool_row else None
+        call_id = call_id or tool_row.get("detail", {}).get("tool_call_id")
+        assert call_id and call_id == service_row["tool_call_id"]
+
+
+def test_verification7_failed_unit_row_has_tool_call_id():
+    s = FakeServices()
+    s.tasks = _Port("tasks", s.rec, ValueError("boom"))
+    ex = _executor(s)
+    out = ex.run(ToolCall("create_task", {"title": "y"}), tainted=False)
+    assert out.status == "error"
+    failed = next(r for r in s.audit.records if r["action"] == "asta.tool.failed")
+    assert isinstance(failed["detail"]["tool_call_id"], str) and failed["detail"]["tool_call_id"]

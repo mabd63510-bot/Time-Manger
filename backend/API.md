@@ -308,6 +308,10 @@ date and starts on `preferences.week_start` (monday, sunday or saturday), in `pr
 day with a DST change is 23 or 25 hours long (`start_at`/`end_at` are the exact UTC bounds). The overdue
 sweep runs first so `missed` is current. The date must be within 1970-2199.
 
+**Side effects:** despite being a `GET`, this endpoint runs the overdue sweep first, so it can
+write state (overdue tasks, judged by their own deadline, and overdue work sessions, judged by their
+own end time, are each marked `missed`, independently) and audit rows (actor `system`).
+
 Response: `range`, `date` (first local day), `days`, `start_at`, `end_at`, `timezone`, `week_start`, and
 
 - `tasks`: `completed` (completed in the window), `canceled`, `missed` (deadline in the window and status

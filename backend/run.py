@@ -1,5 +1,6 @@
 """Start the local API on 127.0.0.1 (``uv run python run.py``)."""
 
+import multiprocessing
 import sys
 
 import uvicorn
@@ -26,4 +27,5 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()  # spawned import workers in a frozen build
     raise SystemExit(main())

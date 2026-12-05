@@ -580,7 +580,8 @@ class ToolExecutor:
     def _execute(self, tool: Tool, args: Args, ctx: ExecContext) -> ToolOutcome:
         # Service audit rows written during this call carry the tool call id (the pending id for
         # a confirmed action), so the audit trail links back to the confirmation (R-207).
-        token = TOOL_CALL_ID.set(ctx.pending_id or uuid.uuid4().hex)
+        call_id = ctx.pending_id or uuid.uuid4().hex
+        token = TOOL_CALL_ID.set(call_id)
         try:
             result = (
                 tool.handler(self.services, args, ctx)  # type: ignore[call-arg]
@@ -589,14 +590,22 @@ class ToolExecutor:
             )
         except Exception as exc:  # noqa: BLE001  (service errors are reported, never raised to the model)
             code, msg = safe_error(exc)
-            detail: dict[str, Any] = {"code": code, "confirmed": ctx.confirmed}
+            detail: dict[str, Any] = {
+                "code": code,
+                "confirmed": ctx.confirmed,
+                "tool_call_id": call_id,
+            }
             if ctx.pending_id:
                 detail["pending_id"] = ctx.pending_id
             self._audit(tool, tool.name, "failed", detail)
             return ToolOutcome("error", tool.name, error_code=code, error_message=msg)
         finally:
             TOOL_CALL_ID.reset(token)
-        detail = {"confirmed": ctx.confirmed, "fields": sorted(_json_args(args))}
+        detail = {
+            "confirmed": ctx.confirmed,
+            "fields": sorted(_json_args(args)),
+            "tool_call_id": call_id,
+        }
         if ctx.pending_id:
             detail["pending_id"] = ctx.pending_id
         self._audit(tool, tool.name, "executed", detail)
