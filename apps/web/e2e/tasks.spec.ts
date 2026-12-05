@@ -23,14 +23,16 @@ test("create a task, reload, it is still there (persistence)", async ({ page }) 
   await expect(card(page, title)).toBeVisible();
 });
 
-test("create with priority, category, deadline, estimate and recurrence; edit keeps them", async ({ page }) => {
+test("create with priority, category, deadline, estimate and recurrence; edit keeps them", async ({ page, request }) => {
   const title = `Full ${uid()}`;
+  const category = `Study ${uid()}`;
+  await apiPost(request, "/categories", { name: category });
   await openScreen(page, "/tasks", "Tasks");
   await page.getByRole("button", { name: "New task" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(title);
   await dialog.getByLabel("Priority").selectOption("urgent");
-  await dialog.getByLabel("Category").fill("study");
+  await dialog.getByLabel("Category").selectOption({ label: category });
   await dialog.getByLabel("Deadline").fill("2031-05-01T10:00");
   await dialog.getByLabel("Estimated minutes").fill("90");
   await dialog.getByLabel("Repeat").selectOption("weekly");
@@ -38,7 +40,7 @@ test("create with priority, category, deadline, estimate and recurrence; edit ke
   await expect(dialog).toBeHidden();
   const c = card(page, title);
   await expect(c).toContainText("Urgent");
-  await expect(c).toContainText("Study");
+  await expect(c.getByTestId("category-badge")).toHaveText(category);
   await expect(c).toContainText("90 min");
   await expect(c).toContainText("Repeats");
 

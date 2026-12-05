@@ -30,6 +30,56 @@ export const statusMeta: Record<StatusKey, StatusMetaEntry> = {
   event: { cssKey: "event", icon: "CalendarDays", labelKey: "status.event" },
 };
 
+export const categoryKeys = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export type CategoryKey = (typeof categoryKeys)[number];
+/** Tailwind utilities: `text-category-N bg-category-N-soft`. Always render the category name too. */
+export const categoryClasses = (n: CategoryKey) => ({ fg: `text-category-${n}`, bg: `bg-category-${n}-soft` });
+
+export interface StateMetaEntry {
+  /** CSS/Tailwind key: --tm-<group>-<cssKey>-fg, text-<group>-<cssKey>, bg-<group>-<cssKey>-soft */
+  cssKey: string;
+  /** Lucide React component name (every state shows icon + text label, never color alone). */
+  icon: string;
+  labelKey: string;
+}
+
+export const inboxStateMeta = {
+  pending_review: { cssKey: "pending-review", icon: "Inbox", labelKey: "inbox.state.pending_review" },
+  approved: { cssKey: "approved", icon: "CircleCheck", labelKey: "inbox.state.approved" },
+  rejected: { cssKey: "rejected", icon: "CircleX", labelKey: "inbox.state.rejected" },
+  unclassified: { cssKey: "unclassified", icon: "CircleHelp", labelKey: "inbox.state.unclassified" },
+} as const satisfies Record<string, StateMetaEntry>;
+
+export const inboxKindMeta = {
+  task: { cssKey: "task", icon: "ListChecks", labelKey: "inbox.kind.task" },
+  event: { cssKey: "event", icon: "CalendarDays", labelKey: "inbox.kind.event" },
+  note: { cssKey: "note", icon: "StickyNote", labelKey: "inbox.kind.note" },
+} as const satisfies Record<string, StateMetaEntry>;
+
+export const reminderStateMeta = {
+  active: { cssKey: "active", icon: "Bell", labelKey: "reminder.state.active" },
+  snoozed: { cssKey: "snoozed", icon: "BellRing", labelKey: "reminder.state.snoozed" },
+  dismissed: { cssKey: "dismissed", icon: "BellOff", labelKey: "reminder.state.dismissed" },
+} as const satisfies Record<string, StateMetaEntry>;
+
+export const importStateMeta = {
+  processing: { cssKey: "processing", icon: "Loader", labelKey: "import.state.processing" },
+  completed: { cssKey: "completed", icon: "CircleCheck", labelKey: "import.state.completed" },
+  partial: { cssKey: "partial", icon: "CircleAlert", labelKey: "import.state.partial" },
+  failed: { cssKey: "failed", icon: "OctagonX", labelKey: "import.state.failed" },
+} as const satisfies Record<string, StateMetaEntry>;
+
+export const aiStateMeta = {
+  off: { cssKey: "off", icon: "PowerOff", labelKey: "ai.state.off" },
+  unavailable: { cssKey: "unavailable", icon: "CloudOff", labelKey: "ai.state.unavailable" },
+} as const satisfies Record<string, StateMetaEntry>;
+
+/** Single-mark markers (icon + label required): untrusted/imported content, recording. */
+export const markerMeta = {
+  untrusted: { cssKey: "untrusted", icon: "ShieldAlert", labelKey: "marker.untrusted" },
+  recording: { cssKey: "recording", icon: "Mic", labelKey: "marker.recording" },
+} as const satisfies Record<string, StateMetaEntry>;
+
 /** Raw hex values (tests only). Must match tokens.css. */
 export const colorTokens = {
   canvas: "#F8F6F0",

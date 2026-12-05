@@ -13,7 +13,9 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { App } from "./App";
+import { CategoriesProvider } from "./data/categories";
 import { PreferencesProvider } from "./data/prefs";
+import { RemindersProvider } from "./data/reminders";
 import "./i18n";
 
 const root = document.getElementById("root");
@@ -22,7 +24,11 @@ createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <PreferencesProvider>
-        <App />
+        <CategoriesProvider>
+          <RemindersProvider>
+            <App />
+          </RemindersProvider>
+        </CategoriesProvider>
       </PreferencesProvider>
     </BrowserRouter>
   </StrictMode>,

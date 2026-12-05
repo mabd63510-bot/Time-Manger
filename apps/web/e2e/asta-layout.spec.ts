@@ -32,7 +32,7 @@ for (const s of screens) {
     await button.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Not connected");
+    await expect(dialog).toContainText("AI is off");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(button).toBeFocused();

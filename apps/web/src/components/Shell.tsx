@@ -14,6 +14,7 @@ import { locales, localeDir, setLocale, isLocale, type Locale } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
 import { appRoutes } from "../routes";
 import { Asta } from "./asta/Asta";
+import { ReminderBell } from "./ReminderBell";
 
 const linkBase = "flex items-center gap-3 rounded-md text-ink";
 
@@ -91,6 +92,7 @@ export function Shell() {
             <p className="text-sm text-ink">{fmt.long(new Date())}</p>
           </div>
           <div className="flex items-center gap-3">
+            <ReminderBell />
             <LanguageSwitch />
           </div>
         </header>

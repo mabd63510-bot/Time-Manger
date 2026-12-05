@@ -3,6 +3,10 @@ import { initReactI18next } from "react-i18next";
 import { ar } from "./ar";
 import { en } from "./en";
 import { he } from "./he";
+import { arExtra } from "./extra/ar";
+import { enExtra } from "./extra/en";
+import { heExtra } from "./extra/he";
+import { deepMerge } from "./merge";
 
 export const locales = ["en", "he", "ar"] as const;
 export type Locale = (typeof locales)[number];
@@ -47,7 +51,11 @@ export function setLocale(l: Locale, remember = true): void {
 }
 
 void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, he: { translation: he }, ar: { translation: ar } },
+  resources: {
+    en: { translation: deepMerge(en, enExtra) },
+    he: { translation: deepMerge(he, heExtra) },
+    ar: { translation: deepMerge(ar, arExtra) },
+  },
   lng: initialLocale(),
   fallbackLng: "en",
   interpolation: { escapeValue: false },

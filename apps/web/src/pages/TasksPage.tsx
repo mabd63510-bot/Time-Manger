@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { ConfirmDialog, ErrorState, InlineError } from "../components/common";
 import { errorMessage, useResource } from "../data/useResource";
 import { TaskCard } from "./tasks/TaskCard";
+import { SuggestDialog } from "./tasks/SuggestDialog";
 import { TaskDialog } from "./tasks/TaskDialog";
 
 const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
@@ -20,6 +21,7 @@ export function TasksPage() {
   const [editing, setEditing] = useState<TaskOut | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TaskOut | null>(null);
+  const [suggesting, setSuggesting] = useState<TaskOut | null>(null);
   const [needsSubtaskChoice, setNeedsSubtaskChoice] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -138,7 +140,7 @@ export function TasksPage() {
         <ul className="space-y-3" aria-label={t("nav.tasks")}>
           {shown.map((x) => (
             <li key={x.id}>
-              <TaskCard task={x} onChanged={changed} onEdit={setEditing} onDelete={setDeleting} />
+              <TaskCard task={x} onChanged={changed} onEdit={setEditing} onDelete={setDeleting} onSuggest={setSuggesting} />
             </li>
           ))}
         </ul>
@@ -147,7 +149,6 @@ export function TasksPage() {
       <TaskDialog
         open={creating || editing !== null}
         task={editing}
-        categories={categories}
         onClose={() => {
           setCreating(false);
           setEditing(null);
@@ -156,6 +157,15 @@ export function TasksPage() {
           setCreating(false);
           setEditing(null);
           changed();
+        }}
+      />
+
+      <SuggestDialog
+        task={suggesting}
+        onClose={() => setSuggesting(null)}
+        onCreated={(n) => {
+          setSuggesting(null);
+          changed(t("suggest.created", { count: n }));
         }}
       />
 

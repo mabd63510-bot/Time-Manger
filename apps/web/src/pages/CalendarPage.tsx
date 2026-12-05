@@ -14,6 +14,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppStatusBadge } from "../components/AppStatusBadge";
 import { ConfirmDialog, ErrorState, InlineError } from "../components/common";
+import { RemindersEditor } from "../components/RemindersEditor";
 import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
 import { intlLocale, isLocale, localeDir } from "../i18n";
@@ -356,6 +357,13 @@ export function CalendarPage() {
                   {t("common.delete")}
                 </Button>
               ) : null}
+            </div>
+            <div className="basis-full">
+              <RemindersEditor
+                key={`${selected.kind}:${selected.id}`}
+                targetType={selected.kind === "work_session" ? "work_session" : selected.kind === "deadline" ? "deadline" : "event"}
+                targetId={selected.kind === "deadline" ? (selected.task_id ?? selected.id) : selected.id}
+              />
             </div>
           </div>
         ) : null}

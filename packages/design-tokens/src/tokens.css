@@ -8,7 +8,7 @@
   --tm-color-accent: #315faa;
   --tm-color-accent-soft: #e7effb;
   --tm-color-text-primary: #26364a;
-  --tm-color-text-secondary: #697586; /* ONLY on white surfaces (4.33:1 on beige) */
+  --tm-color-text-secondary: #697586; /* owner value kept (D-2). Normal text ONLY on white surfaces (4.33:1 on beige); on beige use for large text (>= 18.66px bold / 24px) or use text-primary */
   --tm-color-text-on-accent: #ffffff;
   --tm-color-focus: #315faa;
 
@@ -28,6 +28,103 @@
   --tm-status-canceled-bg: #f6eded; /* PROPOSED bg */
   --tm-status-event-fg: #315faa;
   --tm-status-event-bg: #e7effb;
+
+  /* ---- Phase 2 semantic tokens (light theme only; no dark theme is defined yet) ----
+     Rule: a token pair is `-fg` + `-bg` (text >= 4.5:1), `-border` and `chart-*` are non-text (>= 3:1
+     on surface). Aliases use var() so meaning is reused only where it matches. Tests parse this file. */
+
+  /* Neutral (no judgement: off, unclassified, dismissed) */
+  --tm-neutral-fg: #455064;
+  --tm-neutral-bg: #eceef2;
+  --tm-neutral-warm-fg: #5c5444;
+  --tm-neutral-warm-bg: #f0ebdd;
+
+  /* Categories 1-8. Hues avoid the status families (green, yellow, red, event blue), so a category is
+     never read as a status. Always shown with the category NAME, never color alone. */
+  --tm-category-1-fg: #6b3fa0; /* violet */
+  --tm-category-1-bg: #efe8f8;
+  --tm-category-2-fg: #0f6b6b; /* teal */
+  --tm-category-2-bg: #ddf2f0;
+  --tm-category-3-fg: #a3246b; /* magenta */
+  --tm-category-3-bg: #fbe6f1;
+  --tm-category-4-fg: #8a4b1f; /* copper */
+  --tm-category-4-bg: #f7e9dd;
+  --tm-category-5-fg: #0b6478; /* cyan */
+  --tm-category-5-bg: #ddf1f6;
+  --tm-category-6-fg: #4a5568; /* slate */
+  --tm-category-6-bg: #eaedf2;
+  --tm-category-7-fg: #5a6b12; /* olive */
+  --tm-category-7-bg: #eff3d6;
+  --tm-category-8-fg: #6e5a3a; /* khaki */
+  --tm-category-8-bg: #f1ebdd;
+
+  /* Inbox item states: reuse status meaning where it matches */
+  --tm-inbox-pending-review-fg: var(--tm-status-pending-fg);
+  --tm-inbox-pending-review-bg: var(--tm-status-pending-bg);
+  --tm-inbox-approved-fg: var(--tm-status-completed-fg);
+  --tm-inbox-approved-bg: var(--tm-status-completed-bg);
+  --tm-inbox-rejected-fg: var(--tm-status-canceled-fg);
+  --tm-inbox-rejected-bg: var(--tm-status-canceled-bg);
+  --tm-inbox-unclassified-fg: var(--tm-neutral-fg);
+  --tm-inbox-unclassified-bg: var(--tm-neutral-bg);
+
+  /* Inbox item kinds (task, event, note) */
+  --tm-kind-task-fg: var(--tm-neutral-fg);
+  --tm-kind-task-bg: var(--tm-neutral-bg);
+  --tm-kind-event-fg: var(--tm-status-event-fg);
+  --tm-kind-event-bg: var(--tm-status-event-bg);
+  --tm-kind-note-fg: var(--tm-neutral-warm-fg);
+  --tm-kind-note-bg: var(--tm-neutral-warm-bg);
+
+  /* Reminder states */
+  --tm-reminder-active-fg: var(--tm-color-accent);
+  --tm-reminder-active-bg: var(--tm-color-accent-soft);
+  --tm-reminder-snoozed-fg: var(--tm-neutral-warm-fg);
+  --tm-reminder-snoozed-bg: var(--tm-neutral-warm-bg);
+  --tm-reminder-dismissed-fg: #5b6472;
+  --tm-reminder-dismissed-bg: #eef0f3;
+
+  /* Untrusted / imported-content marker and warning (orange: not a task status) */
+  --tm-untrusted-fg: #7a3e00;
+  --tm-untrusted-bg: #fdebd8;
+  --tm-untrusted-border: #b35f00;
+
+  /* ASTA confirmation card (important change) and its imported-content warning */
+  --tm-asta-confirm-fg: var(--tm-color-text-primary);
+  --tm-asta-confirm-bg: #eef3fb;
+  --tm-asta-confirm-border: var(--tm-color-accent);
+  --tm-asta-imported-warning-fg: var(--tm-untrusted-fg);
+  --tm-asta-imported-warning-bg: var(--tm-untrusted-bg);
+  --tm-asta-imported-warning-border: var(--tm-untrusted-border);
+
+  /* Voice recording indicator (always with a Mic icon, the text "Listening" and a stop control) */
+  --tm-recording-fg: #a3201f;
+  --tm-recording-bg: #fdecea;
+  --tm-recording-dot: #c62828; /* non-text, 3:1 on surface */
+
+  /* AI off / unavailable */
+  --tm-ai-off-fg: var(--tm-neutral-fg);
+  --tm-ai-off-bg: var(--tm-neutral-bg);
+  --tm-ai-unavailable-fg: var(--tm-neutral-warm-fg);
+  --tm-ai-unavailable-bg: var(--tm-neutral-warm-bg);
+
+  /* Analytics chart series: non-text marks, 3:1 on surface; pair with patterns/labels and a table */
+  --tm-chart-planned: var(--tm-color-accent);
+  --tm-chart-actual: var(--tm-status-completed-fg);
+  --tm-chart-met: var(--tm-status-completed-fg);
+  --tm-chart-late: var(--tm-status-pending-fg);
+  --tm-chart-missed: var(--tm-status-missed-fg);
+  --tm-chart-open: var(--tm-color-text-secondary);
+
+  /* Import job states */
+  --tm-import-processing-fg: var(--tm-color-accent);
+  --tm-import-processing-bg: var(--tm-color-accent-soft);
+  --tm-import-completed-fg: var(--tm-status-completed-fg);
+  --tm-import-completed-bg: var(--tm-status-completed-bg);
+  --tm-import-partial-fg: var(--tm-status-pending-fg);
+  --tm-import-partial-bg: var(--tm-status-pending-bg);
+  --tm-import-failed-fg: var(--tm-status-missed-fg);
+  --tm-import-failed-bg: var(--tm-status-missed-bg);
 
   /* Typography (self-hosted fonts; no CDN) */
   --tm-font-sans: "Inter", "Noto Sans Hebrew", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;

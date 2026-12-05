@@ -1,85 +1,395 @@
-import { Badge, Card, PageHeader } from "@time-manger/ui";
-import {
-  CircleCheck,
-  CircleDashed,
-  CircleDot,
-  File,
-  FileSpreadsheet,
-  FileText,
-  Image,
-  Presentation,
-  ScanText,
-  type LucideIcon,
-} from "lucide-react";
-import { useMemo } from "react";
+import { api, type DocumentOut, type ImportJobList, type ImportJobOut } from "@time-manger/contracts";
+import { Button, Card, CardTitle, Dialog, EmptyState, Input, PageHeader, Select, Textarea, cn } from "@time-manger/ui";
+import { Ban, CircleAlert, CircleCheck, FileText, LoaderCircle, Search, Trash2, TriangleAlert, Upload, type LucideIcon } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { DemoBadge } from "../components/common";
-import { demoDocuments, type DocProcessing, type DocType } from "../demo/data";
+import { Link } from "react-router";
+import { ConfirmDialog, ErrorState, Field, InlineError } from "../components/common";
+import { ExtractControl } from "../components/ExtractControl";
+import { useResource, type Resource } from "../data/useResource";
 import { useFormat } from "../i18n/useFormat";
+import { apiErrorText } from "../lib/apiError";
+import { extensionOf, formatBytes } from "../lib/format";
+import { importClass, untrustedBox } from "../lib/tokens-pending";
 
-const typeIcons: Record<DocType, LucideIcon> = {
-  pdf: FileText,
-  docx: FileText,
-  xlsx: FileSpreadsheet,
-  pptx: Presentation,
-  image: Image,
-  text: File,
-};
-
-const processing: Record<DocProcessing, { tone: "completed" | "in_progress" | "pending" | "missed"; icon: LucideIcon }> = {
-  processed: { tone: "completed", icon: CircleCheck },
-  processing: { tone: "in_progress", icon: CircleDot },
-  queued: { tone: "pending", icon: CircleDashed },
-  needs_ocr: { tone: "missed", icon: ScanText },
-};
+const jobIcons: Record<ImportJobOut["status"], LucideIcon> = { processing: LoaderCircle, completed: CircleCheck, partial: TriangleAlert, failed: Ban };
 
 export function DocumentsPage() {
-  const { t } = useTranslation();
-  const fmt = useFormat();
-  const docs = useMemo(() => demoDocuments(), []);
+  const { t, i18n } = useTranslation();
+  const adapters = useResource(() => api.imports.adapters(), []);
+  const jobs = useResource(() => api.imports.list(), []);
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const docs = useResource(() => api.documents.list(query ? { q: query } : {}), [query]);
+  const [deleting, setDeleting] = useState<DocumentOut | null>(null);
+  const [viewing, setViewing] = useState<DocumentOut | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const maxBytes = adapters.data?.max_upload_bytes ?? 0;
+  const extensions = [...new Set((adapters.data?.adapters ?? []).flatMap((a) => a.extensions))].sort();
+
+  function imported(job: ImportJobOut) {
+    setError(null);
+    const n = (k: string) => (Array.isArray(job.result[k]) ? (job.result[k] as unknown[]).length : 0);
+    setNotice(
+      t("documents.imported", {
+        label: job.label || job.adapter,
+        documents: n("documents"),
+        events: n("events"),
+        proposals: n("inbox"),
+        duplicates: job.items_duplicate,
+        failed: job.items_failed,
+      }),
+    );
+    jobs.reload();
+    docs.reload();
+  }
+
+  async function remove() {
+    if (!deleting) return;
+    try {
+      await api.documents.remove(deleting.id);
+      setNotice(t("documents.deleted", { name: deleting.filename }));
+      setDeleting(null);
+      docs.reload();
+      jobs.reload();
+    } catch (e) {
+      setDeleting(null);
+      setError(apiErrorText(t, e));
+    }
+  }
+
   return (
     <div className="space-y-4">
-      <PageHeader description={t("documents.intro")} actions={<DemoBadge />} />
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[34rem] text-start text-sm">
-          <caption className="sr-only">{t("nav.documents")}</caption>
-          <thead>
-            <tr className="border-b border-subtle">
-              <th scope="col" className="p-3 text-start font-semibold">{t("documents.name")}</th>
-              <th scope="col" className="p-3 text-start font-semibold">{t("documents.type")}</th>
-              <th scope="col" className="p-3 text-start font-semibold">{t("documents.size")}</th>
-              <th scope="col" className="p-3 text-start font-semibold">{t("documents.added")}</th>
-              <th scope="col" className="p-3 text-start font-semibold">{t("documents.processing")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {docs.map((d) => {
-              const Icon = typeIcons[d.type];
-              const p = processing[d.processing];
-              const PIcon = p.icon;
-              return (
-                <tr key={d.id} className="border-b border-subtle last:border-0">
-                  <th scope="row" className="p-3 text-start font-medium">
-                    <span className="flex items-center gap-2">
-                      <Icon aria-hidden="true" className="size-5 shrink-0" />
-                      <span dir="auto">{d.name}</span>
-                    </span>
-                  </th>
-                  <td className="p-3 uppercase">{d.type}</td>
-                  <td className="p-3">{t("documents.kb", { n: fmt.num(d.sizeKb) })}</td>
-                  <td className="p-3">{fmt.day(d.addedAt)}</td>
-                  <td className="p-3">
-                    <Badge tone={p.tone} icon={<PIcon className="size-3.5" />}>
-                      {t(`documents.state.${d.processing}`)}
-                    </Badge>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <PageHeader description={t("documents.intro")} />
+
+      <div aria-live="polite">{notice ? <p className="rounded-md border border-subtle bg-surface p-2 text-sm" data-testid="doc-notice">{notice}</p> : null}</div>
+      {error ? <InlineError>{error}</InlineError> : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <UploadCard maxBytes={maxBytes} extensions={extensions} onImported={imported} onError={setError} />
+        <PasteCard onImported={imported} onError={setError} />
+      </div>
+
+      <Card className="space-y-3">
+        <CardTitle>{t("documents.search")}</CardTitle>
+        <form
+          role="search"
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setQuery(q.trim());
+          }}
+        >
+          <div className="min-w-0 flex-1 space-y-1">
+            <label htmlFor="doc-q" className="text-sm font-medium">
+              {t("documents.searchLabel")}
+            </label>
+            <Input id="doc-q" dir="auto" value={q} placeholder={t("documents.searchPlaceholder")} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <Button type="submit" variant="secondary">
+            <Search aria-hidden="true" className="size-4" />
+            {t("documents.searchButton")}
+          </Button>
+          {query ? (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setQ("");
+                setQuery("");
+              }}
+            >
+              {t("documents.clearSearch")}
+            </Button>
+          ) : null}
+        </form>
+
+        {docs.error ? (
+          <ErrorState error={docs.error} onRetry={docs.reload} />
+        ) : !docs.data ? (
+          <p role="status" className="text-sm">
+            {t("common.loading")}
+          </p>
+        ) : docs.data.items.length === 0 ? (
+          <EmptyState icon={<FileText className="size-8" />} title={query ? t("documents.noMatch") : t("documents.noneTitle")} description={query ? t("documents.noMatchText") : t("documents.noneText")} />
+        ) : (
+          <ul className="space-y-2" aria-label={t("nav.documents")}>
+            {docs.data.items.map((d) => (
+              <li key={d.id} data-testid="document-row" className="space-y-1 rounded-md border border-subtle bg-surface p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="min-w-0 font-semibold" dir="auto">
+                    <FileText aria-hidden="true" className="me-1.5 inline size-4 align-text-bottom" />
+                    {d.filename}
+                  </p>
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="secondary" onClick={() => setViewing(d)}>
+                      {t("documents.viewText")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setDeleting(d)}>
+                      <Trash2 aria-hidden="true" className="size-4" />
+                      {t("common.delete")}
+                    </Button>
+                  </div>
+                </div>
+                <p className="text-xs text-ink-muted">
+                  {d.mime} · {formatBytes(d.size_bytes, i18n.language)}
+                  {d.page_count ? ` · ${t("documents.pages", { count: d.page_count })}` : ""}
+                </p>
+                {d.truncated ? (
+                  <p className="flex items-center gap-1.5 text-xs font-medium text-status-pending">
+                    <TriangleAlert aria-hidden="true" className="size-3.5" />
+                    {t("documents.truncated")}
+                  </p>
+                ) : null}
+                {d.snippet ? (
+                  <p dir="auto" className={cn("rounded-sm p-2 text-xs break-words", untrustedBox)} data-testid="doc-snippet">
+                    <span className="font-semibold">{t("inbox.untrusted")}: </span>
+                    {d.snippet}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
-      <p className="text-sm">{t("documents.note")}</p>
+
+      <JobsCard jobs={jobs} />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title={t("documents.deleteTitle")}
+        description={deleting ? t("documents.deleteText", { name: deleting.filename }) : ""}
+        confirmLabel={t("common.delete")}
+        onCancel={() => setDeleting(null)}
+        onConfirm={remove}
+      />
+      <TextDialog doc={viewing} onClose={() => setViewing(null)} />
     </div>
+  );
+}
+
+function UploadCard({ maxBytes, extensions, onImported, onError }: { maxBytes: number; extensions: string[]; onImported: (j: ImportJobOut) => void; onError: (m: string | null) => void }) {
+  const { t, i18n } = useTranslation();
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [local, setLocal] = useState<string | null>(null);
+  const busy = progress !== null;
+
+  function choose(f: File | null) {
+    setFile(f);
+    setLocal(null);
+    onError(null);
+    if (!f) return;
+    if (maxBytes && f.size > maxBytes) setLocal(t("documents.tooBig", { size: formatBytes(f.size, i18n.language), max: formatBytes(maxBytes, i18n.language) }));
+    else if (extensions.length && !extensions.includes(extensionOf(f.name))) setLocal(t("documents.badType", { ext: extensionOf(f.name) || f.name }));
+  }
+
+  async function upload(e: FormEvent) {
+    e.preventDefault();
+    if (!file || local) return;
+    onError(null);
+    setProgress(0);
+    try {
+      const job = await api.imports.file(file, file.name, setProgress);
+      setFile(null);
+      if (input.current) input.current.value = "";
+      onImported(job);
+    } catch (ex) {
+      onError(apiErrorText(t, ex));
+    } finally {
+      setProgress(null);
+    }
+  }
+
+  return (
+    <Card className="space-y-3">
+      <CardTitle className="flex items-center gap-2">
+        <Upload aria-hidden="true" className="size-5" />
+        {t("documents.upload")}
+      </CardTitle>
+      <p className="text-sm">{t("documents.uploadText")}</p>
+      <ul className="text-xs text-ink-muted">
+        <li>{t("documents.formats", { list: extensions.join(" ") })}</li>
+        {maxBytes ? <li data-testid="max-size">{t("documents.maxSize", { size: formatBytes(maxBytes, i18n.language) })}</li> : null}
+        <li>{t("documents.localOnly")}</li>
+      </ul>
+      <form className="space-y-3" onSubmit={(e) => void upload(e)}>
+        <Field id="doc-file" label={t("documents.chooseFile")} {...(local ? { error: local } : {})}>
+          <input
+            ref={input}
+            id="doc-file"
+            type="file"
+            disabled={busy}
+            accept={extensions.join(",")}
+            aria-invalid={!!local}
+            onChange={(e) => choose(e.target.files?.[0] ?? null)}
+            className="block w-full rounded-md border border-strong bg-surface p-2 text-sm text-ink file:me-3 file:rounded-md file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-on-accent"
+          />
+        </Field>
+        {progress !== null ? (
+          <div>
+            <label htmlFor="doc-progress" className="text-sm font-medium">
+              {t("documents.uploading", { percent: Math.round(progress * 100) })}
+            </label>
+            <progress id="doc-progress" className="block h-3 w-full accent-accent" max={1} value={progress} />
+          </div>
+        ) : null}
+        <Button type="submit" disabled={!file || !!local || busy}>
+          <Upload aria-hidden="true" className="size-4" />
+          {t("documents.uploadButton")}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+function PasteCard({ onImported, onError }: { onImported: (j: ImportJobOut) => void; onError: (m: string | null) => void }) {
+  const { t } = useTranslation();
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  const [kind, setKind] = useState<"pasted_text" | "manual">("pasted_text");
+  const [busy, setBusy] = useState(false);
+  const [local, setLocal] = useState<string | undefined>();
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    onError(null);
+    if (!text.trim()) return setLocal(t("documents.errEmpty"));
+    setLocal(undefined);
+    setBusy(true);
+    try {
+      const job = await api.imports.text({ kind, text, title: title.trim() || null });
+      setText("");
+      setTitle("");
+      onImported(job);
+    } catch (ex) {
+      onError(apiErrorText(t, ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-3">
+      <CardTitle>{t("documents.paste")}</CardTitle>
+      <p className="text-sm">{t("documents.pasteText")}</p>
+      <form className="space-y-3" noValidate onSubmit={(e) => void submit(e)}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id="paste-title" label={t("documents.pasteTitle")}>
+            <Input id="paste-title" dir="auto" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field id="paste-kind" label={t("documents.pasteKind")}>
+            <Select id="paste-kind" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+              <option value="pasted_text">{t("imports.adapter.pasted_text")}</option>
+              <option value="manual">{t("imports.adapter.manual")}</option>
+            </Select>
+          </Field>
+        </div>
+        <Field id="paste-text" label={t("documents.pasteBody")} error={local}>
+          <Textarea id="paste-text" dir="auto" rows={5} value={text} aria-invalid={!!local} onChange={(e) => setText(e.target.value)} />
+        </Field>
+        <Button type="submit" disabled={busy}>
+          {t("documents.pasteButton")}
+        </Button>
+      </form>
+    </Card>
+  );
+}
+
+function JobsCard({ jobs }: { jobs: Resource<ImportJobList> }) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <Card className="space-y-3">
+      <CardTitle>{t("documents.jobs")}</CardTitle>
+      {jobs.error ? <ErrorState error={jobs.error} onRetry={jobs.reload} /> : null}
+      {jobs.data && jobs.data.items.length === 0 ? <p className="text-sm text-ink-muted">{t("documents.noJobs")}</p> : null}
+      <ul className="space-y-2" aria-label={t("documents.jobs")}>
+        {(jobs.data?.items ?? []).map((j) => {
+          const Icon = jobIcons[j.status];
+          const warnings = Object.entries(j.warnings);
+          const canExtract = j.status === "completed" || j.status === "partial";
+          return (
+            <li key={j.id} data-testid="import-job" data-status={j.status} className="space-y-2 rounded-md border border-subtle bg-surface p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 font-semibold" dir="auto">
+                  {j.label || t(`imports.adapter.${j.adapter}`, { defaultValue: j.adapter })}
+                </p>
+                <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", importClass(j.status))}>
+                  <Icon aria-hidden="true" className={cn("size-3.5", j.status === "processing" && "animate-spin motion-reduce:animate-none")} />
+                  {t(`documents.jobStatus.${j.status}`)}
+                </span>
+              </div>
+              <p className="text-xs text-ink-muted">
+                {fmt.dayTime(j.started_at)} · {t(`imports.adapter.${j.adapter}`, { defaultValue: j.adapter })} ·{" "}
+                {t("documents.jobCounts", { created: j.items_created, duplicates: j.items_duplicate, failed: j.items_failed, total: j.items_total })}
+              </p>
+              {j.error_code ? (
+                <p role="note" className="flex items-center gap-1.5 text-xs font-medium text-status-missed">
+                  <CircleAlert aria-hidden="true" className="size-3.5" />
+                  {t(`apiError.${j.error_code}`, { defaultValue: j.error_code })}
+                </p>
+              ) : null}
+              {warnings.length > 0 ? (
+                <ul className="space-y-0.5 text-xs" aria-label={t("documents.warnings")}>
+                  {warnings.map(([code, n]) => (
+                    <li key={code} className="flex items-center gap-1.5">
+                      <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+                      {t(`imports.warning.${code}`, { defaultValue: code })} ({n})
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {canExtract ? (
+                <div>
+                  <Button size="sm" variant="ghost" aria-expanded={open === j.id} onClick={() => setOpen(open === j.id ? null : j.id)}>
+                    {t("inbox.extract.button")}…
+                  </Button>
+                  {open === j.id ? <ExtractControl jobId={j.id} /> : null}
+                </div>
+              ) : null}
+              {canExtract && j.items_created > 0 ? (
+                <Link to="/inbox" className="text-xs font-medium text-accent underline">
+                  {t("documents.reviewInbox")}
+                </Link>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+function TextDialog({ doc, onClose }: { doc: DocumentOut | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const detail = useResource(() => (doc ? api.documents.get(doc.id) : Promise.resolve(null)), [doc?.id]);
+  return (
+    <Dialog
+      open={doc !== null}
+      onClose={onClose}
+      title={doc?.filename ?? ""}
+      description={t("documents.textUntrusted")}
+      className="w-[min(48rem,calc(100vw-1.5rem))]"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          {t("common.close")}
+        </Button>
+      }
+    >
+      {detail.error ? <ErrorState error={detail.error} onRetry={detail.reload} /> : null}
+      {doc && detail.data && detail.data.id === doc.id ? (
+        <pre dir="auto" tabIndex={0} aria-label={t("documents.extractedText")} className={cn("max-h-96 overflow-auto rounded-md p-3 text-sm break-words whitespace-pre-wrap", untrustedBox)}>
+          {detail.data.extracted_text}
+        </pre>
+      ) : (
+        <p role="status" className="text-sm">
+          {t("common.loading")}
+        </p>
+      )}
+    </Dialog>
   );
 }

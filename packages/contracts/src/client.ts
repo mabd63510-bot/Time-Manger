@@ -1,5 +1,41 @@
 import type {
+  AdaptersOut,
+  AnalyticsSummary,
+  AuditList,
   AvailabilityOut,
+  BackupList,
+  BackupOut,
+  CategoryCreate,
+  CategoryOut,
+  CategoryUpdate,
+  ChatBody,
+  ConfirmIn,
+  ConfirmOut,
+  DeleteAllIn,
+  DeleteAllOut,
+  DocumentDetail,
+  DocumentList,
+  DueReminderList,
+  ImportJobList,
+  ImportJobOut,
+  ImportTextIn,
+  InboxApproveIn,
+  InboxApproveOut,
+  InboxEdit,
+  InboxExtractOut,
+  InboxList,
+  InboxOut,
+  ReminderCreate,
+  ReminderList,
+  ReminderOut,
+  ReminderSnooze,
+  ReminderUpdate,
+  RestoreIn,
+  RestoreOut,
+  SpeechStatusOut,
+  SuggestIn,
+  SuggestOut,
+  TranscriptionOut,
   CalendarOut,
   CountItem,
   EventCreate,
@@ -26,6 +62,9 @@ import type {
   TaskUpdate,
   TransitionOut,
 } from "./types.gen";
+
+import type { AiMemory, AiMemoryList, AiStatus, ChatEvent, PendingList, PendingOutcome } from "./ai-types";
+import { readSse } from "./sse";
 
 export const API_BASE = "/api/v1";
 export const CLIENT_HEADER = "X-Time-Manger-Client";
@@ -118,6 +157,27 @@ export function createClient(options: ClientOptions = {}) {
     return (await res.json()) as T;
   }
 
+  /** Request with a non-JSON body and/or response. Returns the Response (already checked with `res.ok`). */
+  async function raw(
+    method: string,
+    path: string,
+    opts: { body?: BodyInit; headers?: Record<string, string>; query?: Query; signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    const headers: Record<string, string> = { [CLIENT_HEADER]: "web", ...opts.headers };
+    const init: RequestInit = { method, headers };
+    if (opts.body !== undefined) init.body = opts.body;
+    if (opts.signal) init.signal = opts.signal;
+    let res: Response;
+    try {
+      res = await doFetch(`${base}${path}${buildQuery(opts.query)}`, init);
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") throw e;
+      throw new BackendUnreachableError();
+    }
+    if (!res.ok) throw await parseError(res);
+    return res;
+  }
+
   const get = <T>(path: string, query?: Query) => request<T>("GET", path, { query });
   const post = <T>(path: string, body?: unknown, query?: Query) => request<T>("POST", path, { body, query });
   const patch = <T>(path: string, body: unknown) => request<T>("PATCH", path, { body });
@@ -170,7 +230,175 @@ export function createClient(options: ClientOptions = {}) {
       get: () => get<PreferencesOut>("/preferences"),
       update: (body: PreferencesUpdate) => patch<PreferencesOut>("/preferences", body),
     },
+    categories: {
+      list: () => get<CategoryOut[]>("/categories"),
+      create: (body: CategoryCreate) => post<CategoryOut>("/categories", body),
+      update: (id: string, body: CategoryUpdate) => patch<CategoryOut>(`/categories/${id}`, body),
+      remove: (id: string) => del(`/categories/${id}`),
+    },
+    reminders: {
+      list: (q: { target_type?: string; target_id?: string; status?: string } = {}) =>
+        get<ReminderList>("/reminders", { limit: 200, ...q }),
+      due: (until?: string) => get<DueReminderList>("/reminders/due", { until }),
+      create: (body: ReminderCreate) => post<ReminderOut>("/reminders", body),
+      update: (id: string, body: ReminderUpdate) => patch<ReminderOut>(`/reminders/${id}`, body),
+      remove: (id: string) => del(`/reminders/${id}`),
+      dismiss: (id: string) => post<ReminderOut>(`/reminders/${id}/dismiss`),
+      snooze: (id: string, body: ReminderSnooze) => post<ReminderOut>(`/reminders/${id}/snooze`, body),
+    },
+    schedule: {
+      suggest: (body: SuggestIn) => post<SuggestOut>("/schedule/suggestions", body),
+      confirm: (body: ConfirmIn) => post<ConfirmOut>("/schedule/suggestions/confirm", body),
+    },
+    analytics: {
+      summary: (range: "day" | "week", date?: string) => get<AnalyticsSummary>("/analytics/summary", { range, date }),
+    },
+    imports: {
+      adapters: () => get<AdaptersOut>("/imports/adapters"),
+      list: () => get<ImportJobList>("/imports", { limit: 50 }),
+      get: (id: string) => get<ImportJobOut>(`/imports/${id}`),
+      text: (body: ImportTextIn) => post<ImportJobOut>("/imports/text", body),
+      /**
+       * Upload a file as the raw request body (no multipart). The file name travels in the percent-encoded
+       * `X-Filename` header. Uses XMLHttpRequest because `fetch` cannot report upload progress.
+       */
+      file: (file: Blob, filename: string, onProgress?: (fraction: number) => void, signal?: AbortSignal) =>
+        uploadFile<ImportJobOut>(options.fetch, `${base}/imports/files`, file, filename, onProgress, signal),
+    },
+    documents: {
+      list: (q: { q?: string } = {}) => get<DocumentList>("/documents", { limit: 100, ...q }),
+      get: (id: string) => get<DocumentDetail>(`/documents/${id}`),
+      remove: (id: string) => del(`/documents/${id}`),
+    },
+    inbox: {
+      list: (q: { status?: string; classification?: string } = {}) => get<InboxList>("/inbox", { limit: 200, ...q }),
+      get: (id: string) => get<InboxOut>(`/inbox/${id}`),
+      edit: (id: string, body: InboxEdit) => patch<InboxOut>(`/inbox/${id}`, body),
+      approve: (id: string, body: InboxApproveIn = {}) => post<InboxApproveOut>(`/inbox/${id}/approve`, body),
+      reject: (id: string) => post<InboxOut>(`/inbox/${id}/reject`),
+      extract: (jobId: string, force = false) =>
+        post<InboxExtractOut>(`/inbox/extract/${jobId}`, undefined, { force }),
+    },
+    audit: {
+      list: (q: { entity?: string; actor?: string; action?: string; since?: string; until?: string; limit?: number; offset?: number } = {}) =>
+        get<AuditList>("/audit", { limit: 50, ...q }),
+    },
+    data: {
+      /** The export zip as a Blob (the caller offers it as a download). */
+      exportZip: async () => (await raw("GET", "/data/export", { headers: { Accept: "application/zip" } })).blob(),
+      backups: () => get<BackupList>("/data/backups"),
+      createBackup: () => post<BackupOut>("/data/backups"),
+      restore: (body: RestoreIn) => post<RestoreOut>("/data/restore", body),
+      deleteAll: (body: DeleteAllIn) => post<DeleteAllOut>("/data/delete-all", body),
+    },
+    ai: {
+      status: () => get<AiStatus>("/ai/status"),
+      speech: () => get<SpeechStatusOut>("/ai/speech"),
+      pending: () => get<PendingList>("/ai/pending"),
+      confirm: (id: string, conversationId?: string | null) =>
+        post<PendingOutcome>(`/ai/pending/${id}/confirm`, undefined, { conversation_id: conversationId }),
+      cancel: (id: string, conversationId?: string | null) =>
+        post<{ status: "canceled" }>(`/ai/pending/${id}/cancel`, undefined, { conversation_id: conversationId }),
+      memories: (q: { kind?: string; limit?: number; offset?: number } = {}) =>
+        get<AiMemoryList>("/ai/memories", { limit: 200, ...q }),
+      memoryUpdate: (id: string, body: { text?: string | null; metadata?: Record<string, unknown> | null }) =>
+        patch<AiMemory>(`/ai/memories/${id}`, body),
+      memoryRemove: (id: string) => request<{ status: string }>("DELETE", `/ai/memories/${id}`, { query: { confirm: true } }),
+      memoryRemoveAll: () => request<{ status: string; count: number }>("DELETE", "/ai/memories", { query: { confirm: true } }),
+      memoryExport: async (fmt: "json" | "markdown") =>
+        (await raw("GET", "/ai/memories/export", { query: { fmt } })).text(),
+      /** Raw 16 kHz mono 16-bit PCM WAV body. */
+      transcribe: async (wav: Blob, language: "auto" | "en" | "he" | "ar" = "auto") =>
+        (await (
+          await raw("POST", "/ai/transcribe", {
+            body: wav,
+            headers: { "Content-Type": "audio/wav", Accept: "application/json" },
+            query: { language },
+          })
+        ).json()) as TranscriptionOut,
+      /**
+       * Chat over Server-Sent Events. Yields the typed events in order; the stream ends after `done` or
+       * `error`. Pass an AbortSignal to stop reading. Unparseable events are skipped.
+       */
+      chat: async function* (body: ChatBody, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
+        const res = await raw("POST", "/ai/chat", {
+          body: JSON.stringify(body),
+          headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+          ...(signal ? { signal } : {}),
+        });
+        if (!res.body) return;
+        for await (const m of readSse(res.body)) {
+          try {
+            const ev = JSON.parse(m.data) as ChatEvent;
+            if (ev && typeof ev === "object" && "type" in ev) yield ev;
+          } catch {
+            /* ignore a malformed event */
+          }
+        }
+      },
+    },
   };
+}
+
+function uploadFile<T>(
+  fetchImpl: typeof fetch | undefined,
+  url: string,
+  file: Blob,
+  filename: string,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  // Tests (and non-browser callers) can inject fetch; progress is then reported once at the end.
+  if (fetchImpl || typeof XMLHttpRequest === "undefined") {
+    const f = fetchImpl ?? fetch;
+    return f(url, {
+      method: "POST",
+      headers: {
+        [CLIENT_HEADER]: "web",
+        Accept: "application/json",
+        "Content-Type": "application/octet-stream",
+        "X-Filename": encodeURIComponent(filename),
+      },
+      body: file,
+      ...(signal ? { signal } : {}),
+    }).then(
+      async (res) => {
+        if (!res.ok) throw await parseError(res);
+        onProgress?.(1);
+        return (await res.json()) as T;
+      },
+      () => {
+        throw new BackendUnreachableError();
+      },
+    );
+  }
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader(CLIENT_HEADER, "web");
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("X-Filename", encodeURIComponent(filename));
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress?.(e.loaded / e.total);
+    };
+    xhr.onerror = () => reject(new BackendUnreachableError());
+    xhr.onabort = () => reject(new DOMException("Aborted", "AbortError"));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(1);
+        try {
+          resolve(JSON.parse(xhr.responseText) as T);
+        } catch {
+          reject(new ApiError(xhr.status, "http_error", "Unreadable response"));
+        }
+      } else {
+        void parseError(new Response(xhr.responseText, { status: xhr.status, statusText: xhr.statusText })).then(reject);
+      }
+    };
+    signal?.addEventListener("abort", () => xhr.abort());
+    xhr.send(file);
+  });
 }
 
 export type ApiClient = ReturnType<typeof createClient>;

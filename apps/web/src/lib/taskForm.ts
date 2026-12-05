@@ -8,7 +8,10 @@ export interface TaskFormValues {
   description: string;
   kind: TaskKind;
   priority: Priority;
+  /** Legacy free-text label; kept only for tasks that have no category record. */
   category: string;
+  /** Category record id; empty = none. */
+  categoryId: string;
   /** datetime-local value in the preferences time zone; empty = no deadline. */
   deadline: string;
   /** Text from the input; empty = no estimate. */
@@ -25,6 +28,7 @@ export const emptyTaskForm: TaskFormValues = {
   kind: "task",
   priority: "medium",
   category: "",
+  categoryId: "",
   deadline: "",
   estimatedMinutes: "",
   recurrence: "none",
@@ -97,7 +101,7 @@ export function validateTaskForm(v: TaskFormValues): FormErrors {
 }
 
 /** Payload for create (all fields) built from a validated form. Null fields clear values on PATCH. */
-export function buildTaskPayload(v: TaskFormValues, tz: string): TaskCreate & { category: string | null; deadline_at: string | null; estimated_minutes: number | null; recurrence_rule: string | null } {
+export function buildTaskPayload(v: TaskFormValues, tz: string): TaskCreate & { category_id: string | null; category?: string | null; deadline_at: string | null; estimated_minutes: number | null; recurrence_rule: string | null } {
   const category = v.category.trim();
   const est = v.estimatedMinutes.trim();
   return {
@@ -105,7 +109,9 @@ export function buildTaskPayload(v: TaskFormValues, tz: string): TaskCreate & { 
     description: v.description,
     kind: v.kind,
     priority: v.priority,
-    category: category || null,
+    category_id: v.categoryId || null,
+    // A task without a category record keeps its legacy label; one with a record gets the name mirrored by the API.
+    ...(v.categoryId ? {} : { category: category || null }),
     deadline_at: v.deadline.trim() ? localInputToIso(v.deadline, tz) : null,
     estimated_minutes: est ? Number(est) : null,
     recurrence_rule: buildRrule(v.recurrence, v.customRule),
@@ -119,7 +125,8 @@ export function taskToForm(task: TaskOut, tz: string): TaskFormValues {
     description: task.description,
     kind: task.kind,
     priority: task.priority,
-    category: task.category ?? "",
+    category: task.category_id ? "" : (task.category ?? ""),
+    categoryId: task.category_id ?? "",
     deadline: task.deadline_at ? isoToLocalInput(task.deadline_at, tz) : "",
     estimatedMinutes: task.estimated_minutes ? String(task.estimated_minutes) : "",
     recurrence: preset,

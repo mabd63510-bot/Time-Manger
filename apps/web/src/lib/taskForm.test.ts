@@ -83,4 +83,12 @@ describe("payload", () => {
     const empty = buildTaskPayload(ok, "UTC");
     expect(empty).toMatchObject({ deadline_at: null, estimated_minutes: null, recurrence_rule: null, category: null });
   });
+
+  it("sends the category id and does not send the legacy label when a category is chosen", () => {
+    const p = buildTaskPayload({ ...ok, categoryId: "c-1", category: "leftover" }, "UTC");
+    expect(p.category_id).toBe("c-1");
+    expect("category" in p).toBe(false);
+    const none = buildTaskPayload({ ...ok, categoryId: "" }, "UTC");
+    expect(none.category_id).toBeNull();
+  });
 });

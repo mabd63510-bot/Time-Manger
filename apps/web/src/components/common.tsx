@@ -1,14 +1,8 @@
-import { Badge, Button, Dialog, Label } from "@time-manger/ui";
-import { FlaskConical, ServerOff, TriangleAlert } from "lucide-react";
+import { Button, Dialog, Label } from "@time-manger/ui";
+import { ServerOff, TriangleAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { errorMessage, isBackendDown } from "../data/useResource";
-
-/** Marks a widget or screen that still shows synthetic demo data. */
-export function DemoBadge() {
-  const { t } = useTranslation();
-  return <Badge icon={<FlaskConical className="size-3.5" />}>{t("app.demoData")}</Badge>;
-}
 
 /** Error with retry. The backend-down case names the command that starts it. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
@@ -92,6 +86,7 @@ export function ConfirmDialog({
   onCancel,
   children,
   extraActions,
+  confirmDisabled = false,
 }: {
   open: boolean;
   title: string;
@@ -101,6 +96,8 @@ export function ConfirmDialog({
   onCancel: () => void;
   children?: ReactNode;
   extraActions?: ReactNode;
+  /** Keeps the confirm button disabled until the user typed a required phrase. */
+  confirmDisabled?: boolean;
 }) {
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
@@ -124,7 +121,7 @@ export function ConfirmDialog({
             {t("common.cancel")}
           </Button>
           {extraActions}
-          <Button disabled={busy} onClick={() => void confirm()}>
+          <Button disabled={busy || confirmDisabled} onClick={() => void confirm()}>
             {confirmLabel}
           </Button>
         </>

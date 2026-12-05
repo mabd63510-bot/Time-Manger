@@ -1,6 +1,6 @@
 import type { PreferencesOut, PreferencesUpdate } from "@time-manger/contracts";
-import { Badge, Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select } from "@time-manger/ui";
-import { CalendarClock, Cpu, Palette, ShieldCheck, WifiOff } from "lucide-react";
+import { Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
+import { CalendarClock, Palette, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Field, InlineError } from "../components/common";
@@ -8,6 +8,10 @@ import { usePrefs } from "../data/prefs";
 import { errorMessage } from "../data/useResource";
 import { isLocale, locales, setLocale, type Locale } from "../i18n";
 import { isValidTimeZone } from "../lib/tz";
+import { AiSettings } from "./settings/AiSettings";
+import { AuditSettings } from "./settings/AuditSettings";
+import { CategoriesSettings } from "./settings/CategoriesSettings";
+import { DataSettings } from "./settings/DataSettings";
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
@@ -26,55 +30,68 @@ export function SettingsPage() {
   return (
     <div className="space-y-4">
       <PageHeader description={t("settings.intro")} />
+      <Tabs defaultValue="general">
+        <TabsList aria-label={t("settings.sections")} className="flex-wrap">
+          <TabsTrigger value="general">{t("settings.tabGeneral")}</TabsTrigger>
+          <TabsTrigger value="categories">{t("settings.tabCategories")}</TabsTrigger>
+          <TabsTrigger value="ai">{t("settings.tabAi")}</TabsTrigger>
+          <TabsTrigger value="data">{t("settings.tabData")}</TabsTrigger>
+          <TabsTrigger value="audit">{t("settings.tabAudit")}</TabsTrigger>
+        </TabsList>
 
-      <Card className="space-y-3">
-        <CardTitle>{t("settings.language")}</CardTitle>
-        <p className="text-sm">{t("settings.languageText")}</p>
-        <SegmentedControl<Locale>
-          aria-label={t("common.language")}
-          value={current}
-          onChange={(l) => {
-            setLocale(l);
-            // Also saved as the preference (applies on first launch); a failure here is not fatal.
-            void update({ locale: l }).catch(() => undefined);
-          }}
-          options={locales.map((l) => ({ value: l, label: t(`languages.name.${l}`), lang: l }))}
-        />
-      </Card>
+        <TabsContent value="general" className="space-y-4">
+          <Card className="space-y-3">
+            <CardTitle>{t("settings.language")}</CardTitle>
+            <p className="text-sm">{t("settings.languageText")}</p>
+            <SegmentedControl<Locale>
+              aria-label={t("common.language")}
+              value={current}
+              onChange={(l) => {
+                setLocale(l);
+                // Also saved as the preference (applies on first launch); a failure here is not fatal.
+                void update({ locale: l }).catch(() => undefined);
+              }}
+              options={locales.map((l) => ({ value: l, label: t(`languages.name.${l}`), lang: l }))}
+            />
+          </Card>
 
-      {error ? <ErrorState error={error} onRetry={reload} /> : null}
-      {prefs ? <PreferencesForm prefs={prefs} /> : null}
+          {error ? <ErrorState error={error} onRetry={reload} /> : null}
+          {prefs ? <PreferencesForm prefs={prefs} /> : null}
 
-      <Card className="space-y-2">
-        <CardTitle className="flex items-center gap-2">
-          <Palette aria-hidden="true" className="size-5" />
-          {t("settings.theme")}
-        </CardTitle>
-        <p className="text-sm">{t("settings.themeText")}</p>
-      </Card>
+          <Card className="space-y-2">
+            <CardTitle className="flex items-center gap-2">
+              <Palette aria-hidden="true" className="size-5" />
+              {t("settings.theme")}
+            </CardTitle>
+            <p className="text-sm">{t("settings.themeText")}</p>
+          </Card>
 
-      <Card className="space-y-2">
-        <CardTitle className="flex items-center gap-2">
-          <Cpu aria-hidden="true" className="size-5" />
-          {t("settings.ai")}
-        </CardTitle>
-        <p className="flex items-center gap-2 text-sm">
-          <Badge icon={<WifiOff className="size-3.5" />}>{t("common.notConnected")}</Badge>
-          {t("settings.aiText")}
-        </p>
-      </Card>
+          <Card className="space-y-2">
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck aria-hidden="true" className="size-5" />
+              {t("settings.privacy")}
+            </CardTitle>
+            <ul className="list-disc space-y-1 ps-5 text-sm">
+              <li>{t("settings.privacy1")}</li>
+              <li>{t("settings.privacy2")}</li>
+              <li>{t("settings.privacy3")}</li>
+            </ul>
+          </Card>
+        </TabsContent>
 
-      <Card className="space-y-2">
-        <CardTitle className="flex items-center gap-2">
-          <ShieldCheck aria-hidden="true" className="size-5" />
-          {t("settings.privacy")}
-        </CardTitle>
-        <ul className="list-disc space-y-1 ps-5 text-sm">
-          <li>{t("settings.privacy1")}</li>
-          <li>{t("settings.privacy2")}</li>
-          <li>{t("settings.privacy3")}</li>
-        </ul>
-      </Card>
+        <TabsContent value="categories">
+          <CategoriesSettings />
+        </TabsContent>
+        <TabsContent value="ai">
+          <AiSettings />
+        </TabsContent>
+        <TabsContent value="data">
+          <DataSettings />
+        </TabsContent>
+        <TabsContent value="audit">
+          <AuditSettings />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

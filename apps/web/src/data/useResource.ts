@@ -1,5 +1,6 @@
 import { ApiError, BackendUnreachableError } from "@time-manger/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { onDataChanged } from "./events";
 
 export interface Resource<T> {
   data: T | null;
@@ -41,6 +42,8 @@ export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[])
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  // Data changed elsewhere (for example ASTA applied a confirmed action): refresh quietly.
+  useEffect(() => onDataChanged(reload), [reload]);
   return { data, error, loading: data === null && error === null, reload };
 }
 
@@ -56,7 +59,8 @@ export function errorMessage(e: unknown): string {
 
 /** Field-level messages from a 422 validation_error ("loc: msg"). */
 export function validationMessages(e: unknown): string[] {
-  if (!(e instanceof ApiError) || !Array.isArray(e.details)) return [];
+  if (!(e instanceof ApiError)) return [];
+  if (!Array.isArray(e.details) || e.details.length === 0) return [e.message];
   return (e.details as { loc?: unknown[]; msg?: string }[]).map((d) => {
     const field = (d.loc ?? []).filter((x) => x !== "body").join(".");
     return field ? `${field}: ${d.msg ?? ""}` : (d.msg ?? "");

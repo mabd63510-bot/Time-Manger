@@ -62,7 +62,7 @@ export const en = {
   },
   deadlineFilter: { overdue: "Overdue", week: "Next 7 days", later: "Later", none: "No deadline" },
   dashboard: {
-    intro: "Your day at a glance. Tasks, agenda and sessions are your real data; widgets marked Demo data are examples.",
+    intro: "Your day at a glance, from your own data.",
     agendaEmpty: "Nothing scheduled today.",
     dueEmpty: "No assignments are due.",
     weekly: "This week",

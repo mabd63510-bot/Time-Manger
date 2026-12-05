@@ -14,8 +14,19 @@ export const screens = [
   { slug: "settings", path: "/settings", heading: "Settings" },
 ] as const;
 
-/** Screens that still show synthetic demo data and carry the "Demo data" label. */
-export const demoSlugs = new Set(["inbox", "documents", "integrations", "analytics", "memory"]);
+export const LANGS = [
+  { code: "en", button: "English", dir: "ltr" },
+  { code: "he", button: "עברית", dir: "rtl" },
+  { code: "ar", button: "العربية", dir: "rtl" },
+] as const;
+
+/** Switch the UI language with the header switch and wait for lang/dir to change. */
+export async function setLang(page: Page, code: (typeof LANGS)[number]["code"]): Promise<void> {
+  const l = LANGS.find((x) => x.code === code)!;
+  await page.getByRole("banner").getByRole("button", { name: l.button }).click();
+  await expect(page.locator("html")).toHaveAttribute("lang", l.code);
+  await expect(page.locator("html")).toHaveAttribute("dir", l.dir);
+}
 
 export const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"];
 

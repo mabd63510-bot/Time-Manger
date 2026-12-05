@@ -4,6 +4,7 @@ import { Lock, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
+import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
@@ -241,6 +242,8 @@ function EventForm({ onClose, onCreated }: EventDialogProps) {
   const [allDay, setAllDay] = useState(false);
   const [fixed, setFixed] = useState(true);
   const [location, setLocation] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const { categories } = useCategories();
   const [error, setError] = useState<string[]>([]);
   const [titleError, setTitleError] = useState<string | undefined>();
   const [conflicts, setConflicts] = useState<ConflictInfo[] | null>(null);
@@ -272,6 +275,7 @@ function EventForm({ onClose, onCreated }: EventDialogProps) {
         all_day: allDay,
         is_fixed: fixed,
         location: location.trim() || null,
+        ...(categoryId ? { category_id: categoryId } : {}),
         allow_conflict: allow,
       });
       onCreated();
@@ -321,6 +325,16 @@ function EventForm({ onClose, onCreated }: EventDialogProps) {
         </div>
         <Field id="ev-location" label={t("calendar.form.location")}>
           <Input id="ev-location" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} />
+        </Field>
+        <Field id="ev-category" label={t("tasks.category")}>
+          <Select id="ev-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">{t("categories.noneOption")}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
         </Field>
         {error.length > 0 ? <InlineError>{error.join(" ")}</InlineError> : null}
         {conflicts ? <ConflictList conflicts={conflicts} /> : null}

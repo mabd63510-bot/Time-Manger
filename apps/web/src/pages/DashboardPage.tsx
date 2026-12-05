@@ -5,10 +5,9 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { AppStatusBadge } from "../components/AppStatusBadge";
-import { DemoBadge, ErrorState } from "../components/common";
+import { ErrorState } from "../components/common";
 import { usePrefs } from "../data/prefs";
 import { useResource } from "../data/useResource";
-import { demoInbox } from "../demo/data";
 import { useFormat } from "../i18n/useFormat";
 import { addDays, instantToWall, startOfDay } from "../lib/tz";
 import { statusLabelKey, toStatusKey } from "../lib/status";
@@ -19,7 +18,6 @@ export function DashboardPage() {
   const { t } = useTranslation();
   const fmt = useFormat();
   const { prefs, timeZone } = usePrefs();
-  const inboxCount = useMemo(() => demoInbox().length, []);
 
   const ranges = useMemo(() => {
     const now = new Date();
@@ -36,14 +34,17 @@ export function DashboardPage() {
   }, [timeZone, prefs?.week_start]);
 
   const tasks = useResource(() => api.tasks.list(), []);
+  const inbox = useResource(() => api.inbox.list({ status: "pending_review" }), []);
+  const inboxCount = inbox.data?.total ?? 0;
   const today = useResource(() => api.calendar(ranges.dayStart, ranges.dayEnd), [ranges.dayStart]);
   const week = useResource(() => api.calendar(ranges.weekStart, ranges.weekEnd), [ranges.weekStart]);
 
-  const error = tasks.error ?? today.error ?? week.error;
+  const error = tasks.error ?? today.error ?? week.error ?? inbox.error;
   const retry = () => {
     tasks.reload();
     today.reload();
     week.reload();
+    inbox.reload();
   };
 
   const all = (tasks.data?.items ?? []).filter((x) => !x.parent_task_id);
@@ -82,15 +83,12 @@ export function DashboardPage() {
             hint={t("dashboard.statMissedHint")}
             icon={<TrendingUp className="size-5" />}
           />
-          <div className="space-y-1">
-            <StatCard
-              label={t("dashboard.statInbox")}
-              value={fmt.num(inboxCount)}
-              hint={t("dashboard.statInboxHint")}
-              icon={<Inbox className="size-5" />}
-            />
-            <DemoBadge />
-          </div>
+          <StatCard
+            label={t("dashboard.statInbox")}
+            value={inbox.data ? fmt.num(inboxCount) : "…"}
+            hint={t("dashboard.statInboxHint")}
+            icon={<Inbox className="size-5" />}
+          />
         </div>
       </section>
 
@@ -137,10 +135,7 @@ export function DashboardPage() {
         </Card>
 
         <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>{t("dashboard.inbox")}</CardTitle>
-            <DemoBadge />
-          </div>
+          <CardTitle>{t("dashboard.inbox")}</CardTitle>
           <p className="mt-2 text-sm">{t("dashboard.inboxText", { count: inboxCount })}</p>
           <Link
             to="/inbox"

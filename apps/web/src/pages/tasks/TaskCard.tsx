@@ -1,9 +1,12 @@
 import { ApiError, api, type TaskOut, type TaskStatus } from "@time-manger/contracts";
-import { Button, Card, CardTitle, CategoryChip, Input, PriorityIndicator } from "@time-manger/ui";
-import { ChevronDown, ChevronUp, Pencil, Repeat, Trash2 } from "lucide-react";
+import { Button, Card, CardTitle, Input, PriorityIndicator } from "@time-manger/ui";
+import { CalendarPlus, ChevronDown, ChevronUp, Pencil, Repeat, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { AppStatusBadge } from "../../components/AppStatusBadge";
+import { CategoryBadge } from "../../components/CategoryBadge";
+import { RemindersEditor } from "../../components/RemindersEditor";
+import { useCategories } from "../../data/categories";
 import { ErrorState, InlineError } from "../../components/common";
 import { useResource, errorMessage } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
@@ -14,6 +17,7 @@ export interface TaskCardProps {
   onChanged: (message?: string) => void;
   onEdit: (task: TaskOut) => void;
   onDelete: (task: TaskOut) => void;
+  onSuggest?: (task: TaskOut) => void;
 }
 
 /** Shows why the API refused a transition (409 invalid_transition lists what is allowed). */
@@ -29,7 +33,8 @@ function useTransitionError() {
   };
 }
 
-export function TaskCard({ task, onChanged, onEdit, onDelete }: TaskCardProps) {
+export function TaskCard({ task, onChanged, onEdit, onDelete, onSuggest }: TaskCardProps) {
+  const { byId } = useCategories();
   const { t } = useTranslation();
   const fmt = useFormat();
   const describe = useTransitionError();
@@ -81,7 +86,7 @@ export function TaskCard({ task, onChanged, onEdit, onDelete }: TaskCardProps) {
           <div className="flex items-center gap-2">
             <dt className="text-ink-muted">{t("tasks.category")}</dt>
             <dd>
-              <CategoryChip label={t(`category.${task.category}`, { defaultValue: task.category })} />
+              <CategoryBadge category={task.category_id ? byId.get(task.category_id) : undefined} label={task.category} />
             </dd>
           </div>
         ) : null}
@@ -117,6 +122,12 @@ export function TaskCard({ task, onChanged, onEdit, onDelete }: TaskCardProps) {
             {t(actionKey(status, to))}
           </Button>
         ))}
+        {onSuggest && (status === "pending" || status === "in_progress" || status === "missed") ? (
+          <Button size="sm" variant="secondary" onClick={() => onSuggest(task)}>
+            <CalendarPlus aria-hidden="true" className="size-4" />
+            {t("suggest.button")}
+          </Button>
+        ) : null}
         <Button size="sm" variant="ghost" onClick={() => onEdit(task)}>
           <Pencil aria-hidden="true" className="size-4" />
           {t("common.edit")}
@@ -229,6 +240,13 @@ function TaskDetails({ task, onChanged }: { task: TaskOut; onChanged: (m?: strin
           ))}
         </ol>
       </section>
+      {task.deadline_at ? (
+        <div className="md:col-span-2">
+          <RemindersEditor targetType="deadline" targetId={task.id} anchorLabel={t("reminders.anchor.deadline")} />
+        </div>
+      ) : (
+        <p className="text-xs text-ink-muted md:col-span-2">{t("reminders.needsDeadline")}</p>
+      )}
     </div>
   );
 }

@@ -10,8 +10,9 @@ test("data survives an API process restart", async ({ page, request }, info) => 
   await apiPost(request, "/notes", { title: `Restart note ${tag}`, body: "kept" });
   await apiPost(request, "/events", {
     title: `Restart event ${tag}`,
-    start_at: new Date(Date.now() + 3600_000).toISOString(),
-    end_at: new Date(Date.now() + 7200_000).toISOString(),
+    // Far in the future so work sessions confirmed by other specs never overlap it.
+    start_at: new Date(Date.UTC(2037, 2, 3, 10, 0)).toISOString(),
+    end_at: new Date(Date.UTC(2037, 2, 3, 11, 0)).toISOString(),
   });
 
   const res = await fetch("http://127.0.0.1:8766/restart", { method: "POST" });

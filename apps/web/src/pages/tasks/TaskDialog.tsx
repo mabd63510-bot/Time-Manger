@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
 import { describedBy } from "../../lib/aria";
+import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
 import {
@@ -18,7 +19,6 @@ import {
 
 const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 const PRESETS: RecurrencePreset[] = ["none", "daily", "weekly", "monthly", "custom"];
-const SUGGESTED_CATEGORIES = ["study", "work", "personal", "health"];
 
 export interface TaskDialogProps {
   open: boolean;
@@ -26,7 +26,6 @@ export interface TaskDialogProps {
   task?: TaskOut | null;
   /** Create as a subtask of this task. */
   parentId?: string | null;
-  categories: string[];
   onClose: () => void;
   onSaved: (task: TaskOut) => void;
 }
@@ -50,7 +49,7 @@ function TaskDialogShell({ open, task, parentId, onClose, children }: TaskDialog
   );
 }
 
-function TaskForm({ task, parentId, categories, onClose, onSaved }: TaskDialogProps) {
+function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
   const { t } = useTranslation();
   const { timeZone } = usePrefs();
   const [values, setValues] = useState<TaskFormValues>(() => (task ? taskToForm(task, timeZone) : emptyTaskForm));
@@ -61,7 +60,7 @@ function TaskForm({ task, parentId, categories, onClose, onSaved }: TaskDialogPr
 
   const set = <K extends keyof TaskFormValues>(k: K, v: TaskFormValues[K]) => setValues((x) => ({ ...x, [k]: v }));
   const err = (k: keyof FormErrors) => (errors[k] ? t(errors[k]!) : undefined);
-  const allCategories = [...new Set([...SUGGESTED_CATEGORIES, ...categories])];
+  const { categories } = useCategories();
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -124,19 +123,15 @@ function TaskForm({ task, parentId, categories, onClose, onSaved }: TaskDialogPr
             ))}
           </Select>
         </Field>
-        <Field id="task-category" label={t("tasks.category")} error={err("category")}>
-          <Input
-            id="task-category"
-            dir="auto"
-            list="task-category-list"
-            value={values.category}
-            onChange={(e) => set("category", e.target.value)}
-          />
-          <datalist id="task-category-list">
-            {allCategories.map((c) => (
-              <option key={c} value={c} />
+        <Field id="task-category" label={t("tasks.category")} error={err("category")} hint={values.category && !values.categoryId ? t("tasks.legacyCategory", { name: values.category }) : undefined}>
+          <Select id="task-category" value={values.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
+            <option value="">{t("categories.noneOption")}</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
-          </datalist>
+          </Select>
         </Field>
         <Field id="task-estimate" label={t("tasks.form.estimate")} error={err("estimatedMinutes")}>
           <Input
