@@ -91,8 +91,13 @@ class Adapter(Protocol):
 
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
-# Bidirectional embedding/override/isolate controls can spoof how text is displayed.
-_BIDI = re.compile("[\u202a-\u202e\u2066-\u2069]")
+# Bidirectional embedding/override/isolate controls can spoof how text is displayed. Invisible
+# characters that can hide instructions from a reader are stripped too: Unicode "tag" characters
+# (U+E0000-E007F), zero-width space/joiners, word joiner, BOM/ZWNBSP and the Arabic letter mark
+# (U+061C). LRM and RLM (U+200E/200F) are kept: they are legitimate in Hebrew and Arabic text.
+_BIDI = re.compile(
+    "[\u202a-\u202e\u2066-\u2069\u061c\u200b-\u200d\u2060\ufeff\U000e0000-\U000e007f]"
+)
 
 
 def sha256_hex(data: bytes | str) -> str:

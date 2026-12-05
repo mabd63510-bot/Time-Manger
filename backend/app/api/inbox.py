@@ -13,7 +13,6 @@ from app.api.schemas import (
     InboxList,
     InboxOut,
 )
-from app.errors import Conflict
 from app.services.inbox import InboxService
 from app.services.inbox_ai import InboxAIService
 
@@ -40,23 +39,30 @@ def list_inbox(
 
 
 @router.post("/extract/{job_id}", response_model=InboxExtractOut)
-async def extract_job(job_id: str, ctx: CtxDep, request: Request) -> InboxExtractOut:
+async def extract_job(
+    job_id: str,
+    ctx: CtxDep,
+    request: Request,
+    force: Annotated[
+        bool, Query(description="Re-extract items that were already extracted.")
+    ] = False,
+) -> InboxExtractOut:
     """Run ASTA extraction on an import job's text (AI provider must be on).
 
     The text is untrusted data. Proposals carry evidence and are always ``pending_review``;
-    duplicates of existing inbox items are skipped. Nothing is approved automatically.
+    duplicates of existing inbox items are skipped. Nothing is approved automatically. The worker
+    holds the one-at-a-time lock itself (409 ``extraction_in_progress`` if busy).
     """
     st = request.app.state
     asta = st.asta
-    if not asta.extract_lock.acquire(blocking=False):
-        raise Conflict("An extraction is already running.", code="extraction_in_progress")
-    try:
-        svc = InboxAIService(
-            ctx, asta.provider, asta.config, max_chunks=st.settings.ai_extract_max_chunks
-        )
-        summary = await run_in_threadpool(svc.extract_job, job_id)
-    finally:
-        asta.extract_lock.release()
+    svc = InboxAIService(
+        ctx,
+        asta.provider,
+        asta.config,
+        max_chunks=st.settings.ai_extract_max_chunks,
+        lock=asta.extract_lock,
+    )
+    summary = await run_in_threadpool(lambda: svc.extract_job(job_id, force=force))
     return InboxExtractOut(**vars(summary))
 
 

@@ -37,6 +37,7 @@ def list_notes(
                 folder=n.folder,
                 tags=n.tags,
                 pinned=n.pinned,
+                source_item_id=n.source_item_id,
                 excerpt=excerpt,
                 updated_at=n.updated_at,
             )  # fmt: skip

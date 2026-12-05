@@ -232,6 +232,10 @@ class Note(Scoped, Base):
     folder: Mapped[str] = mapped_column(String(200), nullable=False, default="")
     tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Set when the note was created by approving an AI Inbox item (imported = untrusted text).
+    source_item_id: Mapped[str | None] = mapped_column(
+        ForeignKey("source_items.id", ondelete="SET NULL")
+    )
 
 
 class Document(Scoped, Base):

@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     import_max_pages: int = Field(default=300, ge=1, le=5_000)  # PDF pages / slides / sheets
     import_max_chars: int = Field(default=2_000_000, ge=1_000, le=20_000_000)
     import_max_events: int = Field(default=2_000, ge=1, le=20_000)
+    # Binary files are parsed in a child process capped at this much memory and killed at the
+    # time limit; only one import runs at a time. Imports per rolling minute are limited.
+    import_memory_limit_mb: int = Field(default=1024, ge=128, le=8192)
+    import_rate_per_minute: int = Field(default=30, ge=1, le=600)
     # Restrict the data directory to the current user (and SYSTEM on Windows) and verify it.
     enforce_acl: bool = True
     # ---- AI (ASTA). Off by default: the app is fully functional with provider "none". ----

@@ -15,6 +15,7 @@ from app import __version__
 from app.ai.providers import AIProvider
 from app.ai.speech import SpeechError, STTProvider
 from app.api import (
+    analytics,
     categories,
     data,
     documents,
@@ -41,6 +42,7 @@ from app.security.middleware import AuthMiddleware, GuardMiddleware
 from app.security.token import generate_token, write_token_file
 from app.services.base import Ctx
 from app.services.calendar import run_sweep
+from app.services.ingestion import fail_interrupted_jobs
 from app.services.preferences import ensure_workspace
 
 log = logging.getLogger("time_manger")
@@ -78,6 +80,7 @@ def create_app(
         with Session(engine, expire_on_commit=False) as s:
             app.state.workspace_id = ensure_workspace(s, app.state.clock)
             run_sweep(Ctx(s, app.state.workspace_id, app.state.clock))
+            fail_interrupted_jobs(Ctx(s, app.state.workspace_id, app.state.clock))
         write_token_file(settings.token_path, token)
         try:
             yield
@@ -132,6 +135,7 @@ def create_app(
         tasks.router, schedule.sessions, schedule.events, schedule.calendar,
         notes.router, suggestions.router, categories.router, reminders.router,
         documents.router, imports.router, inbox.router, data.router, misc.router,
+        analytics.router,
         app.state.asta.ai.router, voice.router,
     ):  # fmt: skip
         app.include_router(router, prefix=prefix)
@@ -142,7 +146,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=settings.origins,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "X-Time-Manger-Client"],
+        allow_headers=["Authorization", "Content-Type", "X-Time-Manger-Client", "X-Filename"],
         allow_credentials=False,
         max_age=600,
     )

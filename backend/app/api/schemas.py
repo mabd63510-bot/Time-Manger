@@ -1,6 +1,7 @@
 """Pydantic v2 schemas: the source of the OpenAPI contract. Strict, aware datetimes only."""
 
 from datetime import UTC, datetime, timedelta
+from datetime import date as date_type
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -327,6 +328,7 @@ class NoteOut(Out):
     folder: str
     tags: list[str]
     pinned: bool
+    source_item_id: str | None = None  # set for notes approved from the AI Inbox (imported text)
     created_at: UtcDt
     updated_at: UtcDt
 
@@ -337,6 +339,7 @@ class NoteListItem(BaseModel):
     folder: str
     tags: list[str]
     pinned: bool
+    source_item_id: str | None = None
     excerpt: str
     updated_at: UtcDt
 
@@ -482,6 +485,7 @@ class AuditOut(Out):
     entity_id: str
     before: dict[str, Any] | None
     after: dict[str, Any] | None
+    tool_call_id: str | None = None  # set when ASTA made the change (its pending action id)
 
 
 class AuditList(BaseModel):
@@ -624,6 +628,9 @@ class ReminderList(BaseModel):
 class DueReminderList(BaseModel):
     until: UtcDt
     items: list[DueReminderOut]
+    # True if a cap was hit (more than ``limit`` due, more than 20 reminders on one item, or the
+    # scan limit): some due reminders are not listed.
+    truncated: bool = False
 
 
 # ---- scheduling suggestions -------------------------------------------------------------
@@ -834,12 +841,16 @@ class RestoreOut(BaseModel):
 
 class DeleteAllIn(In):
     confirm_phrase: str = Field(max_length=100)
-    delete_backups: bool = False
+    # Default true: a backup holds all the data being deleted. ``pre-restore-*`` safety copies are
+    # always deleted, whatever this says.
+    delete_backups: bool = True
 
 
 class DeleteAllOut(BaseModel):
     deleted_rows: dict[str, int]
     backups_deleted: int
+    backups_kept: int = 0
+    compaction: Literal["complete", "incomplete"] = "complete"  # incomplete: file may hold traces
 
 
 class InboxExtractOut(BaseModel):
@@ -869,3 +880,81 @@ class TranscriptionOut(BaseModel):
 class SpeechStatusOut(BaseModel):
     stt: dict[str, Any]
     tts: dict[str, Any]
+
+
+# ---- analytics (Phase 11) -----------------------------------------------------------------
+class AnalyticsTasks(BaseModel):
+    completed: int  # completed inside the window
+    canceled: int  # canceled inside the window
+    missed: int  # deadline inside the window and status missed
+    due: int  # deadline inside the window (not canceled)
+
+
+class AnalyticsTime(BaseModel):
+    planned_minutes: int  # work sessions starting in the window, not canceled
+    actual_minutes: int  # of those, completed
+    missed_session_minutes: int
+    planned_sessions: int
+    completed_sessions: int
+    missed_sessions: int
+    canceled_sessions: int
+
+
+class EstimateBucket(BaseModel):
+    tasks: int
+    estimated_minutes: int
+    actual_minutes: int
+    ratio: float | None  # actual / estimated
+    verdict: Literal["under_estimated", "over_estimated", "accurate", "unknown"]
+
+
+class EstimateCategory(EstimateBucket):
+    category: str | None  # None: tasks without a category
+
+
+class EstimateAccuracy(BaseModel):
+    categories: list[EstimateCategory]
+    overall: EstimateBucket
+    without_sessions: int  # completed tasks with an estimate but no completed session
+
+
+class AnalyticsDeadlines(BaseModel):
+    met: int  # completed on or before the deadline
+    completed_late: int
+    missed: int  # status missed (not completed)
+    open: int  # not completed yet, deadline not yet missed
+    total: int
+
+
+class HourBucket(BaseModel):
+    hour: int  # local hour of day, 0-23
+    work_minutes: int
+    event_minutes: int
+    total_minutes: int
+
+
+class BusiestHours(BaseModel):
+    hours: list[HourBucket]  # always 24 entries
+    top: list[int]  # up to 3 busiest local hours
+
+
+class AnalyticsStreaks(BaseModel):
+    current_days: int
+    longest_days: int
+    as_of: date_type  # local day the current streak is measured at
+
+
+class AnalyticsSummary(BaseModel):
+    range: Literal["day", "week"]
+    date: date_type  # first local day of the window
+    days: int
+    start_at: UtcDt
+    end_at: UtcDt
+    timezone: str
+    week_start: str
+    tasks: AnalyticsTasks
+    time: AnalyticsTime
+    estimate_accuracy: EstimateAccuracy
+    deadlines: AnalyticsDeadlines
+    busiest_hours: BusiestHours
+    streaks: AnalyticsStreaks

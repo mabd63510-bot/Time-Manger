@@ -36,6 +36,7 @@ class NoteService(BaseService):
             folder=data.get("folder", ""),
             tags=sorted(set(data.get("tags", []))),
             pinned=data.get("pinned", False),
+            source_item_id=data.get("source_item_id"),
         )
         self.s.flush()
         self.record("create", "note", note.id, None, snapshot(note))

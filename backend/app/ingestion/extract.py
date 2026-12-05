@@ -3,6 +3,10 @@
 No AI. The parser is strict: ISO ``2026-06-30``, day-first dotted ``30.06.2026`` and English month
 names (``30 June 2026``, ``June 30, 2026``). A line with zero or several distinct dates yields no
 proposal. The title is the line itself (whitespace-collapsed, truncated), never rewritten.
+
+A date only becomes a *deadline* when a deadline keyword is on the same line (due, deadline, by,
+submit, until and Hebrew/Arabic equivalents). Any other date is only reported as ``date_mentioned``
+(a meeting or a historical date is not a deadline).
 """
 
 import re
@@ -31,6 +35,13 @@ _DMY = re.compile(
 _MDY = re.compile(
     rf"\b({_MON})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?,?\s+(\d{{4}})(?!\d)", re.IGNORECASE
 )
+# Deadline keywords (whole words); \w is Unicode-aware, so Hebrew and Arabic words work too.
+_DEADLINE = re.compile(
+    r"(?<!\w)(?:due|deadlines?|by|submit\w*|until"
+    r"|עד|הגשה|להגשה|להגיש|מועד\s+אחרון|דדליין"
+    r"|حتى|قبل|التسليم|تسليم|موعد\s+التسليم|الموعد\s+النهائي|آخر\s+موعد|ينتهي)(?!\w)",
+    re.IGNORECASE,
+)
 MAX_LINE = 500
 MAX_LINES = 5_000
 MAX_PROPOSALS = 50
@@ -40,8 +51,9 @@ TITLE_MAX = 200
 @dataclass(frozen=True)
 class TaskProposal:
     title: str
-    due: date
+    due: date  # the date found on the line
     line: int  # 1-based line number in the text
+    is_deadline: bool = False  # True only when a deadline keyword is on the line
 
 
 def _valid(y: int, m: int, d: int) -> date | None:
@@ -75,7 +87,9 @@ def extract_task_proposals(text: str) -> list[TaskProposal]:
         dates = find_dates(line)
         if len(dates) != 1:
             continue
-        out.append(TaskProposal(line[:TITLE_MAX], next(iter(dates)), number))
+        out.append(
+            TaskProposal(line[:TITLE_MAX], next(iter(dates)), number, bool(_DEADLINE.search(line)))
+        )
         if len(out) >= MAX_PROPOSALS:
             break
     return out

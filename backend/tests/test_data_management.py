@@ -167,11 +167,14 @@ def test_delete_all_removes_everything_and_the_app_keeps_working(client, setting
     seeded = seed(client)
     client.patch(f"{P}/profile", json={"display_name": "Somebody"})
     client.post(f"{P}/data/backups")
-    r = client.post(f"{P}/data/delete-all", json={"confirm_phrase": PHRASE})
+    r = client.post(
+        f"{P}/data/delete-all", json={"confirm_phrase": PHRASE, "delete_backups": False}
+    )
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["deleted_rows"]["tasks"] == 1 and out["deleted_rows"]["notes"] == 1
-    assert out["backups_deleted"] == 0
+    assert out["backups_deleted"] == 0 and out["backups_kept"] == 1
+    assert out["compaction"] == "complete"
     assert client.get(f"{P}/tasks/{seeded['task']['id']}").status_code == 404
     for path in ("tasks", "notes", "events", "categories", "documents", "inbox", "imports"):
         body = client.get(f"{P}/{path}")

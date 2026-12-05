@@ -9,10 +9,13 @@ import json
 import logging
 import re
 import sqlite3
+import tempfile
+import time
 import zipfile
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -32,8 +35,9 @@ from app.services.preferences import ensure_workspace
 log = logging.getLogger("time_manger")
 
 DELETE_PHRASE = "DELETE ALL MY DATA"
+# Always match with ``fullmatch``: ``$`` would also accept a trailing newline.
 BACKUP_NAME = re.compile(
-    r"^(?P<kind>backup|pre-restore)-(?P<ts>\d{8}T\d{6}Z)(?:-(?P<n>\d{1,3}))?-(?P<rev>[a-z0-9_]{1,64})\.db$"
+    r"(?P<kind>backup|pre-restore)-(?P<ts>\d{8}T\d{6}Z)(?:-(?P<n>\d{1,3}))?-(?P<rev>[a-z0-9_]{1,64})\.db"
 )
 FTS_TABLES = ("notes_fts", "documents_fts", "ai_memory_fts")
 # Tables without ``workspace_id`` (a single-user database): exported and deleted whole.
@@ -41,6 +45,62 @@ GLOBAL_TABLES = frozenset({"ai_memory_items"})
 # Derived data that is rebuilt instead of exported (embeddings can be re-computed).
 EXPORT_SKIP_COLUMNS = {"ai_memory_items": frozenset({"embedding"})}
 EXPORT_FORMAT = 1
+COMPACT_ATTEMPTS = 3
+
+
+@lru_cache(maxsize=1)
+def _expected_schema(revision: str) -> frozenset[tuple[Any, ...]]:
+    """``sqlite_master`` of a freshly migrated database (what a valid backup must look like)."""
+    from app.db.session import make_engine
+
+    with tempfile.TemporaryDirectory(prefix="tm-schema-") as tmp:
+        engine = make_engine(Path(tmp) / "schema.db")
+        try:
+            run_migrations(engine)
+            with engine.connect() as conn:
+                return _schema_of(conn.connection.driver_connection)  # type: ignore[arg-type]
+        finally:
+            engine.dispose()
+
+
+def _schema_of(con: sqlite3.Connection) -> frozenset[tuple[Any, ...]]:
+    """A structural signature of the schema: tables (columns, foreign keys, indexes), plus the
+    normalized SQL of triggers, views and virtual tables (a backup must not smuggle in extra
+    ones). Raw table SQL is not compared: Alembic's batch rebuilds order constraints differently
+    between runs. SQLite's internal ``sqlite_*`` objects are ignored."""
+    sig: set[tuple[Any, ...]] = set()
+    rows = con.execute(
+        "SELECT type, name, tbl_name, COALESCE(sql, '') FROM sqlite_master "
+        "WHERE substr(name, 1, 7) != 'sqlite_'"
+    ).fetchall()
+    for kind, name, tbl, sql in rows:
+        norm = " ".join(sql.split())
+        if kind in ("trigger", "view") or (
+            kind == "table" and norm.upper().startswith("CREATE VIRTUAL")
+        ):
+            sig.add((kind, name, tbl, norm))
+        elif kind == "table":
+            quoted = '"' + name.replace('"', '""') + '"'
+            cols = con.execute(f"PRAGMA table_xinfo({quoted})").fetchall()  # noqa: S608
+            sig.add(("table", name, tuple(tuple(c) for c in cols)))
+            fks = con.execute(f"PRAGMA foreign_key_list({quoted})").fetchall()
+            sig.add(("fks", name, tuple(sorted(tuple(f[2:]) for f in fks))))
+            idx: list[tuple[Any, ...]] = []
+            for _, iname, unique, origin, partial in con.execute(f"PRAGMA index_list({quoted})"):
+                keys = tuple(r[2] for r in con.execute(f"PRAGMA index_xinfo({iname!r})") if r[5])
+                idx.append((iname if origin == "c" else "", unique, origin, partial, keys))
+            sig.add(("indexes", name, tuple(sorted(idx))))
+    return frozenset(sig)
+
+
+def _compact_once(db_path: Path) -> bool:
+    """Checkpoint + VACUUM on a private connection; True if the WAL was fully folded back."""
+    with closing(sqlite3.connect(db_path, timeout=10, isolation_level=None)) as con:
+        con.execute("PRAGMA secure_delete=ON")
+        busy = con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+        con.execute("VACUUM")  # drop freed pages so no text lingers in the file
+        busy2 = con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+    return busy == 0 and busy2 == 0
 
 
 def _jsonable(value: Any) -> Any:
@@ -141,7 +201,7 @@ class DataService(BaseService):
         return path
 
     def _describe(self, path: Path) -> dict[str, Any] | None:
-        m = BACKUP_NAME.match(path.name)
+        m = BACKUP_NAME.fullmatch(path.name)
         if m is None or not path.is_file():
             return None
         st = path.stat()
@@ -172,7 +232,7 @@ class DataService(BaseService):
         return sorted(out, key=lambda i: (i["created_at"], i["name"]), reverse=True)
 
     def _backup_path(self, name: str) -> Path:
-        if not BACKUP_NAME.match(name):
+        if not BACKUP_NAME.fullmatch(name):
             raise ValidationFailed("Not a valid backup name.")
         path = (self.backups_dir / name).resolve()
         if path.parent != self.backups_dir.resolve() or not path.is_file():
@@ -188,10 +248,19 @@ class DataService(BaseService):
                 if con.execute("PRAGMA integrity_check").fetchone() != ("ok",):
                     raise Conflict("The backup failed its integrity check.", code="backup_corrupt")
                 row = con.execute("SELECT version_num FROM alembic_version").fetchone()
+                version = row[0] if row else ""
+                # Only a backup of the running schema is compared (a different version is
+                # refused by the caller with its own error).
+                schema = _schema_of(con) if version == head_revision() else None
                 workspaces = con.execute("SELECT count(*) FROM workspaces").fetchone()[0]
         except sqlite3.Error as exc:
             raise Conflict("The file is not a valid backup.", code="backup_corrupt") from exc
-        return (row[0] if row else ""), int(workspaces)
+        if schema is not None and schema != _expected_schema(version):
+            raise Conflict(
+                "The backup's database structure does not match this app.",
+                code="backup_schema_mismatch",
+            )
+        return version, int(workspaces)
 
     def restore(self, name: str, confirm: bool) -> dict[str, Any]:
         if not confirm:
@@ -215,6 +284,8 @@ class DataService(BaseService):
                 closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as src,
                 closing(sqlite3.connect(self.dc.settings.db_path, timeout=30)) as dst,
             ):
+                src.execute("PRAGMA trusted_schema=OFF")
+                dst.execute("PRAGMA trusted_schema=OFF")
                 src.backup(dst)
                 dst.execute("PRAGMA journal_mode=WAL")
         except sqlite3.Error as exc:
@@ -246,24 +317,51 @@ class DataService(BaseService):
                 # merge, so no removed text stays readable in the database file.
                 for command in ("rebuild", "optimize"):
                     conn.execute(text(f"INSERT INTO {fts}({fts}) VALUES('{command}')"))  # noqa: S608
-        with self.dc.engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-            try:
-                conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
-                conn.exec_driver_sql("VACUUM")  # drop freed pages so no text lingers in the file
-                conn.exec_driver_sql("PRAGMA wal_checkpoint(TRUNCATE)")
-            except Exception:  # noqa: BLE001 - housekeeping must not undo the deletion
-                log.warning("VACUUM after delete-all failed")
-        removed = 0
-        if delete_backups and self.backups_dir.is_dir():
+        compaction = self._compact()
+        removed = kept = 0
+        if self.backups_dir.is_dir():
             for p in self.backups_dir.iterdir():
-                if BACKUP_NAME.match(p.name) and p.is_file():
+                m = BACKUP_NAME.fullmatch(p.name)
+                if m is None or not p.is_file():
+                    continue
+                # A pre-restore safety copy holds the user's previous data: always removed.
+                if delete_backups or m["kind"] == "pre-restore":
                     p.unlink(missing_ok=True)
                     removed += 1
+                else:
+                    kept += 1
         new_ctx = self._fresh_ctx()
         DataService(new_ctx, self.dc).record_event(
-            "delete_all", {"rows_deleted": sum(counts.values()), "backups_deleted": removed}
+            "delete_all",
+            {
+                "rows_deleted": sum(counts.values()),
+                "backups_deleted": removed,
+                "backups_kept": kept,
+                "compaction": compaction,
+            },
         )
-        return {"deleted_rows": counts, "backups_deleted": removed}
+        return {
+            "deleted_rows": counts,
+            "backups_deleted": removed,
+            "backups_kept": kept,
+            "compaction": compaction,
+        }
+
+    def _compact(self) -> str:
+        """Fold the WAL into the main file and VACUUM it, retrying; ``complete`` or ``incomplete``.
+
+        The pooled connections are closed first so no reader keeps the WAL from truncating. A
+        failure never undoes the deletion, but it is reported instead of claiming success.
+        """
+        self.dc.engine.dispose()
+        for attempt in range(COMPACT_ATTEMPTS):
+            try:
+                if _compact_once(self.dc.settings.db_path):
+                    return "complete"
+            except (sqlite3.Error, OSError):
+                log.warning("Compaction after delete-all failed (attempt %d)", attempt + 1)
+            time.sleep(0.2 * (attempt + 1))
+        return "incomplete"
 
     # ---- helpers -------------------------------------------------------------------------
     def _fresh_ctx(self) -> Ctx:

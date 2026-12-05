@@ -18,10 +18,13 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.memory import MemoryItem, SqliteMemoryStore
-from app.db.models import AuditLog, Task, WorkSession
+from app.ai.prompts import ImportedText, untrusted_block
+from app.context import TOOL_CALL_ID
+from app.db.models import AuditLog, CalendarEvent, Task, WorkSession
 from app.domain.enums import Actor, TaskStatus
 from app.errors import ValidationFailed
 from app.services.base import BaseService, Ctx
@@ -44,7 +47,21 @@ def _iso(dt: datetime | None) -> str | None:
     return dt.astimezone(UTC).isoformat().replace("+00:00", "Z") if dt else None
 
 
+def _untrusted(text: str, what: str) -> str:
+    """Imported text (a record that came from the AI Inbox) is wrapped as untrusted data, with the
+    same delimiters and defanging as every other untrusted block, even inside a tool result."""
+    return untrusted_block(ImportedText("imported", what, text), limit=NOTE_BODY_CHARS)
+
+
 def _task(t: Task) -> dict[str, Any]:
+    out = _task_plain(t)
+    if t.source_item_id:  # created by approving an imported proposal: its text is untrusted
+        out["title"] = _untrusted(t.title, "task title")
+        out["imported"] = True
+    return out
+
+
+def _task_plain(t: Task) -> dict[str, Any]:
     return {
         "id": t.id,
         "title": t.title,
@@ -87,7 +104,9 @@ class _Port:
     def ctx(self) -> Iterator[Ctx]:
         st = self._state
         with Session(st.engine, expire_on_commit=False) as s:
-            yield Ctx(s, st.workspace_id, st.clock, actor=Actor.ASTA)
+            yield Ctx(
+                s, st.workspace_id, st.clock, actor=Actor.ASTA, tool_call_id=TOOL_CALL_ID.get()
+            )
 
 
 class TasksAdapter(_Port):
@@ -111,7 +130,12 @@ class TasksAdapter(_Port):
     def get_task(self, task_id: str) -> dict[str, Any]:
         with self.ctx() as c:
             t = TaskService(c).get(task_id)
-            return {**_task(t), "description": t.description[:500]}
+            out = _task(t)
+            if t.source_item_id:
+                out["description"] = _untrusted(t.description[:500], "task description")
+            else:
+                out["description"] = t.description[:500]
+            return out
 
     def create_task(
         self,
@@ -202,11 +226,34 @@ class EventsAdapter(_Port):
         start, end = _range(start, end)
         with self.ctx() as c:
             view = CalendarService(c).view(start, end)
+            ids = [i["id"] for i in view["items"]]
+            imported = set(
+                c.s.scalars(
+                    select(CalendarEvent.id).where(
+                        CalendarEvent.workspace_id == c.workspace_id,
+                        CalendarEvent.id.in_(ids),
+                        CalendarEvent.source_item_id.is_not(None),
+                    )
+                )
+            ) | set(
+                c.s.scalars(
+                    select(Task.id).where(
+                        Task.workspace_id == c.workspace_id,
+                        Task.id.in_(ids + [i.get("task_id") or "" for i in view["items"]]),
+                        Task.source_item_id.is_not(None),
+                    )
+                )
+            )
+
+        def _is_imported(i: dict[str, Any]) -> bool:
+            return i["id"] in imported or (i.get("task_id") or "") in imported
+
         items = [
             {
                 "kind": i["kind"],
                 "id": i["id"],
-                "title": i["title"],
+                "title": _untrusted(i["title"], "title") if _is_imported(i) else i["title"],
+                **({"imported": True} if _is_imported(i) else {}),
                 "start_at": _iso(i["start_at"]),
                 "end_at": _iso(i["end_at"]),
                 "status": i["status"],
@@ -243,18 +290,34 @@ class NotesAdapter(_Port):
     def search_notes(self, *, query: str, limit: int) -> list[dict[str, Any]]:
         with self.ctx() as c:
             rows = NoteService(c).search(q=query, limit=min(limit, 20))
-            return [{"id": n.id, "title": n.title, "snippet": snip[:200]} for n, snip in rows]
+            return [
+                {
+                    "id": n.id,
+                    "title": _untrusted(n.title, "note title") if n.source_item_id else n.title,
+                    "snippet": _untrusted(snip[:200], "note snippet")
+                    if n.source_item_id
+                    else snip[:200],
+                    **({"imported": True} if n.source_item_id else {}),
+                }
+                for n, snip in rows
+            ]
 
     def get_note(self, note_id: str) -> dict[str, Any]:
         with self.ctx() as c:
             n = NoteService(c).get(note_id)
+            imported = bool(n.source_item_id)
             return {
                 "id": n.id,
-                "title": n.title,
+                "title": _untrusted(n.title, "note title") if imported else n.title,
                 "folder": n.folder,
                 "tags": n.tags,
-                "body": n.body[:NOTE_BODY_CHARS],
+                "body": (
+                    _untrusted(n.body[:NOTE_BODY_CHARS], "note body")
+                    if imported
+                    else n.body[:NOTE_BODY_CHARS]
+                ),
                 "truncated": len(n.body) > NOTE_BODY_CHARS,
+                **({"imported": True} if imported else {}),
             }
 
     def create_note(

@@ -18,6 +18,7 @@ from app.domain.enums import Actor
 from app.domain.errors import DomainError
 from app.errors import AppError
 from app.ingestion.base import (
+    ImportedEvent,
     ImportedItem,
     ImportMeta,
     IngestError,
@@ -28,8 +29,10 @@ from app.ingestion.base import (
 from app.ingestion.extract import extract_task_proposals
 from app.ingestion.files import validate_upload
 from app.ingestion.registry import ADAPTERS, TEXT_ONLY, get_adapter
+from app.ingestion.sandbox import ISOLATED_KINDS, check_rate, parse_isolated
 from app.services.base import BaseService, Ctx, snapshot
 from app.services.events import EventService
+from app.services.schedule import ScheduleService
 
 log = logging.getLogger("time_manger")
 MAX_RESULT_IDS = 500
@@ -42,12 +45,17 @@ class IngestionService(BaseService):
         ctx.actor = Actor.ADAPTER  # everything created by an import is attributed to the adapter
 
     # ---- entry points --------------------------------------------------------------------
+    def _rate_limit(self) -> None:
+        check_rate(str(self.settings.db_path), self.settings.import_rate_per_minute)
+
     def import_text(self, kind: str, text: str, title: str | None) -> ImportJob:
         if kind not in TEXT_ONLY:
             raise IngestError("unsupported_adapter", "Unknown text adapter.", 422)
+        self._rate_limit()
         return self._run(kind, text, clean_label(title or ""), len(text.encode("utf-8")))
 
     def import_file(self, data: bytes, filename: str) -> ImportJob:
+        self._rate_limit()
         if len(data) > self.settings.max_upload_bytes:
             raise IngestError(
                 "payload_too_large",
@@ -56,7 +64,8 @@ class IngestionService(BaseService):
             )
         label = clean_label(filename)
         kind = validate_upload(data, label)
-        return self._run(kind, data, label, len(data))
+        # Only an upload the user chose in the app may create calendar events without review.
+        return self._run(kind, data, label, len(data), direct_events=True)
 
     def adapters(self) -> list[dict[str, Any]]:
         return [
@@ -92,7 +101,9 @@ class IngestionService(BaseService):
             self.s.flush()
         return src
 
-    def _run(self, kind: str, data: bytes | str, label: str, size: int) -> ImportJob:
+    def _run(
+        self, kind: str, data: bytes | str, label: str, size: int, *, direct_events: bool = False
+    ) -> ImportJob:
         raw_hash = sha256_hex(data)
         job = self.add(
             ImportJob, adapter=kind, status="processing", label=label, size_bytes=size,
@@ -104,7 +115,12 @@ class IngestionService(BaseService):
 
         meta = ImportMeta(label=label, user_zone=self.user_zone().key, limits=self._limits())
         try:
-            items = get_adapter(kind).parse(data, meta)
+            if kind in ISOLATED_KINDS:  # untrusted binary parsers run in a limited child process
+                items = parse_isolated(
+                    kind, data, meta, memory_mb=self.settings.import_memory_limit_mb
+                )
+            else:
+                items = get_adapter(kind).parse(data, meta)
         except IngestError as exc:
             self._finish_failed(job, exc.code)
             exc.details = {"job_id": job.id}
@@ -131,8 +147,12 @@ class IngestionService(BaseService):
                 duplicates += 1
                 continue
             try:
-                self._store(job, source, item, hash_, raw_hash, size, label, result)
+                flag = self._store(
+                    job, source, item, hash_, raw_hash, size, label, result, direct_events
+                )
                 created += 1
+                if flag:
+                    warnings[flag] += 1
             except IntegrityError:  # lost a race against the unique indexes: a duplicate
                 self.s.rollback()
                 duplicates += 1
@@ -189,7 +209,9 @@ class IngestionService(BaseService):
         size: int,
         label: str,
         result: dict[str, list[str]],
-    ) -> None:
+        direct_events: bool,
+    ) -> str | None:
+        """Store one item; returns a warning code to count (or None)."""
         si = self.add(
             SourceItem, source_id=source.id, job_id=job.id, adapter=job.adapter, kind=item.kind,
             external_id=item.external_id, content_hash=content_hash, title=item.title[:300],
@@ -201,8 +223,30 @@ class IngestionService(BaseService):
         self.s.flush()
         self.record("create", "source_item", si.id, None, snapshot(si))
 
+        if item.event is not None and not direct_events:
+            # Not an upload the user chose in the app (a feed, a future adapter): review first.
+            ev = item.event
+            row = self.add(
+                InboxItem, source_item_id=si.id, document_id=None, status="pending_review",
+                confidence=None, classification="event",
+                proposed_payload={
+                    "title": ev.title[:200] or "Event", "start_at": ev.start_at.isoformat(),
+                    "end_at": ev.end_at.isoformat(), "all_day": ev.all_day,
+                    "location": ev.location, "is_fixed": True,
+                },
+                evidence={"rule": "calendar_event"},
+                dedupe_key=sha256_hex(f"{job.adapter}:{content_hash}:event"),
+            )  # fmt: skip
+            self.s.flush()
+            self.record("create", "inbox_item", row.id, None, snapshot(row))
+            result["inbox"].append(row.id)
+            si.processing_status = "proposed"
+            self.s.commit()
+            return "event_proposed_for_review"
+
         if item.event is not None:
             ev = item.event
+            conflict = self._conflicts_existing(ev)
             created = EventService(self.ctx).create(
                 {
                     "title": ev.title, "description": ev.description, "start_at": ev.start_at,
@@ -214,7 +258,7 @@ class IngestionService(BaseService):
             si.processing_status = "imported"
             result["events"].append(created.id)
             self.s.commit()
-            return
+            return "conflicts_with_existing" if conflict else None
 
         doc_id: str | None = None
         if item.kind == "document":
@@ -237,6 +281,20 @@ class IngestionService(BaseService):
             result["inbox"].append(row.id)
         si.processing_status = "proposed"
         self.s.commit()
+        return None
+
+    def _conflicts_existing(self, ev: ImportedEvent) -> bool:
+        """True if a fixed, timed imported event overlaps a fixed event or a work session.
+
+        The event is still created (the user chose this file); the overlap is reported in the job
+        warnings as ``conflicts_with_existing`` so it is never silent.
+        """
+        if ev.all_day:
+            return False
+        sched = ScheduleService(self.ctx)
+        zone = ev.timezone or self.user_zone().key
+        cands = sched.event_candidates(ev.start_at, ev.end_at, ev.recurrence_rule, zone)
+        return bool(sched.check(cands, allow_conflict=True))
 
     @staticmethod
     def _proposals(item: ImportedItem, content_hash: str) -> list[dict[str, Any]]:
@@ -246,8 +304,20 @@ class IngestionService(BaseService):
             return [
                 {
                     "classification": "task",
-                    "proposed_payload": {"title": p.title, "deadline_date": p.due.isoformat()},
-                    "evidence": {"rule": "literal_date", "line": p.line},
+                    "proposed_payload": (
+                        {"title": p.title, "deadline_date": p.due.isoformat()}
+                        if p.is_deadline
+                        else {"title": p.title}
+                    ),
+                    "evidence": (
+                        {"rule": "literal_date", "line": p.line}
+                        if p.is_deadline
+                        else {
+                            "rule": "date_mentioned",
+                            "line": p.line,
+                            "date_mentioned": p.due.isoformat(),
+                        }
+                    ),
                     "dedupe_key": sha256_hex(f"{content_hash}:{p.line}:{p.title}"),
                 }
                 for p in found
@@ -283,3 +353,23 @@ class IngestionService(BaseService):
             .offset(offset)
         )
         return list(rows), total
+
+
+def fail_interrupted_jobs(ctx: Ctx) -> int:
+    """At startup: a job still ``processing`` was cut off by a crash or restart; mark it failed
+    (audited as the system actor) instead of leaving it in progress forever."""
+    ctx = Ctx(ctx.s, ctx.workspace_id, ctx.clock, actor=Actor.SYSTEM)
+    svc = BaseService(ctx)
+    jobs = ctx.s.scalars(
+        select(ImportJob).where(
+            ImportJob.workspace_id == ctx.workspace_id, ImportJob.status == "processing"
+        )
+    ).all()
+    for job in jobs:
+        before = snapshot(job)
+        job.status, job.error_code = "failed", "interrupted"
+        job.finished_at = job.updated_at = ctx.now
+        svc.record("update", "import_job", job.id, before, snapshot(job))
+    if jobs:
+        ctx.s.commit()
+    return len(jobs)

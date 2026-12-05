@@ -154,7 +154,13 @@ class InboxService(BaseService):
             assert isinstance(model, NotePayload)
             body = model.body or self._source_text(row)[:200_000]
             created = NoteService(self.ctx).create(
-                {"title": model.title, "body": body, "folder": model.folder, "tags": model.tags}
+                {
+                    "title": model.title,
+                    "body": body,
+                    "folder": model.folder,
+                    "tags": model.tags,
+                    "source_item_id": source_item_id,
+                }
             )
         before = snapshot(row)
         row.status = "approved"

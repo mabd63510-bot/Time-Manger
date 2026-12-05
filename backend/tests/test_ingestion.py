@@ -374,7 +374,7 @@ def test_ics_unsupported_parts_are_reported_not_guessed(client):
     assert job["warnings"] == {
         "cancelled_event_skipped": 1, "recurrence_override_skipped": 1,
         "recurrence_unsupported": 1, "exdate_ignored": 1, "end_defaulted": 1,
-        "invalid_time_range": 1, "event_without_start": 1,
+        "invalid_time_range": 1, "event_without_start": 1, "conflicts_with_existing": 1,
     }  # fmt: skip
     events = {e["title"]: e for e in client.get(f"{P}/events").json()["items"]}
     assert set(events) == {"Hourly", "Exdate", "NoEnd"}

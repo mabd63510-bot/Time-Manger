@@ -30,7 +30,9 @@ uv run python run.py
 | `TM_ALLOWED_ORIGINS` | `http://127.0.0.1:5173,http://localhost:5173` | CORS and Origin allow-list |
 | `TM_MAX_BODY_BYTES` | `1000000` | Request body limit (every endpoint except file upload) |
 | `TM_MAX_UPLOAD_BYTES` | `20971520` (20 MB) | Body limit of `POST /imports/files` only |
-| `TM_IMPORT_TIMEOUT_SECONDS` | `30` | Time limit for parsing one import (checked between pages/rows) |
+| `TM_IMPORT_TIMEOUT_SECONDS` | `30` | Time limit for parsing one import; the child process is killed at the limit (plus a start-up grace) |
+| `TM_IMPORT_MEMORY_LIMIT_MB` | `1024` | Memory cap of the parser child process (Windows Job Object, `RLIMIT_AS` on POSIX) |
+| `TM_IMPORT_RATE_PER_MINUTE` | `30` | Imports allowed per rolling minute (429 `import_rate_limited`) |
 | `TM_IMPORT_MAX_PAGES` | `300` | PDF pages, slides or sheets read per import (more are cut, flagged `truncated`) |
 | `TM_IMPORT_MAX_CHARS` | `2000000` | Extracted characters kept per import |
 | `TM_IMPORT_MAX_EVENTS` | `2000` | Events read from one `.ics` file |
@@ -38,6 +40,16 @@ uv run python run.py
 | `TM_AI_AUTO_EXTRACT` | `false` | Run ASTA extraction in the background after every import |
 
 No `.env` file is read.
+
+## Import safety (child process)
+
+PDF, DOCX, XLSX, PPTX and ICS files are parsed in a spawned child process
+(`app/ingestion/sandbox.py`, stdlib `multiprocessing` + `ctypes`): hard wall-clock kill, memory cap,
+one import at a time (a second waits, then gets 429 `import_busy`), results returned as plain
+data. Text imports stay in-process. Jobs still `processing` after a crash are marked `failed`
+(`error_code: interrupted`) at the next start. Residual risk: the child applies its own memory cap
+before touching the file, so code execution inside a parser could lift it; the child still has the
+server's file access (no OS sandbox / AppContainer yet).
 
 ## Develop
 
@@ -47,7 +59,12 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-Tests use a temporary data directory and a frozen clock; no network is used.
+Tests use a temporary data directory and a frozen clock; no network is used. Tests that import binary
+files spawn a child process (about a second each); `tests/sandbox_helpers.py` holds the functions the
+sandbox tests run in the child.
+
+Analytics (`GET /analytics/summary`) is plain SQL plus pure helpers in `app/domain/analytics.py`; its
+tests (`tests/test_analytics.py`) freeze the clock across the 2026 Asia/Jerusalem DST changes.
 
 Libraries used by the importers (owner-approved, pinned in `pyproject.toml`): pypdf, python-docx,
 openpyxl, python-pptx, icalendar, lxml (PyMuPDF is deliberately not used). Tests generate every sample

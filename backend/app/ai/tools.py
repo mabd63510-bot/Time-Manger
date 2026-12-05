@@ -38,6 +38,7 @@ from pydantic import (
 from app.ai.prompts import ImportedText, untrusted_block
 from app.ai.services import AstaServices
 from app.ai.types import ToolCall, ToolDef
+from app.context import TOOL_CALL_ID
 
 MAX_RESULT_CHARS = 6000
 
@@ -577,6 +578,9 @@ class ToolExecutor:
         )
 
     def _execute(self, tool: Tool, args: Args, ctx: ExecContext) -> ToolOutcome:
+        # Service audit rows written during this call carry the tool call id (the pending id for
+        # a confirmed action), so the audit trail links back to the confirmation (R-207).
+        token = TOOL_CALL_ID.set(ctx.pending_id or uuid.uuid4().hex)
         try:
             result = (
                 tool.handler(self.services, args, ctx)  # type: ignore[call-arg]
@@ -590,6 +594,8 @@ class ToolExecutor:
                 detail["pending_id"] = ctx.pending_id
             self._audit(tool, tool.name, "failed", detail)
             return ToolOutcome("error", tool.name, error_code=code, error_message=msg)
+        finally:
+            TOOL_CALL_ID.reset(token)
         detail = {"confirmed": ctx.confirmed, "fields": sorted(_json_args(args))}
         if ctx.pending_id:
             detail["pending_id"] = ctx.pending_id

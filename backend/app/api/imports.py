@@ -1,12 +1,14 @@
 """Import endpoints: pasted/manual text, file upload (raw body), job status, adapter list."""
 
 from typing import Annotated
+from urllib.parse import unquote
 
-from fastapi import APIRouter, BackgroundTasks, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Header, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CtxDep, SettingsDep
 from app.api.schemas import AdapterOut, AdaptersOut, ImportJobList, ImportJobOut, ImportTextIn
+from app.errors import ValidationFailed
 from app.services.inbox_ai import run_auto_extract
 from app.services.ingestion import IngestionService
 
@@ -60,16 +62,44 @@ async def import_file(
     ctx: CtxDep,
     settings: SettingsDep,
     background: BackgroundTasks,
-    filename: Annotated[str, Query(min_length=1, max_length=300)],
+    x_filename: Annotated[
+        str | None,
+        Header(
+            alias="X-Filename",
+            max_length=1_000,
+            description="Percent-encoded UTF-8 file name (a display label and extension hint).",
+        ),
+    ] = None,
+    filename: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=300,
+            deprecated=True,
+            description="Deprecated: use the X-Filename header (file names must not be in URLs).",
+        ),
+    ] = None,
 ) -> ImportJobOut:
     """Upload one file as the raw request body (``Content-Type: application/octet-stream``).
 
-    ``filename`` is only a display label and extension hint; it never becomes a path. The body
-    limit is ``TM_MAX_UPLOAD_BYTES`` (default 20 MB); parsing happens in-process with page, size
-    and time limits.
+    The file name goes in the ``X-Filename`` header, percent-encoded (the ``filename`` query
+    parameter still works for one release but is deprecated, because URLs end up in logs and
+    browser history). It is only a display label and extension hint; it never becomes a path. The
+    body limit is ``TM_MAX_UPLOAD_BYTES`` (default 20 MB); binary formats are parsed in a child
+    process with time and memory limits, one import at a time.
     """
+    name = filename
+    if x_filename is not None:
+        try:
+            name = unquote(x_filename, encoding="utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValidationFailed("X-Filename is not valid percent-encoded UTF-8.") from exc
+    if not name or len(name) > 300:
+        raise ValidationFailed(
+            "A file name is required (X-Filename header, at most 300 characters)."
+        )
     data = await request.body()
-    job = await run_in_threadpool(IngestionService(ctx, settings).import_file, data, filename)
+    job = await run_in_threadpool(IngestionService(ctx, settings).import_file, data, name)
     _maybe_auto_extract(request, background, job.id)
     return ImportJobOut.model_validate(job)
 

@@ -67,7 +67,8 @@ hop, so it must not become a confused deputy for other websites:
   `extraction_in_progress` 409, `import_not_finished` 409, `stt_off` 409, `stt_not_installed` 503,
   `stt_busy` 429, `stt_timeout` 504, `stt_failed` 502, `invalid_audio` 415,
   `unsupported_audio_format` 415, `unsupported_media_type` 415, `audio_too_large` 413,
-  `audio_too_long` 422, `unsupported_language` 422.
+  `audio_too_long` 422, `unsupported_language` 422, `import_busy` 429, `import_rate_limited` 429,
+  `import_resource_limit` 422, `backup_schema_mismatch` 409.
 
 ## Status values
 
@@ -102,7 +103,7 @@ pending task to in_progress; completing a session never completes the task.
 
 | Method and path | Notes |
 |---|---|
-| `GET /health` | No auth. `{status, version, ai, database}`; `ai` is `not_connected` (AI off, the default), `connected`, `unreachable` (provider on, Ollama down) or `model_missing` (chat model not installed). Cached 15 s |
+| `GET /health` | No auth. `{status, version, ai, database}`; `ai` is static, from configuration only: `not_connected` (AI off, the default) or `connected` (a provider is configured). It never probes Ollama; the live state is in the authenticated `GET /ai/status` |
 | `GET/POST /tasks`, `GET/PATCH/DELETE /tasks/{id}` | Filters: `status, priority, category, parent_id, due_start, due_end`. `PATCH` cannot change status. `DELETE ?confirm=true[&subtasks=delete\|detach]` (required if subtasks exist) |
 | `POST /tasks/{id}/transition` | Returns `{task, next_task}`; `next_task` is set when completing a recurring task |
 | `GET /tasks/{id}/history` | Field changes with `actor` and `at` |
@@ -113,12 +114,13 @@ pending task to in_progress; completing a session never completes the task.
 | `GET /calendar?start&end` | `{items:[{kind: event\|work_session\|deadline, status, ...}], conflicts:[{a,b}]}`; range at most 366 days |
 | `GET /availability?start&end&slot_minutes=15\|30\|60` | Free grid slots inside work hours minus events and sessions |
 | `POST /availability/find` | `{duration_minutes,start,end,slot_minutes?,limit?}` returns `{status:"ok",candidates}` or `{status:"impossible",impossible:{requested_minutes,available_minutes,longest_block_minutes,shortfall_minutes,reasons}}` |
-| `GET/POST /notes`, `GET/PATCH/DELETE /notes/{id}` | `GET ?q=` FTS5 prefix search (Hebrew works); filters `folder, tag, pinned`; list returns `excerpt`, not body |
+| `GET/POST /notes`, `GET/PATCH/DELETE /notes/{id}` | `GET ?q=` FTS5 prefix search (Hebrew works); filters `folder, tag, pinned`; list returns `excerpt`, not body. `source_item_id` (read-only) is set on notes created by approving an AI Inbox item: that text is imported, untrusted data |
 | `GET /notes/folders`, `GET /notes/tags` | `[{name,count}]` |
 | `GET/PATCH /preferences` | `timezone` (IANA), `locale` en/he/ar, `week_start`, `default_slot_minutes`, `work_start/work_end` (HH:MM), `work_days` (1=Mon..7=Sun), `buffer_minutes` |
 | `GET/PATCH /profile` | `display_name` |
 | `GET /sources /memories /conversations` | Read-only lists `{items,total}` of the legacy tables (ASTA's memory is under `/ai/memories`) |
 | `GET /audit` | Filters `entity, entity_id, actor, action, since, until`; newest first |
+| `GET /analytics/summary?range=day\|week&date=` | See "Analytics" |
 | Categories, reminders, suggestions, imports, documents, inbox, data | See the sections below |
 | `/ai/*` (ASTA), `POST /inbox/extract/{job_id}`, `POST /ai/transcribe` | See "ASTA and voice" |
 
@@ -159,6 +161,9 @@ reject `COUNT` (use `UNTIL`), and spawn the next occurrence when completed. Per-
   `until`, oldest first, with `due_at` and the item `title`. Not due: dismissed, snoozed until later,
   items completed/canceled, and reminders whose item or anchor is gone (deleting an item deletes its
   reminders). A dismissed reminder on a **recurring event** rolls forward to the next occurrence.
+  Candidates are filtered in SQL and their targets loaded in batches (a constant number of queries);
+  at most 20 reminders per item are considered, and the response has `truncated: true` when any cap
+  (20 per item, `limit`, 5000-row scan) hid a reminder.
 
 ## Scheduling suggestions (proposals only)
 
@@ -193,16 +198,26 @@ Imported content is untrusted data: it is stored, searchable and reviewable, nev
   `manual`, `pasted_text`, `text_file` (.txt .md .markdown), `pdf` (pypdf, no OCR, encrypted refused),
   `docx`, `xlsx` (read-only, cached values), `pptx`, `ics`.
 - `POST /imports/text {kind: manual|pasted_text, title?, text}` and
-  `POST /imports/files?filename=<label>` (**raw request body**, `Content-Type: application/octet-stream`;
-  there is no multipart parser). The file name is only a display label and extension hint: it is
-  sanitized and never used as a path, and the uploaded file itself is not stored (only extracted text).
+  `POST /imports/files` (**raw request body**, `Content-Type: application/octet-stream`; there is no
+  multipart parser). The file name goes in the **`X-Filename` header, percent-encoded UTF-8** (for
+  example `X-Filename: %D7%A7%D7%95%D7%91%D7%A5.txt`); invalid encoding or a missing name is 422. The
+  `?filename=` query parameter still works for one release but is **deprecated** (URLs end up in logs
+  and history); the header wins if both are sent. The name is only a display label and extension hint:
+  it is sanitized and never used as a path, and the uploaded file itself is not stored (only extracted
+  text). Imports are limited to `TM_IMPORT_RATE_PER_MINUTE` per rolling minute (429
+  `import_rate_limited`) and binary imports run one at a time (429 `import_busy` if the wait exceeds the
+  import time limit).
 - Upload checks: extension allow-list, magic bytes and structure (PDF header, OOXML zip with the
-  expected parts, iCalendar header, UTF-8/UTF-16 text), zip-bomb guards (entry count, expanded size,
-  compression ratio), size limit `TM_MAX_UPLOAD_BYTES` (default 20 MB; the 1 MB body limit still
-  applies to every other endpoint), then in-process parsing with page/sheet/slide, character and time
-  limits (`TM_IMPORT_MAX_PAGES`, `TM_IMPORT_MAX_CHARS`, `TM_IMPORT_TIMEOUT_SECONDS`). Truncation sets
-  `documents.truncated` and a warning; a timeout or unreadable file fails the job (422 with
-  `error.details.job_id`).
+  expected parts, iCalendar header, UTF-8/UTF-16 text), zip-bomb guards (entry count, 50 MB expanded in
+  total, 25 MB per part, compression ratio), size limit `TM_MAX_UPLOAD_BYTES` (default 20 MB; the 1 MB
+  body limit still applies to every other endpoint), then parsing with page/sheet/slide, character and
+  time limits (`TM_IMPORT_MAX_PAGES`, `TM_IMPORT_MAX_CHARS`, `TM_IMPORT_TIMEOUT_SECONDS`). PDF, DOCX,
+  XLSX, PPTX and ICS are parsed in a **child process** that is killed at the wall-clock limit and capped
+  at `TM_IMPORT_MEMORY_LIMIT_MB` (Windows Job Object / POSIX `RLIMIT_AS`); text stays in-process.
+  Truncation sets `documents.truncated` and a warning; a timeout (`import_timeout`), a memory or crash
+  kill (`import_resource_limit`) or an unreadable file fails the job (422 with `error.details.job_id`).
+  Jobs left `processing` by a crash are marked `failed` (`error_code: interrupted`, audited as actor
+  `system`) at startup.
 - `GET /imports`, `GET /imports/{id}`: job with `status` (`processing|completed|partial|failed`), counts,
   `warnings` (code to count), `error_code` and `result` ids.
 - Provenance on every item (`source_items`): source (adapter), import timestamp, `external_id`,
@@ -210,22 +225,36 @@ Imported content is untrusted data: it is stored, searchable and reviewable, nev
   duplicates are counted in the job and not re-imported (so rejected proposals do not come back).
 - Files become a **Document** (filename label, mime, size, sha256, page count, extracted text) indexed
   in FTS5. `GET /documents?q=` prefix search with `snippet`; `GET /documents/{id}` includes
-  `extracted_text` (render as plain text); `DELETE ?confirm=true` also removes its provenance record and
-  inbox proposals (tasks/events/notes already approved are kept, and the file can then be imported again).
+  `extracted_text` (render as plain text); `DELETE ?confirm=true` also removes its inbox proposals and its provenance record (tasks/events/notes
+  already approved are kept; if one of them still points at the provenance record, the record is kept
+  with its title, id and file hash wiped so ASTA still treats that item as imported; the file can be
+  imported again). When the last document of an import job is deleted the job's file name label and
+  file hash are cleared too. Delete-by-source (all documents of one import) is planned, not built.
 - **iCalendar** creates events directly (structured data): TZID and floating times, all-day, RRULE
   (validated; DST-correct expansion), dedupe by UID. Reported, not guessed: `recurrence_override_skipped`,
   `cancelled_event_skipped`, `recurrence_unsupported` (event kept once), `exdate_ignored`,
   `timezone_unrecognized`, `end_defaulted` (60 minutes), `invalid_time_range`, `event_without_start`.
+  An event that overlaps an existing fixed event or work session is still created (the user chose the
+  file) but counted in the job warning `conflicts_with_existing`; nothing existing is moved. This direct
+  path exists only for a file the user uploads in the app: events from any other route (feeds,
+  future adapters) become `event` proposals in the AI Inbox (`event_proposed_for_review`).
   Re-importing a changed event with the same UID does not update it yet.
 - Everything else creates AI Inbox items with `status: pending_review` and no AI: a deterministic rule
   proposes a **task** only for a line that literally contains exactly one date (ISO `2026-06-30`,
-  `30.06.2026` day-first, `30 June 2026`, `June 30, 2026`); the title is the line itself and the date is
-  kept as `deadline_date`. Otherwise one `unclassified` item is created with no invented fields.
+  `30.06.2026` day-first, `30 June 2026`, `June 30, 2026`); the title is the line itself. The date becomes
+  `deadline_date` **only if a deadline keyword is on the same line** (`due`, `deadline`, `by`, `submit*`,
+  `until`; Hebrew `עד`, `הגשה`, `להגשה`, `להגיש`, `מועד אחרון`, `דדליין`; Arabic `حتى`, `قبل`, `التسليم`,
+  `تسليم`, `موعد التسليم`, `الموعد النهائي`, `آخر موعد`, `ينتهي`; evidence `literal_date`). Any other
+  date gives a task proposal with **no deadline** and evidence `{rule: "date_mentioned", line,
+  date_mentioned}`. With no date, one `unclassified` item is created with no invented fields. Imported
+  text has invisible characters (Unicode tag characters U+E0000-E007F, zero-width characters, U+2060,
+  U+FEFF, U+061C) and bidi overrides removed; LRM/RLM are kept.
 - `GET /inbox` (filters `status, classification`), `GET /inbox/{id}` (with `provenance`),
   `PATCH /inbox/{id} {classification?, payload?}` (validated per kind: task, event, note; null removes a
   field; changing the kind starts from that kind's fields, keeping `title`), `POST /inbox/{id}/approve
   {allow_conflict?}` and `POST /inbox/{id}/reject`. Approval is the only way imported text becomes a task,
-  event or note and goes through the normal services (so an event that overlaps a fixed event returns
+  event or note (the created task, event or note keeps `source_item_id`; ASTA reads such records as
+  untrusted data) and goes through the normal services (so an event that overlaps a fixed event returns
   409 `schedule_conflict` unless confirmed). A `deadline_date` becomes 23:59 that day in the user's time
   zone unless `deadline_at` is set; `unclassified` items must be classified first (409).
   A resolved item cannot be edited, approved or rejected again (409).
@@ -250,13 +279,13 @@ Settings: `TM_AI_PROVIDER` (`none|ollama`), `TM_AI_BASE_URL`, `TM_AI_CHAT_MODEL`
 | `GET /ai/status` | Provider, health, installed and missing models, configured models, metrics summary |
 | `GET /ai/metrics?limit=` | Per call: provider, model, operation, tokens, latency, time to first token, error kind (stored in SQLite, no text) |
 | `GET /ai/pending` | Actions waiting for confirmation: `{id, tool, tier, arguments, summary, reason, reasons[], from_imported_content, targets[], conversation_id, created_at, expires_at}`; survives restarts, expires after 15 minutes |
-| `POST /ai/pending/{id}/confirm` | Executes once through the normal services as actor `asta` (`{status: executed, result}` or `{status: error, error{code,message}}` with a fixed message); 404 if unknown, used or expired. Conflicts are never overridden |
-| `POST /ai/pending/{id}/cancel` | Discards it (audited) |
+| `POST /ai/pending/{id}/confirm` | Query `conversation_id` must equal the pending action's `conversation_id` (else 404, nothing consumed). Executes once through the normal services as actor `asta`; the audit rows carry the pending id (`{status: executed, result}` or `{status: error, error{code,message}}` with a fixed message); 404 if unknown, used or expired. Conflicts are never overridden |
+| `POST /ai/pending/{id}/cancel?conversation_id=` | Discards it (audited); same conversation binding as confirm |
 | `GET /ai/memories?kind=&limit=&offset=` | `{items,total}` (`total` is the true count); item `{id,kind,text,source,origin: user|asta|imported,metadata,created_at,updated_at,has_embedding}` |
 | `GET /ai/memories/export?fmt=json\|markdown` | Every memory (all pages) |
-| `PATCH /ai/memories/{id}` `{text?, metadata? (<=4 KB)}` | Edit |
-| `DELETE /ai/memories/{id}?confirm=true`, `DELETE /ai/memories?confirm=true[&kind=]` | Delete one or all (`{status, count}`) |
-| `POST /inbox/extract/{job_id}` | Runs ASTA extraction on the text of an import job (untrusted data). Creates `pending_review` inbox items with `evidence {rule: "ai_extraction", quote, model_kind, date_text, date_status, needs_review, warnings, model, chunk}`; deduplicated against existing items of the same source (a re-run adds nothing); never approves. Long text is read in up to `TM_AI_EXTRACT_MAX_CHUNKS` windows (`truncated` if more). Response `{job_id, model, items_processed, chunks, proposals_created, duplicates, irrelevant, dropped, errors, truncated}`. 409 `ai_off`, 404 unknown job, 503 `ai_unavailable` if the model could not be reached for any chunk, 409 `extraction_in_progress` (one at a time) |
+| `PATCH /ai/memories/{id}` `{text?, metadata? (<=4 KB)}` | Edit; audited as `asta.memory.updated` (id and field names only) |
+| `DELETE /ai/memories/{id}?confirm=true`, `DELETE /ai/memories?confirm=true[&kind=]` | Delete one or all (`{status, count}`); audited as `asta.memory.deleted` / `deleted_all` (id, kind, count; never text). The WAL is truncated afterwards |
+| `POST /inbox/extract/{job_id}?force=false` | Runs ASTA extraction on the text of an import job (untrusted data). The worker itself holds the one-at-a-time lock (409 `extraction_in_progress` if busy); items already `ai_extracted` are skipped unless `force=true`. Creates `pending_review` inbox items with `evidence {rule: "ai_extraction", quote, model_kind, date_text, date_status, needs_review, warnings, model, chunk}`; deduplicated against existing items of the same source (items already `ai_extracted` are skipped; a job is capped at 40 model calls and 15 minutes, then `truncated` is set); never approves. Long text is read in up to `TM_AI_EXTRACT_MAX_CHUNKS` windows (`truncated` if more). Response `{job_id, model, items_processed, chunks, proposals_created, duplicates, irrelevant, dropped, errors, truncated}`. 409 `ai_off`, 404 unknown job, 503 `ai_unavailable` if the model could not be reached for any chunk, 409 `extraction_in_progress` (one at a time) |
 | `GET /ai/speech` | Speech status `{stt: {provider, available, ...}, tts: {provider: "client"}}` |
 | `POST /ai/transcribe?language=auto\|en\|he\|ar` | Raw WAV body (`Content-Type: audio/wav`; 16 kHz, mono, 16-bit PCM; at most `TM_STT_MAX_BYTES` and `TM_STT_MAX_SECONDS`; this route has its own body limit). Returns `{text, language, audio_seconds, duration_ms, provider, model}`. The audio is written to a random temp file in `<data dir>/stt-tmp` and deleted; neither audio nor text is logged or audited (the audit entry `voice.transcribe` has seconds, language and a character count). Silent clips return `""` without running whisper. 409 `stt_off` when not configured |
 
@@ -271,6 +300,37 @@ model gives for a relative phrase is replaced by the rule's date; if the phrase 
 week`, `next Friday`, `5/6`) or not understood the proposal has `date_status: "unverified"` and no
 date. A time of day is kept only if it is written inside the quoted date phrase.
 
+## Analytics
+
+`GET /analytics/summary?range=day|week&date=YYYY-MM-DD` (both optional: `day`, today). Deterministic
+statistics from real data, no AI. The window is the local calendar day, or the week that contains the
+date and starts on `preferences.week_start` (monday, sunday or saturday), in `preferences.timezone`; a
+day with a DST change is 23 or 25 hours long (`start_at`/`end_at` are the exact UTC bounds). The overdue
+sweep runs first so `missed` is current. The date must be within 1970-2199.
+
+Response: `range`, `date` (first local day), `days`, `start_at`, `end_at`, `timezone`, `week_start`, and
+
+- `tasks`: `completed` (completed in the window), `canceled`, `missed` (deadline in the window and status
+  `missed`), `due` (deadline in the window, not canceled).
+- `time`: from work sessions that **start** in the window: `planned_minutes` (not canceled),
+  `actual_minutes` (completed), `missed_session_minutes`, and session counts per status. Sessions and
+  deadlines are independent: a missed session never counts as a missed deadline.
+- `estimate_accuracy`: for tasks completed in the window with `estimated_minutes`, estimate against the
+  minutes of the task's completed sessions (all time), per category (`category: null` is
+  uncategorized) and `overall`: `ratio` = actual / estimated, `verdict` `under_estimated` (took more
+  than 110 %), `over_estimated` (under 90 %), `accurate`, `unknown`. Tasks with an estimate but no
+  completed session are counted in `without_sessions`, not as zero minutes.
+- `deadlines` (tasks with a deadline in the window, not canceled): `met` (completed on or before),
+  `completed_late`, `missed` (status `missed`), `open`, `total`.
+- `busiest_hours`: 24 entries `{hour, work_minutes, event_minutes, total_minutes}` by **local** hour
+  (non-canceled sessions and timed events including recurrences, clipped to the window; the repeated
+  hour of a fall-back day collects both passes, the skipped hour of a spring-forward day stays empty)
+  and `top`: up to three busiest hours.
+- `streaks`: `current_days` (consecutive local days with a completed task, ending at `as_of` = the last
+  day of the window or today if earlier), `longest_days` (within the last 400 days), `as_of`.
+
+The response contains numbers, enums and category names only; it never contains task titles.
+
 ## Data management (export, backup, restore, delete)
 
 - `GET /data/export`: `application/zip` with `manifest.json` (format, app and schema version, row counts)
@@ -283,20 +343,32 @@ date. A time of day is kept only if it is written inside the quoted date phrase.
 - `POST /data/restore {backup_name, confirm: true}`: the name must be a file this app created in the
   backups folder (no client path is ever used); the backup must pass `integrity_check` and have the same
   schema version as the running app (else 409 `schema_version_mismatch`). A `pre-restore-...` safety
-  backup of the current data is taken first, then the data is replaced and the app keeps running.
-- `POST /data/delete-all {confirm_phrase: "DELETE ALL MY DATA", delete_backups?: false}` deletes every
-  record, empties the search indexes, vacuums the file and starts a fresh workspace with one
-  `workspace.delete_all` audit entry (counts only). Backups are kept unless `delete_backups` is true.
+  backup of the current data is taken first, then the data is replaced and the app keeps running. The
+  backup's database structure (tables, columns, foreign keys, indexes, triggers, views) must also match
+  a freshly migrated database, else 409 `backup_schema_mismatch` (a tampered backup cannot add triggers
+  or views); SQLite `trusted_schema` is off while it is read and restored. Names are matched in full
+  (no trailing characters).
+- `POST /data/delete-all {confirm_phrase: "DELETE ALL MY DATA", delete_backups?: true}` deletes every
+  record, rebuilds the search indexes (FTS5 also runs with `secure-delete`, so a deleted note or
+  document leaves no token in its index tables), closes the connections, checkpoints and vacuums the
+  file (with retries) and starts a fresh workspace with one `workspace.delete_all` audit entry (counts
+  only). **Backups are deleted by default** because they hold the data being deleted; send
+  `delete_backups: false` to keep them. `pre-restore-*` safety copies are always deleted. The response
+  has `backups_deleted`, `backups_kept` and `compaction`: `complete`, or `incomplete` if the checkpoint
+  or VACUUM could not finish (traces of deleted data may remain in the file; try again).
 - All of these need the normal token and client headers and are audited without free text.
 
 ## Audit log and deletion
 
 - Every state change by a user, system (missed derivation) or later ASTA/adapter writes an `audit_logs`
   row (`actor, action, entity, entity_id, before, after`) and a `sync_records` change-log row.
-- Free-text fields (title, description, location, display name, note folder, tags, note body, category
-  name, file name, imported text, inbox proposals) are
-  never stored in the audit log; they appear as `{"chars": n, "sha256": "<12 hex>"}`. Ids, enums,
-  timestamps and numbers are stored as-is. Task history (`/tasks/{id}/history`) keeps field values and
+- Snapshots use an **allow-list**: only primary/foreign keys, numbers, booleans, timestamps and a fixed
+  set of enum, hash and machine-value columns are stored as-is. Every other text or JSON column
+  (title, description, location, display name, note folder, tags, note body, category name and
+  `tasks.category`, file name, `external_id`, imported text, inbox proposals, and any column added
+  later) appears as `{"chars": n, "sha256": "<12 hex>"}`. A test fails if a text or JSON column is
+  ever stored in clear. Rows written for an ASTA tool call carry `tool_call_id` (the pending-action
+  id once the executor passes it; see the security review notes). Task history (`/tasks/{id}/history`) keeps field values and
   is deleted with the task.
 - Retention: the audit log is append-only for the application, has no automatic expiry, and is removed
   only by `POST /data/delete-all` (one `workspace.delete_all` entry with counts is written afterwards). Deleting an item keeps its audit rows (without text).

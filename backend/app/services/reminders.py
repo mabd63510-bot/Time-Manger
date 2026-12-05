@@ -9,7 +9,7 @@ the reminder's baseline (creation, or the last dismissal) is used, so dismissing
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.db.models import CalendarEvent, Reminder, Task, WorkSession
 from app.domain.enums import ReminderStatus, ReminderTarget, SessionStatus, TaskStatus
@@ -20,6 +20,13 @@ from app.services.base import BaseService, snapshot
 
 RECURRING_HORIZON = timedelta(days=400)
 SCAN_LIMIT = 5000
+PER_TARGET_CAP = 20  # reminders considered per task/session/event in one /reminders/due call
+_TARGET_MODEL: dict[ReminderTarget, type] = {
+    ReminderTarget.TASK: Task,
+    ReminderTarget.DEADLINE: Task,
+    ReminderTarget.WORK_SESSION: WorkSession,
+    ReminderTarget.EVENT: CalendarEvent,
+}
 _DONE_TASK = (TaskStatus.COMPLETED, TaskStatus.CANCELED)
 _DONE_SESSION = (SessionStatus.COMPLETED, SessionStatus.CANCELED)
 
@@ -40,6 +47,11 @@ def purge_reminders(svc: BaseService, targets: list[tuple[str, str]]) -> None:
 
 
 class ReminderService(BaseService):
+    def __init__(self, ctx: Any) -> None:
+        super().__init__(ctx)
+        self._cache: dict[tuple[type, str], Any] = {}  # filled by ``due`` (batched lookups)
+        self.truncated = False
+
     # ---- lookups -------------------------------------------------------------------------
     def get(self, reminder_id: str) -> Reminder:
         rem = self.get_scoped(Reminder, reminder_id)
@@ -50,12 +62,9 @@ class ReminderService(BaseService):
     def _target(
         self, target_type: str, target_id: str
     ) -> Task | WorkSession | CalendarEvent | None:
-        model = {
-            ReminderTarget.TASK: Task,
-            ReminderTarget.DEADLINE: Task,
-            ReminderTarget.WORK_SESSION: WorkSession,
-            ReminderTarget.EVENT: CalendarEvent,
-        }[ReminderTarget(target_type)]
+        model = _TARGET_MODEL[ReminderTarget(target_type)]
+        if (model, target_id) in self._cache:
+            return self._cache[(model, target_id)]
         return self.get_scoped(model, target_id)
 
     def _finished(self, rem: Reminder, target: Any) -> bool:
@@ -68,7 +77,7 @@ class ReminderService(BaseService):
     def title_of(self, rem: Reminder) -> str | None:
         target = self._target(rem.target_type, rem.target_id)
         if isinstance(target, WorkSession):
-            task = self.get_scoped(Task, target.task_id)
+            task = self._cache.get((Task, target.task_id)) or self.get_scoped(Task, target.task_id)
             return task.title if task else None
         return getattr(target, "title", None)
 
@@ -149,15 +158,42 @@ class ReminderService(BaseService):
         Excluded: dismissed reminders (except those on recurring events, which roll to the next
         occurrence), reminders whose item is completed or canceled, and reminders whose item or
         anchor no longer exists. A snoozed reminder becomes due again at ``snoozed_until``.
+
+        Candidates are narrowed in SQL (status, absolute and snooze times), their targets are
+        loaded in batches (no per-reminder queries), and at most ``PER_TARGET_CAP`` reminders of
+        one item are considered; ``self.truncated`` reports whether any cap was hit.
         """
+        self.truncated = False
+        absolute_ok = or_(Reminder.remind_at.is_(None), Reminder.remind_at <= until)
+        snooze_ok = or_(Reminder.status != ReminderStatus.SNOOZED, Reminder.snoozed_until <= until)
+        not_dismissed = or_(
+            Reminder.status != ReminderStatus.DISMISSED,
+            Reminder.target_type == ReminderTarget.EVENT,  # recurring events roll forward
+        )
         rows = self.s.scalars(
             select(Reminder)
-            .where(Reminder.workspace_id == self.ctx.workspace_id)
+            .where(
+                Reminder.workspace_id == self.ctx.workspace_id, not_dismissed, absolute_ok,
+                snooze_ok,
+            )
             .order_by(Reminder.created_at, Reminder.id)
-            .limit(SCAN_LIMIT)
-        )
-        out: list[dict[str, Any]] = []
+            .limit(SCAN_LIMIT + 1)
+        ).all()  # fmt: skip
+        if len(rows) > SCAN_LIMIT:
+            self.truncated = True
+            rows = rows[:SCAN_LIMIT]
+        per_target: dict[tuple[str, str], int] = {}
+        kept: list[Reminder] = []
         for rem in rows:
+            key = (rem.target_type, rem.target_id)
+            per_target[key] = per_target.get(key, 0) + 1
+            if per_target[key] > PER_TARGET_CAP:
+                self.truncated = True
+                continue
+            kept.append(rem)
+        self._prefetch(kept)
+        out: list[dict[str, Any]] = []
+        for rem in kept:
             target = self._target(rem.target_type, rem.target_id)
             if target is None or self._finished(rem, target):
                 continue
@@ -178,7 +214,37 @@ class ReminderService(BaseService):
                 item["title"] = self.title_of(rem)
                 out.append(item)
         out.sort(key=lambda i: (i["due_at"], i["id"]))
+        if len(out) > limit:
+            self.truncated = True
         return out[:limit]
+
+    def _prefetch(self, rems: list[Reminder]) -> None:
+        """Load every target (and the tasks behind work sessions) with one query per table."""
+        ids: dict[type, set[str]] = {Task: set(), WorkSession: set(), CalendarEvent: set()}
+        for rem in rems:
+            model = _TARGET_MODEL[ReminderTarget(rem.target_type)]
+            ids[model].add(rem.target_id)
+        for model, wanted in ids.items():
+            self._load(model, wanted)
+        sessions = [self._cache[(WorkSession, i)] for i in ids[WorkSession]]
+        self._load(Task, {w.task_id for w in sessions if w is not None} - ids[Task])
+
+    def _load(self, model: type, wanted: set[str]) -> None:
+        wanted = {i for i in wanted if (model, i) not in self._cache}
+        found: set[str] = set()
+        ids = sorted(wanted)
+        for start in range(0, len(ids), 500):
+            chunk = ids[start : start + 500]
+            for obj in self.s.scalars(
+                select(model).where(
+                    model.workspace_id == self.ctx.workspace_id,  # type: ignore[attr-defined]
+                    model.id.in_(chunk),  # type: ignore[attr-defined]
+                )
+            ):
+                self._cache[(model, obj.id)] = obj
+                found.add(obj.id)
+        for missing in wanted - found:
+            self._cache[(model, missing)] = None
 
     # ---- commands ------------------------------------------------------------------------
     def _check_anchor(self, target_type: str, target: Any, offset: int | None) -> None:

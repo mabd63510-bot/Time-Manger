@@ -18,7 +18,8 @@ ZIP_PARTS = {
     "pptx": "ppt/presentation.xml",
 }
 MAX_ZIP_ENTRIES = 10_000
-MAX_ZIP_UNCOMPRESSED = 200 * 1024 * 1024
+MAX_ZIP_UNCOMPRESSED = 50 * 1024 * 1024
+MAX_ZIP_PART = 25 * 1024 * 1024
 MAX_ZIP_RATIO = 200  # compressed -> uncompressed, per entry above 1 MB
 
 
@@ -44,6 +45,8 @@ def _check_zip(data: bytes, kind: str) -> None:
             if total > MAX_ZIP_UNCOMPRESSED:
                 raise IngestError("archive_too_large", "The file expands to too much data.", 413)
             for i in infos:
+                if i.file_size > MAX_ZIP_PART:
+                    raise IngestError("archive_too_large", "A part of the file is too large.", 413)
                 if i.file_size > 1_048_576 and i.file_size > MAX_ZIP_RATIO * max(
                     i.compress_size, 1
                 ):

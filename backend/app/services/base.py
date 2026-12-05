@@ -7,22 +7,29 @@ from datetime import datetime
 from typing import Any, TypeVar
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import Boolean, Column, DateTime, Float, Integer, func, select
 from sqlalchemy.orm import Session
 
 from app.clock import Clock
 from app.db.models import AuditLog, Base, SyncRecord, new_id
+from app.db.types import UTCDateTime
 from app.domain.enums import Actor
 from app.domain.recurrence import get_zone
 
 M = TypeVar("M", bound=Base)
 
-# Free text is never copied into the audit log: only its length and a short hash are kept.
-FREE_TEXT_COLUMNS = {
-    "title", "description", "location", "display_name", "folder", "tags", "body", "name",
-    "filename", "text", "extracted_text", "proposed_payload", "evidence", "meta", "label",
-    "arguments", "summary", "targets",
-}  # fmt: skip
+# Audit snapshots use an ALLOW-LIST (finding #6 of the 2026-12-05 review). Only these are stored in
+# clear: primary/foreign keys, numbers, booleans, timestamps, and the string columns named
+# below, which hold enums, hashes or machine-generated values. Every other String/Text/JSON column
+# (present or future) is reduced to ``{"chars", "sha256"}``, so a new free-text column is safe by
+# default. Adding a name here needs a review; ``tests/test_audit_allowlist.py`` pins this set.
+SAFE_STRING_COLUMNS = frozenset({
+    "status", "kind", "priority", "classification", "adapter", "role", "channel", "target_type",
+    "week_start", "locale", "timezone", "preferred_time_of_day", "color_token", "error_code",
+    "processing_status", "resolved_entity", "tier", "work_start", "work_end", "mime", "sha256",
+    "content_hash", "recurrence_rule", "work_days", "actor", "origin", "target_id", "resolved_id",
+    "conversation_id", "entity_id", "device_id", "tool_call_id",
+})  # fmt: skip
 
 
 @dataclass
@@ -32,6 +39,7 @@ class Ctx:
     clock: Clock
     actor: Actor = Actor.USER
     device_id: str = "local"
+    tool_call_id: str | None = None  # set for ASTA tool executions; written to every audit row
     _tz: ZoneInfo | None = field(default=None, repr=False)
 
     @property
@@ -40,15 +48,28 @@ class Ctx:
 
 
 def redacted(value: Any) -> dict[str, Any]:
-    text = json.dumps(value, ensure_ascii=False) if isinstance(value, list) else str(value)
+    text = (
+        json.dumps(value, ensure_ascii=False, default=str)
+        if isinstance(value, list | dict)
+        else str(value)
+    )
     return {"chars": len(text), "sha256": hashlib.sha256(text.encode()).hexdigest()[:12]}
+
+
+def is_clear_column(col: Column[Any]) -> bool:
+    """True if the column's value may be stored in the audit log as-is."""
+    if isinstance(col.type, Integer | Float | Boolean | DateTime | UTCDateTime):
+        return True
+    key = col.key
+    # Foreign keys and primary keys are ids; ``external_id`` (a source's own identifier) is not.
+    return col.primary_key or bool(col.foreign_keys) or key in SAFE_STRING_COLUMNS
 
 
 def snapshot(obj: Base) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for col in obj.__table__.columns:
         value = getattr(obj, col.key)
-        if col.key in FREE_TEXT_COLUMNS and value is not None:
+        if value is not None and not is_clear_column(col):
             out[col.key] = redacted(value)
             continue
         out[col.key] = value.isoformat() if isinstance(value, datetime) else value
@@ -110,6 +131,7 @@ class BaseService:
             before=before,
             after=after,
             at=now,
+            tool_call_id=(self.ctx.tool_call_id or "")[:64] or None,
         )
         version = self.s.scalar(
             select(func.coalesce(func.max(SyncRecord.version), 0)).where(

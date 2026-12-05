@@ -47,8 +47,13 @@ def due_reminders(
 ) -> DueReminderList:
     """Reminders due at or before ``until`` (default: now), computed deterministically."""
     horizon = until or ctx.now
-    items = ReminderService(ctx).due(horizon, limit)
-    return DueReminderList(until=horizon, items=[DueReminderOut.model_validate(i) for i in items])
+    svc = ReminderService(ctx)
+    items = svc.due(horizon, limit)
+    return DueReminderList(
+        until=horizon,
+        items=[DueReminderOut.model_validate(i) for i in items],
+        truncated=svc.truncated,
+    )
 
 
 @router.post("", response_model=ReminderOut, status_code=201)

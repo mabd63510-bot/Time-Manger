@@ -5,7 +5,15 @@ from typing import Any
 
 from sqlalchemy import func, select, text
 
-from app.db.models import Document, InboxItem, SourceItem
+from app.db.models import (
+    CalendarEvent,
+    Document,
+    ImportJob,
+    InboxItem,
+    Note,
+    SourceItem,
+    Task,
+)
 from app.errors import NotFound
 from app.services.base import BaseService, snapshot
 from app.services.notes import fts_query
@@ -58,6 +66,33 @@ class DocumentService(BaseService):
             total or 0
         )
 
+    def _still_referenced(self, source_item_id: str) -> bool:
+        for model in (Note, Task, CalendarEvent):
+            if self.s.scalar(
+                select(model.id).where(model.source_item_id == source_item_id).limit(1)
+            ):
+                return True
+        return False
+
+    def _scrub_job(self, job_id: str | None) -> None:
+        """After the last document of an import job is gone, drop the file name and the file hash
+        the job still carries (the job row itself stays as a history entry)."""
+        job = self.s.get(ImportJob, job_id) if job_id else None
+        if job is None or (not job.label and not job.content_hash):
+            return
+        remaining = self.s.scalar(
+            select(func.count())
+            .select_from(Document)
+            .join(SourceItem, SourceItem.id == Document.source_item_id)
+            .where(SourceItem.job_id == job.id)
+        )
+        if remaining:
+            return
+        before = snapshot(job)
+        job.label, job.content_hash = "", ""
+        job.updated_at = self.ctx.now
+        self.record("update", "import_job", job.id, before, snapshot(job))
+
     def delete(self, doc_id: str) -> dict[str, Any]:
         """Delete a document with its provenance record and inbox proposals (tasks, events and
         notes already created from it are kept)."""
@@ -73,8 +108,20 @@ class DocumentService(BaseService):
         self.s.delete(doc)
         self.s.flush()
         if si is not None:
-            self.record("delete", "source_item", si.id, snapshot(si), None)
-            self.s.delete(si)
+            if self._still_referenced(si.id):
+                # A note/task/event created from this import keeps pointing at its provenance, so
+                # ASTA keeps treating it as untrusted. Only the identifying data is dropped (the
+                # tombstone hash also lets the file be imported again).
+                before = snapshot(si)
+                si.title, si.external_id, si.meta, si.text = "", None, {}, ""
+                si.content_hash = f"deleted:{si.id}"
+                si.processing_status = "document_deleted"
+                self.record("update", "source_item", si.id, before, snapshot(si))
+            else:
+                self.record("delete", "source_item", si.id, snapshot(si), None)
+                self.s.delete(si)
+            self.s.flush()
+            self._scrub_job(si.job_id)
         self.s.commit()
         self.checkpoint()
         return removed

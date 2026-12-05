@@ -33,10 +33,14 @@ def alembic_config() -> Config:
     return cfg
 
 
-def _fk_pragma(conn: Connection, value: str) -> None:
+def _fk_pragma(conn: Connection, value: str) -> int:
+    """Set ``PRAGMA foreign_keys`` and return the value SQLite reports back."""
     cur = conn.connection.cursor()  # DBAPI level: does not start a SQLAlchemy transaction
     cur.execute(f"PRAGMA foreign_keys={value}")
+    cur.execute("PRAGMA foreign_keys")
+    row = cur.fetchone()
     cur.close()
+    return int(row[0]) if row else -1
 
 
 def _migrate(engine: Engine, action: str, revision: str) -> None:
@@ -48,7 +52,10 @@ def _migrate(engine: Engine, action: str, revision: str) -> None:
     """
     cfg = alembic_config()
     with engine.connect() as conn:
-        _fk_pragma(conn, "OFF")  # a no-op inside a transaction, so set it before anything else
+        # A no-op inside a transaction, so set it before anything else; SQLite silently ignores
+        # it in that case, so read it back and refuse to migrate with enforcement still on.
+        if _fk_pragma(conn, "OFF") != 0:
+            raise RuntimeError("Could not disable foreign key enforcement for the migration.")
         try:
             with conn.begin():
                 cfg.attributes["connection"] = conn

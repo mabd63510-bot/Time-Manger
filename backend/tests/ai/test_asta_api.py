@@ -361,3 +361,35 @@ def test_long_texts_are_chunked_with_overlap_and_cover_everything():
     joined = "".join(chunks)
     assert all(line in joined for line in lines)  # nothing is lost between chunks
     assert chunk_text("short") == ["short"]
+
+
+def test_extract_worker_holds_the_lock_and_force_reruns(settings, clock):
+    with make(settings, clock, reply(_proposals()), reply(_proposals())) as c:
+        job = _import(c)
+        lock = c.app.state.asta.extract_lock
+        assert lock.acquire(blocking=False)  # another extraction is running
+        try:
+            r = c.post(f"{P}/inbox/extract/{job}")
+            assert r.status_code == 409 and r.json()["error"]["code"] == "extraction_in_progress"
+        finally:
+            lock.release()
+        first = c.post(f"{P}/inbox/extract/{job}").json()
+        assert first["items_processed"] == 1
+        assert not lock.locked()  # released by the worker, not left held
+        assert c.post(f"{P}/inbox/extract/{job}").json()["items_processed"] == 0
+        forced = c.post(f"{P}/inbox/extract/{job}", params={"force": "true"})
+        assert forced.status_code == 200 and forced.json()["items_processed"] == 1
+
+
+def test_confirmed_action_service_audit_row_carries_the_pending_id(settings, clock):
+    with make(settings, clock) as c:
+        t = mk_task(c, title="Quarterly essay")
+    call = ToolCall("update_task", {"task_id": t["id"], "priority": "urgent"})
+    with make(settings, clock, reply("", call), reply("Waiting.")) as c:
+        ev = chat(c, "make it urgent")
+        (pend,) = [e["pending"] for e in ev if e["type"] == "pending_confirmation"]
+    with make(settings, clock) as c:
+        r = c.post(f"{P}/ai/pending/{pend['id']}/confirm", params=cv(pend))
+        assert r.json().get("status") == "executed", r.text
+        row = next(i for i in audit(c, actor="asta") if i["action"] == "task.update")
+        assert row["tool_call_id"] == pend["id"]
