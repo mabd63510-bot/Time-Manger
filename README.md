@@ -60,5 +60,51 @@ you organize your time with **ASTA**, a private, on-device personal assistant.
 
 ## Getting started
 
-Not available yet. Installation and development instructions will be added in Phase 1
-(see [docs/ROADMAP.md](docs/ROADMAP.md)).
+Development build for Windows (local web). Requirements: Node.js 26 LTS with pnpm 12, and
+[uv](https://docs.astral.sh/uv/) (it provides Python 3.13 for the backend).
+
+```powershell
+pnpm install
+uv sync --directory backend
+```
+
+Start the backend (binds to 127.0.0.1:8000 only) and the website in two terminals:
+
+```powershell
+pnpm api
+```
+
+```powershell
+pnpm dev
+```
+
+Then open http://127.0.0.1:5173. The data folder is `%LOCALAPPDATA%\TimeManger` (user-only access).
+The dev server injects the session token for you; nothing else may call the API.
+
+**AI is off by default** and the whole app works without it. To use local AI, install
+[Ollama](https://ollama.com), pull the models from [docs/AI_MODELS.md](docs/AI_MODELS.md)
+(`qwen3.5:4b-q4_K_M`, `bge-m3`) and start the backend with:
+
+```powershell
+$env:TM_AI_PROVIDER = "ollama"; pnpm api
+```
+
+**Voice input** uses whisper.cpp: set `TM_STT_PROVIDER = "whisper_cpp"` (and `TM_WHISPER_BIN` /
+`TM_WHISPER_MODEL_PATH` if the binary or model is not in the default place). Speech output uses
+the voices of your operating system.
+
+Checks:
+
+```powershell
+pnpm lint; pnpm typecheck; pnpm test; pnpm build
+```
+
+```powershell
+pnpm test:e2e
+```
+
+```powershell
+uv run --directory backend pytest -q
+```
+
+All settings use the `TM_` prefix (see `backend/app/config.py`); no `.env` file is read.
