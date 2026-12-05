@@ -34,6 +34,12 @@ MAX_HISTORY_CHARS = 4000
 MAX_TEXT_CHARS = 24000  # cap on the assistant's text per turn
 MAX_TURN_SECONDS = 240.0  # wall-clock deadline for one chat turn
 CONTEXT_MARGIN_TOKENS = 200
+TOOL_RESULT_OVERHEAD_TOKENS = 120  # envelope and untrusted-block delimiters around a result
+MIN_TOOL_RESULT_CHARS = 200  # a result smaller than this is not worth sending
+TOOL_RESULT_STUB = (
+    '{"status":"truncated","truncated":true,'
+    '"note":"The result did not fit in the context window and was left out."}'
+)
 
 
 @dataclass
@@ -108,7 +114,7 @@ class Orchestrator:
         """
         tainted = base_tainted or bool(turn.imported)
         system = SYSTEM_PROMPT + "\n" + context_block(self.now_fn(), self.timezone_fn())
-        avail = max(self._budget_tokens(system, turn.message), 256)
+        avail = self._budget_tokens(system, turn.message)  # no floor: never plan past num_ctx
         data: list[str] = []
         try:
             items = self.executor.services.memory.search(
@@ -123,8 +129,8 @@ class Orchestrator:
         except Exception:  # noqa: BLE001, S110  (memory is optional; never block the chat)
             pass
         if turn.imported:
-            share = max(int(avail * 0.6), 200)  # tokens for all imported text together
-            per_item_chars = max(300, min(12000, share * 3 // len(turn.imported)))
+            share = max(int(avail * 0.6), 0)  # tokens for all imported text together
+            per_item_chars = max(0, min(12000, share * 3 // len(turn.imported)))
             for i in turn.imported:
                 block = untrusted_block(i, limit=per_item_chars)
                 data.append(block)
@@ -160,6 +166,13 @@ class Orchestrator:
             self.conversations.mark_tainted(cid)
         registry = self.executor.registry
         defs = registry.definitions()
+        # Running prompt size (finding 1): tool results join the prompt inside the loop, so
+        # they are counted and shrunk here or Ollama would silently drop the oldest messages.
+        tools_tok = estimate_tokens(json.dumps([d.parameters for d in defs]))
+        out_tok = getattr(self.config, "num_predict_chat", 1024)
+        ctx_limit = self.config.num_ctx - out_tok - CONTEXT_MARGIN_TOKENS
+        used = tools_tok + sum(estimate_tokens(m.content) for m in messages)
+        tools_stopped = False
         calls_made = 0
         pending_ids: list[str] = []
         text_out: list[str] = []
@@ -177,7 +190,11 @@ class Orchestrator:
                 if self.monotonic() > deadline:
                     raise AIError(ErrorKind.TIMEOUT, "ASTA took too long and was stopped.")
                 last_step = step == self.max_steps - 1
-                offer = None if last_step or calls_made >= self.max_tool_calls else defs
+                offer = (
+                    None
+                    if last_step or calls_made >= self.max_tool_calls or tools_stopped
+                    else defs
+                )
                 result: ChatResult | None = None
                 stream = self.provider.stream_chat(
                     messages, model=self.config.chat_model, tools=offer, operation="asta_chat"
@@ -209,6 +226,10 @@ class Orchestrator:
                 if not result.tool_calls or offer is None:
                     break
                 messages.append(Message("assistant", result.content, result.tool_calls))
+                used += estimate_tokens(result.content) + sum(
+                    estimate_tokens(json.dumps(c.arguments, default=str)) + 10
+                    for c in result.tool_calls
+                )
                 for call in result.tool_calls:
                     outcome = self._one(call, calls_made, tainted, cid)
                     calls_made += 1
@@ -223,7 +244,18 @@ class Orchestrator:
                     if outcome.pending is not None:
                         pending_ids.append(outcome.pending.id)
                         yield {"type": "pending_confirmation", "pending": outcome.pending.public()}
-                    messages.append(Message("tool", outcome.for_model(), name=outcome.tool))
+                    room = ctx_limit - used - TOOL_RESULT_OVERHEAD_TOKENS
+                    if tools_stopped or room * 3 < MIN_TOOL_RESULT_CHARS:
+                        text = TOOL_RESULT_STUB  # no room: tell the model, stop offering tools
+                        tools_stopped = True
+                    else:
+                        text = outcome.for_model(max_chars=room * 3)
+                        if estimate_tokens(text) > ctx_limit - used:
+                            text, tools_stopped = TOOL_RESULT_STUB, True
+                    used += estimate_tokens(text)
+                    if ctx_limit - used < TOOL_RESULT_OVERHEAD_TOKENS + MIN_TOOL_RESULT_CHARS // 3:
+                        tools_stopped = True
+                    messages.append(Message("tool", text, name=outcome.tool))
         except AIError as exc:
             yield {
                 "type": "error",

@@ -332,13 +332,20 @@ def clean_detail(detail: dict[str, Any]) -> dict[str, Any]:
 
 class AuditAdapter(_Port):
     def record(
-        self, *, action: str, tool: str, tier: str, status: str, detail: dict[str, Any]
+        self,
+        *,
+        action: str,
+        tool: str,
+        tier: str,
+        status: str,
+        detail: dict[str, Any],
+        actor: str | None = None,  # user-driven memory edits are audited as the user
     ) -> None:
         with self.ctx() as c:
             svc = BaseService(c)
             svc.add(
                 AuditLog,
-                actor=str(Actor.ASTA),
+                actor=str(Actor(actor)) if actor else str(Actor.ASTA),
                 action=action[:60],
                 entity="asta_tool",
                 entity_id=tool[:36],

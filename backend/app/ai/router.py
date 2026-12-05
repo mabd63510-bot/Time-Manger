@@ -6,13 +6,14 @@ host guards apply to every route here (this router adds no auth of its own).
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -171,8 +172,12 @@ def build_ai(
         return {"items": items, "total": len(items)}
 
     @router.post("/pending/{pending_id}/confirm")
-    def confirm(pending_id: str) -> Any:
-        outcome = executor.confirm(pending_id)
+    def confirm(
+        pending_id: str, conversation_id: str | None = Query(default=None, max_length=64)
+    ) -> Any:
+        # A pending action bound to a conversation is confirmed only by that conversation
+        # (finding 9); a mismatch looks exactly like "not found" and consumes nothing.
+        outcome = executor.confirm(pending_id, conversation_id)
         if outcome is None:
             return _err(404, "not_found", "No such pending action (it may have expired).")
         body: dict[str, Any] = {"status": outcome.status, "tool": outcome.tool}
@@ -183,8 +188,10 @@ def build_ai(
         return body
 
     @router.post("/pending/{pending_id}/cancel")
-    def cancel(pending_id: str) -> Any:
-        if not executor.cancel(pending_id):
+    def cancel(
+        pending_id: str, conversation_id: str | None = Query(default=None, max_length=64)
+    ) -> Any:
+        if not executor.cancel(pending_id, conversation_id):
             return _err(404, "not_found", "No such pending action (it may have expired).")
         return {"status": "canceled"}
 
@@ -201,10 +208,29 @@ def build_ai(
             media = "application/json" if fmt == "json" else "text/markdown"
             return PlainTextResponse(store.export(fmt=fmt), media_type=media)
 
+        def audit_memory(status: str, detail: dict[str, Any]) -> None:
+            """Ids, kind and counts only: never memory text (finding 5)."""
+            audit = getattr(services, "audit", None)
+            if audit is None:
+                return
+            with contextlib.suppress(Exception):  # an audit hiccup must not undo the user's edit
+                audit.record(
+                    action=f"asta.memory.{status}",
+                    tool="memory",
+                    tier="user",
+                    status=status,
+                    detail=detail,
+                    actor="user",
+                )
+
         @router.patch("/memories/{memory_id}")
         def memory_patch(memory_id: str, body: MemoryPatch) -> Any:
             item = store.update(memory_id, text=body.text, metadata=body.metadata)
-            return item.model_dump() if item else _err(404, "not_found", "No such memory.")
+            if not item:
+                return _err(404, "not_found", "No such memory.")
+            fields = [f for f in ("text", "metadata") if getattr(body, f) is not None]
+            audit_memory("updated", {"memory_id": memory_id, "fields": fields})
+            return item.model_dump()
 
         @router.delete("/memories/{memory_id}")
         def memory_delete(memory_id: str, confirm: bool = False) -> Any:
@@ -212,13 +238,16 @@ def build_ai(
                 return _err(400, "confirmation_required", "Pass ?confirm=true to delete.")
             if not store.delete(memory_id):
                 return _err(404, "not_found", "No such memory.")
+            audit_memory("deleted", {"memory_id": memory_id})
             return {"status": "deleted"}
 
         @router.delete("/memories")
         def memory_delete_all(confirm: bool = False, kind: str | None = None) -> Any:
             if not confirm:
                 return _err(400, "confirmation_required", "Pass ?confirm=true to delete.")
-            return {"status": "deleted", "count": store.delete_all(kind=kind)}
+            count = store.delete_all(kind=kind)
+            audit_memory("deleted_all", {"count": count, "kind": kind})
+            return {"status": "deleted", "count": count}
 
     return AIRuntime(router, metered, sink, executor, orch)  # type: ignore[arg-type]
 

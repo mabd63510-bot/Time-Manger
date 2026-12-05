@@ -9,6 +9,9 @@ user's, through ``InboxService.approve``, which re-validates the payload.
 from __future__ import annotations
 
 import logging
+import threading
+import time as _time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from difflib import SequenceMatcher
@@ -32,6 +35,8 @@ from app.services.base import BaseService, Ctx, snapshot
 log = logging.getLogger("time_manger")
 CHUNK_OVERLAP = 300
 SIMILAR = 0.85
+MAX_JOB_CHUNKS = 40  # model calls for one job, however many items it holds
+MAX_JOB_SECONDS = 900.0  # wall-clock deadline for one job
 
 
 class AIUnavailable(AppError):
@@ -87,14 +92,39 @@ def _similar(a: str, b: str) -> bool:
 
 class InboxAIService(BaseService):
     def __init__(
-        self, ctx: Ctx, provider: AIProvider, config: AIConfig, *, max_chunks: int = 6
+        self,
+        ctx: Ctx,
+        provider: AIProvider,
+        config: AIConfig,
+        *,
+        max_chunks: int = 6,
+        max_job_chunks: int = MAX_JOB_CHUNKS,
+        max_job_seconds: float = MAX_JOB_SECONDS,
+        monotonic: Callable[[], float] = _time.monotonic,
+        lock: threading.Lock | None = None,
     ) -> None:
         super().__init__(ctx)
         ctx.actor = Actor.ASTA  # proposals made by the assistant are attributed to it
         self.provider, self.config, self.max_chunks = provider, config, max_chunks
+        self.max_job_chunks, self.max_job_seconds = max_job_chunks, max_job_seconds
+        self.monotonic = monotonic
+        self.lock = lock  # taken and released by the worker itself (finding 2)
 
     # ---- entry point ---------------------------------------------------------------------
-    def extract_job(self, job_id: str) -> ExtractionSummary:
+    def extract_job(self, job_id: str, *, force: bool = False) -> ExtractionSummary:
+        """Extract proposals for one job. Items already ``ai_extracted`` are skipped unless
+        ``force``; the whole job is capped by ``max_job_chunks`` and ``max_job_seconds``
+        (``truncated`` is set when either cap stops it). If a ``lock`` was given, the worker
+        holds it for exactly the duration of the work."""
+        if self.lock is not None and not self.lock.acquire(blocking=False):
+            raise Conflict("An extraction is already running.", code="extraction_in_progress")
+        try:
+            return self._extract_job(job_id, force)
+        finally:
+            if self.lock is not None:
+                self.lock.release()
+
+    def _extract_job(self, job_id: str, force: bool) -> ExtractionSummary:
         if self.provider.name == "none":
             raise AIOff("AI is turned off. Turn it on in Settings to extract with ASTA.")
         job = self.get_scoped(ImportJob, job_id)
@@ -114,7 +144,13 @@ class InboxAIService(BaseService):
             )
         )
         attempted = 0
+        deadline = self.monotonic() + self.max_job_seconds
+        stop = False
         for si in sources:
+            if stop:
+                break
+            if si.processing_status == "ai_extracted" and not force:
+                continue  # a re-run must not repeat finished work
             text, doc_id = self._text_of(si)
             if not text.strip():
                 continue  # calendar items and empty text have nothing to extract
@@ -124,6 +160,9 @@ class InboxAIService(BaseService):
                 chunks, out.truncated = chunks[: self.max_chunks], True
             existing = self._existing(si.id)
             for idx, chunk in enumerate(chunks):
+                if out.chunks >= self.max_job_chunks or self.monotonic() > deadline:
+                    out.truncated = stop = True
+                    break
                 attempted += 1
                 out.chunks += 1
                 res = extract_proposals(
@@ -141,7 +180,8 @@ class InboxAIService(BaseService):
                 out.dropped += res.dropped
                 for p in res.proposals:
                     self._add(si, doc_id, p, idx, today, existing, out)
-            si.processing_status = "ai_extracted"
+            if not stop:  # a cut-short item stays unmarked so a later run can finish it
+                si.processing_status = "ai_extracted"
             self.s.commit()
         if attempted and out.errors == attempted:
             raise AIUnavailable("ASTA could not read the text (is the local model running?).")
@@ -294,15 +334,15 @@ class InboxAIService(BaseService):
 def run_auto_extract(state: Any, provider: AIProvider, config: AIConfig, job_id: str) -> None:
     """Background run after an import (``TM_AI_AUTO_EXTRACT``); never raises."""
     runtime = state.asta
-    if not runtime.extract_lock.acquire(blocking=False):
-        return  # one extraction at a time
     try:
         with Session(state.engine, expire_on_commit=False) as s:
             ctx = Ctx(s, state.workspace_id, state.clock)
             InboxAIService(
-                ctx, provider, config, max_chunks=state.settings.ai_extract_max_chunks
+                ctx,
+                provider,
+                config,
+                max_chunks=state.settings.ai_extract_max_chunks,
+                lock=runtime.extract_lock,  # one extraction at a time; Conflict if busy
             ).extract_job(job_id)
     except Exception as exc:  # noqa: BLE001  (background work reports nothing to the user)
         log.warning("Automatic extraction failed: %s", type(exc).__name__)
-    finally:
-        runtime.extract_lock.release()

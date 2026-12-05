@@ -14,6 +14,7 @@ The store owns two tables, ``ai_memory_items`` and ``ai_memory_fts``, created by
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import re
@@ -322,7 +323,14 @@ class SqliteMemoryStore:
             self._conn.execute("DELETE FROM ai_memory_fts WHERE rowid = ?", (row["rowid"],))
             self._conn.execute("DELETE FROM ai_memory_items WHERE id = ?", (memory_id,))
             self._conn.commit()
+            self._checkpoint()
         return True
+
+    def _checkpoint(self) -> None:
+        """Fold the WAL into the database file and truncate it so deleted text does not linger
+        in ``-wal`` (finding 6). Best effort: another reader may keep the checkpoint partial."""
+        with contextlib.suppress(sqlite3.Error):
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
 
     def delete_all(self, *, kind: str | None = None) -> int:
         with self._lock:
@@ -335,6 +343,7 @@ class SqliteMemoryStore:
                 self._conn.execute("DELETE FROM ai_memory_fts WHERE rowid = ?", (rid,))
             self._conn.execute(f"DELETE FROM ai_memory_items {where}", params)
             self._conn.commit()
+            self._checkpoint()
         return len(ids)
 
     def count(self, *, kind: str | None = None) -> int:

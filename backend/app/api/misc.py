@@ -31,7 +31,9 @@ router = APIRouter()
 def get_health(ctx: CtxDep, request: Request) -> HealthOut:
     ctx.s.connection()  # fails (500) if the database is unreachable
     asta = getattr(request.app.state, "asta", None)
-    ai = asta.health_label() if asta is not None else "not_connected"
+    # Unauthenticated: a static value from configuration, never a live probe of Ollama.
+    # The live state (reachable, models installed) is in the authenticated GET /ai/status.
+    ai = "connected" if asta is not None and asta.enabled else "not_connected"
     return HealthOut(status="ok", version=__version__, ai=ai, database="ok")  # type: ignore[arg-type]
 
 

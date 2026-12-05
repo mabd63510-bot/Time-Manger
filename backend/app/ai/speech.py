@@ -68,6 +68,7 @@ class TTSProvider(Protocol):
 class WavInfo:
     seconds: float
     data_bytes: int
+    data_offset: int  # where the PCM samples start (not always 44: LIST/fact chunks shift it)
 
 
 def validate_wav(data: bytes, *, max_bytes: int, max_seconds: float) -> WavInfo:
@@ -79,7 +80,7 @@ def validate_wav(data: bytes, *, max_bytes: int, max_seconds: float) -> WavInfo:
     riff_size = struct.unpack_from("<I", data, 4)[0]
     if riff_size + 8 > len(data):
         raise SpeechError("invalid_audio", "The WAV file is truncated.", 415)
-    pos, fmt, data_len = 12, None, None
+    pos, fmt, data_len, data_off = 12, None, None, 0
     while pos + 8 <= len(data):
         cid = data[pos : pos + 4]
         size = struct.unpack_from("<I", data, pos + 4)[0]
@@ -91,7 +92,7 @@ def validate_wav(data: bytes, *, max_bytes: int, max_seconds: float) -> WavInfo:
                 raise SpeechError("invalid_audio", "The WAV format chunk is too short.", 415)
             fmt = struct.unpack_from("<HHIIHH", data, body)
         elif cid == b"data":
-            data_len = size
+            data_len, data_off = size, body
             break
         pos = body + size + (size & 1)  # chunks are word aligned
     if fmt is None or data_len is None:
@@ -106,16 +107,21 @@ def validate_wav(data: bytes, *, max_bytes: int, max_seconds: float) -> WavInfo:
     seconds = data_len / (SAMPLE_RATE * 2)
     if seconds > max_seconds:
         raise SpeechError("audio_too_long", f"Audio is longer than {max_seconds:g} seconds.", 422)
-    return WavInfo(seconds=seconds, data_bytes=data_len)
+    return WavInfo(seconds=seconds, data_bytes=data_len, data_offset=data_off)
 
 
 SILENCE_PEAK = 200  # of 32768: below this the clip is silence (whisper invents text there)
 
 
-def is_silent(data: bytes) -> bool:
-    """True if a validated 16-bit PCM WAV contains no audible signal (peak below a threshold)."""
+def is_silent(data: bytes, info: WavInfo | None = None) -> bool:
+    """True if a 16-bit PCM WAV contains no audible signal (peak below a threshold).
+
+    The samples are read at the offset the chunk parser found (``info``); without ``info`` the
+    file is parsed here first, so a non-canonical header can never point at the wrong bytes."""
+    if info is None:
+        info = validate_wav(data, max_bytes=len(data), max_seconds=float("inf"))
     pcm = array("h")
-    body = data[44:] if data[36:40] == b"data" else data[data.find(b"data") + 8 :]
+    body = data[info.data_offset : info.data_offset + info.data_bytes]
     pcm.frombytes(body[: len(body) - len(body) % 2])
     if sys.byteorder == "big":
         pcm.byteswap()
@@ -132,11 +138,15 @@ def clean_transcript(raw: str) -> str:
 class NoneSTT:
     name = "none"
 
+    def __init__(self, reason: str | None = None) -> None:
+        self.reason = reason  # a fixed message, for example why whisper.cpp was refused
+
     def transcribe(self, audio: bytes, *, language: str | None = None) -> str:
         raise SpeechError("stt_off", "Speech recognition is not configured.", 409)
 
     def status(self) -> dict[str, object]:
-        return {"provider": "none", "available": False, "detail": "Speech recognition is off."}
+        detail = self.reason or "Speech recognition is off."
+        return {"provider": "none", "available": False, "detail": detail}
 
 
 class ClientTTS:
@@ -146,6 +156,38 @@ class ClientTTS:
 
     def synthesize(self, text: str, *, language: str | None = None) -> bytes:
         raise SpeechError("tts_is_client_side", "Speech output is done in the browser.", 409)
+
+
+class SpeechConfigError(ValueError):
+    """The configured whisper.cpp paths are not safe to run (finding 7)."""
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    try:
+        path.relative_to(folder)
+    except ValueError:
+        return False
+    return True
+
+
+def validate_whisper_paths(
+    binary: Path, model: Path, *, protected_dir: Path, windows: bool | None = None
+) -> tuple[Path, Path]:
+    """Both paths absolute, the binary a real ``.exe`` on Windows (a ``.bat``/``.cmd`` would be
+    run through cmd.exe), the model a ``.bin`` file, and neither inside ``protected_dir`` (the
+    data directory, where user files and temp audio live). Returns the resolved paths."""
+    windows = (os.name == "nt") if windows is None else windows
+    for label, p in (("binary", binary), ("model", model)):
+        if not Path(p).is_absolute():
+            raise SpeechConfigError(f"The whisper {label} path must be absolute.")
+    b, m, guard = Path(binary).resolve(), Path(model).resolve(), Path(protected_dir).resolve()
+    if windows and b.suffix.lower() != ".exe":
+        raise SpeechConfigError("The whisper binary must be an .exe file.")
+    if m.suffix.lower() != ".bin":
+        raise SpeechConfigError("The whisper model must be a .bin file.")
+    if _inside(b, guard) or _inside(m, guard):
+        raise SpeechConfigError("The whisper binary and model must be outside the data folder.")
+    return b, m
 
 
 class WhisperCppSTT:
@@ -162,8 +204,10 @@ class WhisperCppSTT:
         max_seconds: float = 120.0,
         threads: int = 4,
         skip_silence: bool = True,
+        data_dir: Path | None = None,
     ) -> None:
         self.skip_silence = skip_silence
+        binary, model = validate_whisper_paths(binary, model, protected_dir=data_dir or work_dir)
         self.binary, self.model, self.work_dir = binary, model, work_dir
         self.timeout_s, self.max_bytes, self.max_seconds = timeout_s, max_bytes, max_seconds
         self.threads = threads
@@ -199,8 +243,8 @@ class WhisperCppSTT:
         lang = (language or "auto").lower()
         if lang not in LANGUAGES:  # also keeps the value out of the argument list unless safe
             raise SpeechError("unsupported_language", "Language must be auto, en, he or ar.", 422)
-        validate_wav(audio, max_bytes=self.max_bytes, max_seconds=self.max_seconds)
-        if self.skip_silence and is_silent(audio):
+        info = validate_wav(audio, max_bytes=self.max_bytes, max_seconds=self.max_seconds)
+        if self.skip_silence and is_silent(audio, info):
             return ""  # whisper hallucinates words on silence; there is nothing to transcribe
         if not (self.binary.is_file() and self.model.is_file()):
             raise SpeechError("stt_not_installed", "whisper.cpp or its model was not found.", 503)

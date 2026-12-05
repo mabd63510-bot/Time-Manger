@@ -17,7 +17,9 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import uuid
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -233,6 +235,9 @@ def needs_confirmation(tool: Tool, *, tainted: bool) -> str | None:
 
 
 # --- pending confirmations -------------------------------------------------------------------
+ANY_CONVERSATION: Any = object()  # "do not check the conversation" (internal callers only)
+
+
 class PendingQueueFull(Exception):
     """Too many unconfirmed actions; nothing is evicted silently."""
 
@@ -280,12 +285,20 @@ class PendingStore(Protocol):
         targets: tuple[str, ...] = (),
     ) -> PendingAction: ...
 
-    def pop(self, pending_id: str) -> PendingAction | None: ...
+    def pop(
+        self, pending_id: str, *, conversation_id: Any = ANY_CONVERSATION
+    ) -> PendingAction | None: ...
 
     def list(self) -> list[PendingAction]: ...
 
 
 MAX_PENDING_PER_CONVERSATION = 10
+MAX_TOOL_CALLS_PER_MINUTE = 30  # per conversation, across turns (finding 9)
+
+
+def conversation_matches(p_conv: str | None, asked: Any) -> bool:
+    """A pending action bound to a conversation may only be taken by that conversation."""
+    return asked is ANY_CONVERSATION or p_conv is None or p_conv == asked
 
 
 class InMemoryPendingStore:
@@ -342,10 +355,15 @@ class InMemoryPendingStore:
             self._items[p.id] = p
             return p
 
-    def pop(self, pending_id: str) -> PendingAction | None:
+    def pop(
+        self, pending_id: str, *, conversation_id: Any = ANY_CONVERSATION
+    ) -> PendingAction | None:
         with self._lock:
             self._purge(datetime.now(UTC))
-            return self._items.pop(pending_id, None)
+            p = self._items.get(pending_id)
+            if p is None or not conversation_matches(p.conversation_id, conversation_id):
+                return None  # a mismatch does not consume the pending action
+            return self._items.pop(pending_id)
 
     def list(self) -> list[PendingAction]:
         with self._lock:
@@ -361,6 +379,7 @@ class ExecContext:
     tainted: bool
     confirmed: bool = False
     conversation_id: str | None = None
+    pending_id: str | None = None  # links a confirmed execution to its pending row (finding 4)
 
 
 # Fixed, user-safe messages by error code. Service exception text is never forwarded: it can
@@ -398,8 +417,12 @@ class ToolOutcome:
     error_message: str | None = None
     untrusted: bool = False
 
-    def for_model(self) -> str:
-        """JSON string handed back to the model (truncated; stored text is a delimited block)."""
+    def for_model(self, max_chars: int | None = None) -> str:
+        """JSON string handed back to the model (truncated; stored text is a delimited block).
+
+        ``max_chars`` lets the orchestrator shrink a result so the prompt still fits the
+        context window (finding 1); the result is never longer than ``MAX_RESULT_CHARS``."""
+        cap = MAX_RESULT_CHARS if max_chars is None else max(0, min(MAX_RESULT_CHARS, max_chars))
         if self.status == "pending_confirmation":
             body: dict[str, Any] = {
                 "status": "pending_confirmation",
@@ -410,9 +433,9 @@ class ToolOutcome:
         else:
             body = {"status": "ok", "result": to_jsonable(self.result)}
         text = json.dumps(body, ensure_ascii=False, default=str)
-        if len(text) > MAX_RESULT_CHARS:
+        if len(text) > cap:
             text = json.dumps(
-                {"status": body["status"], "truncated": True, "partial": text[:MAX_RESULT_CHARS]},
+                {"status": body["status"], "truncated": True, "partial": text[:cap]},
                 ensure_ascii=False,
             )
         if self.untrusted and self.status == "executed":
@@ -444,6 +467,24 @@ class ToolExecutor:
         self.registry = registry
         self.services = services
         self.pending = pending
+        self.max_calls_per_minute = MAX_TOOL_CALLS_PER_MINUTE
+        self._recent: dict[str, deque[float]] = {}
+        self._rate_lock = threading.Lock()
+
+    def _rate_limited(self, conversation_id: str | None) -> bool:
+        """Sliding one-minute window per conversation; counts every attempted call."""
+        key = conversation_id or "-"
+        now = time.monotonic()
+        with self._rate_lock:
+            if len(self._recent) > 1000:  # forget conversations that have gone quiet
+                self._recent = {k: v for k, v in self._recent.items() if v and now - v[-1] < 60}
+            q = self._recent.setdefault(key, deque())
+            while q and now - q[0] >= 60:
+                q.popleft()
+            if len(q) >= self.max_calls_per_minute:
+                return True
+            q.append(now)
+            return False
 
     def _audit(self, tool: Tool | None, name: str, status: str, detail: dict[str, Any]) -> None:
         audit = getattr(self.services, "audit", None)
@@ -470,6 +511,14 @@ class ToolExecutor:
     def run(
         self, call: ToolCall, *, tainted: bool, conversation_id: str | None = None
     ) -> ToolOutcome:
+        if self._rate_limited(conversation_id):
+            self._audit(None, "unknown", "rejected", {"reason": "rate_limited"})
+            return ToolOutcome(
+                "error",
+                "unknown",
+                error_code="rate_limited",
+                error_message="Too many tool calls in a short time. Try again in a minute.",
+            )
         tool = self.registry.get(call.name)
         if tool is None:
             self._audit(None, "unknown", "rejected", {"reason": "unknown_tool"})
@@ -536,18 +585,23 @@ class ToolExecutor:
             )
         except Exception as exc:  # noqa: BLE001  (service errors are reported, never raised to the model)
             code, msg = safe_error(exc)
-            self._audit(tool, tool.name, "failed", {"code": code, "confirmed": ctx.confirmed})
+            detail: dict[str, Any] = {"code": code, "confirmed": ctx.confirmed}
+            if ctx.pending_id:
+                detail["pending_id"] = ctx.pending_id
+            self._audit(tool, tool.name, "failed", detail)
             return ToolOutcome("error", tool.name, error_code=code, error_message=msg)
-        self._audit(
-            tool,
-            tool.name,
-            "executed",
-            {"confirmed": ctx.confirmed, "fields": sorted(_json_args(args))},
-        )
+        detail = {"confirmed": ctx.confirmed, "fields": sorted(_json_args(args))}
+        if ctx.pending_id:
+            detail["pending_id"] = ctx.pending_id
+        self._audit(tool, tool.name, "executed", detail)
         return ToolOutcome("executed", tool.name, result=result, untrusted=tool.returns_untrusted)
 
-    def confirm(self, pending_id: str) -> ToolOutcome | None:
-        p = self.pending.pop(pending_id)
+    def confirm(
+        self, pending_id: str, conversation_id: Any = ANY_CONVERSATION
+    ) -> ToolOutcome | None:
+        """Run a confirmed action. The HTTP router always passes the caller's conversation id;
+        a pending action bound to another conversation is not found (and not consumed)."""
+        p = self.pending.pop(pending_id, conversation_id=conversation_id)
         if p is None:
             return None
         tool = self.registry.get(p.tool)
@@ -570,11 +624,16 @@ class ToolExecutor:
         return self._execute(
             tool,
             args,
-            ExecContext(tainted=tainted, confirmed=True, conversation_id=p.conversation_id),
+            ExecContext(
+                tainted=tainted,
+                confirmed=True,
+                conversation_id=p.conversation_id,
+                pending_id=p.id,
+            ),
         )
 
-    def cancel(self, pending_id: str) -> bool:
-        p = self.pending.pop(pending_id)
+    def cancel(self, pending_id: str, conversation_id: Any = ANY_CONVERSATION) -> bool:
+        p = self.pending.pop(pending_id, conversation_id=conversation_id)
         if p is None:
             return False
         tool = self.registry.get(p.tool)
@@ -760,8 +819,11 @@ def build_default_registry() -> ToolRegistry:
                 category=a.category,
             ),
             lambda a: (
-                f"Create {a.kind} '{a.title}'"
+                f"Create {a.kind} {_q(a.title)}"
                 + (f" due {a.deadline_at.isoformat()}" if a.deadline_at else "")
+                + f", priority {a.priority}"
+                + (f", category {_q(a.category, 60)}" if a.category else "")
+                + (f", description {_q(a.description, 200)}" if a.description else "")
             ),
         )
     )
@@ -774,7 +836,12 @@ def build_default_registry() -> ToolRegistry:
             lambda s, a: s.notes.create_note(
                 title=a.title, body=a.body, folder=a.folder, tags=a.tags
             ),
-            lambda a: f"Create note '{a.title}'",
+            lambda a: (
+                f"Create note {_q(a.title)}"
+                + (f" in folder {_q(a.folder, 80)}" if a.folder else "")
+                + (f" with tags {', '.join(_q(t, 40) for t in a.tags)}" if a.tags else "")
+                + (f", body {_q(a.body, 300)} ({len(a.body)} characters)" if a.body else "")
+            ),
         )
     )
     r.register(
@@ -848,6 +915,8 @@ def build_default_registry() -> ToolRegistry:
             ),
             lambda a: (
                 f"Create event {_q(a.title)}: {a.start_at.isoformat()} to {a.end_at.isoformat()}"
+                + (f" at {_q(a.location, 200)}" if a.location else "")
+                + (", fixed (cannot be moved by scheduling)" if a.is_fixed else ", flexible")
             ),
         )
     )

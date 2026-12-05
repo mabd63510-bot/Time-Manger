@@ -12,7 +12,13 @@ from app.ai.config import AIConfig
 from app.ai.metrics import MeteredProvider
 from app.ai.providers import AIProvider, create_provider
 from app.ai.router import AIRuntime, build_ai
-from app.ai.speech import ClientTTS, NoneSTT, STTProvider, WhisperCppSTT
+from app.ai.speech import (
+    ClientTTS,
+    NoneSTT,
+    SpeechConfigError,
+    STTProvider,
+    WhisperCppSTT,
+)
 from app.asta.adapter import AppAstaServices, LazyMemoryStore
 from app.asta.stores import SqlConversationStore, SqlMetricsSink, SqlPendingStore
 from app.config import Settings
@@ -74,15 +80,19 @@ class AstaRuntime:
 
 def build_stt(settings: Settings) -> STTProvider:
     if settings.stt_provider == "whisper_cpp":
-        stt = WhisperCppSTT(
-            settings.whisper_bin_path,
-            settings.whisper_model_file,
-            settings.stt_tmp_dir,
-            timeout_s=settings.stt_timeout_seconds,
-            max_bytes=settings.stt_max_bytes,
-            max_seconds=settings.stt_max_seconds,
-            threads=settings.stt_threads,
-        )
+        try:
+            stt = WhisperCppSTT(
+                settings.whisper_bin_path,
+                settings.whisper_model_file,
+                settings.stt_tmp_dir,
+                timeout_s=settings.stt_timeout_seconds,
+                max_bytes=settings.stt_max_bytes,
+                max_seconds=settings.stt_max_seconds,
+                threads=settings.stt_threads,
+                data_dir=settings.data_dir,
+            )
+        except SpeechConfigError as exc:  # unsafe paths: speech stays off, the app still starts
+            return NoneSTT(reason=str(exc))
         stt.sweep_stale(0)  # nothing from an earlier run is needed
         return stt
     return NoneSTT()

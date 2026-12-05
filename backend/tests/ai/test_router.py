@@ -48,21 +48,23 @@ def test_chat_pending_confirm_flow_executes_only_after_confirm():
     call = ToolCall("delete_task", {"task_id": TASK_ID})
     c, s, _ = make(reply("", call), reply("Needs your confirmation."))
     ev = sse(c.post("/api/v1/ai/chat", json={"message": "delete it"}))
-    pid = next(d["pending"]["id"] for e, d in ev if e == "pending_confirmation")
+    pend = next(d["pending"] for e, d in ev if e == "pending_confirmation")
+    pid, q = pend["id"], {"conversation_id": pend["conversation_id"]}
     assert s.names == []
     assert c.get("/api/v1/ai/pending").json()["total"] == 1
-    r = c.post(f"/api/v1/ai/pending/{pid}/confirm")
+    r = c.post(f"/api/v1/ai/pending/{pid}/confirm", params=q)
     assert r.json()["status"] == "executed" and s.names == ["tasks.delete_task"]
-    assert c.post(f"/api/v1/ai/pending/{pid}/confirm").status_code == 404
+    assert c.post(f"/api/v1/ai/pending/{pid}/confirm", params=q).status_code == 404
 
 
 def test_cancel_pending():
     call = ToolCall("delete_task", {"task_id": TASK_ID})
     c, s, _ = make(reply("", call), reply("ok"))
     ev = sse(c.post("/api/v1/ai/chat", json={"message": "delete it"}))
-    pid = next(d["pending"]["id"] for e, d in ev if e == "pending_confirmation")
-    assert c.post(f"/api/v1/ai/pending/{pid}/cancel").json() == {"status": "canceled"}
-    assert c.post(f"/api/v1/ai/pending/{pid}/cancel").status_code == 404
+    pend = next(d["pending"] for e, d in ev if e == "pending_confirmation")
+    pid, q = pend["id"], {"conversation_id": pend["conversation_id"]}
+    assert c.post(f"/api/v1/ai/pending/{pid}/cancel", params=q).json() == {"status": "canceled"}
+    assert c.post(f"/api/v1/ai/pending/{pid}/cancel", params=q).status_code == 404
     assert s.names == []
 
 

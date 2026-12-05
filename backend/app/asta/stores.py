@@ -13,7 +13,14 @@ from sqlalchemy.orm import Session
 
 from app.ai.conversations import ConversationState
 from app.ai.metrics import AIMetric
-from app.ai.tools import MAX_PENDING_PER_CONVERSATION, PendingAction, PendingQueueFull, Tool
+from app.ai.tools import (
+    ANY_CONVERSATION,
+    MAX_PENDING_PER_CONVERSATION,
+    PendingAction,
+    PendingQueueFull,
+    Tool,
+    conversation_matches,
+)
 from app.clock import Clock
 from app.db.models import AiConversation, AiMetricRow, AiPendingAction, new_id
 
@@ -110,12 +117,19 @@ class SqlPendingStore:
             s.commit()
             return self._action(row)
 
-    def pop(self, pending_id: str) -> PendingAction | None:
+    def pop(
+        self, pending_id: str, *, conversation_id: Any = ANY_CONVERSATION
+    ) -> PendingAction | None:
         now = self.clock.now()
         with Session(self.engine, expire_on_commit=False) as s:
             self._purge(s, now)
             row = s.get(AiPendingAction, pending_id)
-            if row is None or row.workspace_id != self._ws():
+            if (
+                row is None
+                or row.workspace_id != self._ws()
+                # bound to another conversation: not found, and not consumed (finding 9)
+                or not conversation_matches(row.conversation_id, conversation_id)
+            ):
                 s.commit()
                 return None
             action = self._action(row)

@@ -39,6 +39,11 @@ def chat(c: TestClient, message: str, **body):
     return out
 
 
+def cv(pending):
+    """Confirm/cancel must name the pending action's conversation (finding 9)."""
+    return {"conversation_id": pending["conversation_id"]}
+
+
 def audit(c, **params):
     return c.get(f"{P}/audit", params={"limit": 200, **params}).json()["items"]
 
@@ -69,14 +74,18 @@ def test_health_reflects_provider_health(settings, clock):
         def health(self):
             return ProviderHealth("ollama", True, "ok", (ModelInfo("other", 1),))
 
-    for prov, label in (
-        (Down(), "unreachable"),
-        (Ready(), "connected"),
-        (NoModel(), "model_missing"),
+    # /health is unauthenticated: a static value, no live probe (finding 8). The live state is
+    # in the authenticated /ai/status.
+    for prov, status_ok, missing in (
+        (Down(), False, []),
+        (Ready(), True, ["bge-m3"]),
+        (NoModel(), True, ["bge-m3", "qwen3.5:4b-q4_K_M"]),
     ):
         with make(settings, clock, provider=prov) as c:
             body = c.get(f"{P}/health").json()  # no token needed
-            assert body["ai"] == label and body["status"] == "ok"
+            assert body["ai"] == "connected" and body["status"] == "ok"
+            st = c.get(f"{P}/ai/status").json()
+            assert st["healthy"] is status_ok and st["missing_models"] == missing
 
 
 def test_settings_validate_provider_and_loopback_url(tmp_path):
@@ -118,10 +127,12 @@ def test_pending_action_survives_restart_confirms_once_and_expires(settings, clo
         assert c.get(f"{P}/tasks/{t['id']}").json()["priority"] == "medium"  # not executed yet
     with make(settings, clock) as c:  # the backend restarted: the confirmation is still there
         assert [p["id"] for p in c.get(f"{P}/ai/pending").json()["items"]] == [pend["id"]]
-        r = c.post(f"{P}/ai/pending/{pend['id']}/confirm")
-        assert r.json()["status"] == "executed"
+        r = c.post(f"{P}/ai/pending/{pend['id']}/confirm", params=cv(pend))
+        assert r.json().get("status") == "executed", r.text
         assert c.get(f"{P}/tasks/{t['id']}").json()["priority"] == "urgent"
-        assert c.post(f"{P}/ai/pending/{pend['id']}/confirm").status_code == 404  # single use
+        assert (
+            c.post(f"{P}/ai/pending/{pend['id']}/confirm", params=cv(pend)).status_code == 404
+        )  # single use
         row = next(i for i in audit(c, actor="asta") if i["action"] == "task.update")
         assert row["entity_id"] == t["id"]
     call2 = ToolCall("delete_task", {"task_id": t["id"]})
@@ -129,7 +140,9 @@ def test_pending_action_survives_restart_confirms_once_and_expires(settings, clo
         (p2,) = [e["pending"] for e in chat(c, "delete it") if e["type"] == "pending_confirmation"]
     clock.set(clock.now() + timedelta(minutes=16))
     with make(settings, clock) as c:
-        assert c.post(f"{P}/ai/pending/{p2['id']}/confirm").status_code == 404  # expired
+        assert (
+            c.post(f"{P}/ai/pending/{p2['id']}/confirm", params=cv(p2)).status_code == 404
+        )  # expired
         assert c.get(f"{P}/tasks/{t['id']}").status_code == 200
 
 
@@ -155,12 +168,15 @@ def test_fix8_bulk_move_deadlines_is_all_or_none_and_audits_each_task(settings, 
     good = ToolCall("bulk_move_deadlines", {"task_ids": [a["id"], b["id"]], "deadline_at": new})
     with make(settings, clock, reply("", bad), reply("w"), reply("", good), reply("w")) as c:
         (p1,) = [e["pending"] for e in chat(c, "move") if e["type"] == "pending_confirmation"]
-        r = c.post(f"{P}/ai/pending/{p1['id']}/confirm").json()
+        r = c.post(f"{P}/ai/pending/{p1['id']}/confirm", params=cv(p1)).json()
         assert r["status"] == "error" and r["error"]["code"] == "not_found"
         assert c.get(f"{P}/tasks/{a['id']}").json()["deadline_at"].startswith("2026-06-20")
         (p2,) = [e["pending"] for e in chat(c, "move both") if e["type"] == "pending_confirmation"]
         assert "A" in p2["targets"][0] and len(p2["targets"]) == 2
-        assert c.post(f"{P}/ai/pending/{p2['id']}/confirm").json()["status"] == "executed"
+        assert (
+            c.post(f"{P}/ai/pending/{p2['id']}/confirm", params=cv(p2)).json()["status"]
+            == "executed"
+        )
         for t in (a, b):
             assert c.get(f"{P}/tasks/{t['id']}").json()["deadline_at"].startswith("2026-07-01")
         updates = [i for i in audit(c, actor="asta") if i["action"] == "task.update"]
@@ -176,7 +192,7 @@ def test_asta_never_overrides_a_schedule_conflict(settings, clock):
     call = ToolCall("schedule_work_session", {"task_id": t["id"], **window})
     with make(settings, clock, reply("", call), reply("w")) as c:
         (p,) = [e["pending"] for e in chat(c, "schedule") if e["type"] == "pending_confirmation"]
-        r = c.post(f"{P}/ai/pending/{p['id']}/confirm").json()
+        r = c.post(f"{P}/ai/pending/{p['id']}/confirm", params=cv(p)).json()
         assert r["status"] == "error" and r["error"]["code"] == "schedule_conflict"
         assert "Lecture" not in json.dumps(r)  # fixed message, no stored text
         assert c.get(f"{P}/work-sessions").json() == []
@@ -208,10 +224,8 @@ def test_memory_metrics_and_data_management_cover_the_ai_tables(settings, clock)
         mid = mem["items"][0]["id"]
         assert c.delete(f"{P}/ai/memories/{mid}", params={"confirm": "true"}).status_code == 200
         assert c.get(f"{P}/ai/memories").json()["total"] == 0
-        assert (
-            c.post(f"{P}/data/restore", json={"backup_name": name, "confirm": True}).status_code
-            == 200
-        )
+        restored = c.post(f"{P}/data/restore", json={"backup_name": name, "confirm": True})
+        assert restored.status_code == 200, restored.text
         assert c.get(f"{P}/ai/memories").json()["total"] == 1
         assert c.get(f"{P}/ai/memories", params={"limit": 1}).json()["total"] == 1
 
@@ -295,8 +309,8 @@ def test_extract_adds_pending_review_items_with_evidence_and_dedupes(settings, c
         assert (
             c.get(f"{P}/tasks").json()["total"] == 0 and c.get(f"{P}/events").json()["total"] == 0
         )
-        again = c.post(f"{P}/inbox/extract/{job}").json()  # a second run adds nothing
-        assert again["proposals_created"] == 0 and again["duplicates"] >= 2
+        again = c.post(f"{P}/inbox/extract/{job}").json()  # a second run adds nothing (finding 2)
+        assert again["proposals_created"] == 0 and again["items_processed"] == 0
         assert c.get(f"{P}/inbox", params={"limit": 50}).json()["total"] == before + 1
         assert any(i["actor"] == "asta" and i["entity"] == "inbox_item" for i in audit(c))
         # only the user's approval turns it into data
