@@ -29,8 +29,12 @@ test("create a work session in the calendar: right status color, persists after 
   await page.getByRole("button", { name: "New work session" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Task").selectOption({ label: title });
-  await dialog.getByLabel("Start").fill(localInput(todayAtUtc(6), prefs.timezone));
-  await dialog.getByLabel("End").fill(localInput(todayAtUtc(7), prefs.timezone));
+  // A future slot after the fixed slots (06-18 UTC) other tests use: a session whose end has passed
+  // is shown as missed, not planned.
+  const futureStart = new Date(Math.max(Date.now() + 2 * 3600_000, todayAtUtc(19).getTime()));
+  futureStart.setUTCMinutes(0, 0, 0);
+  await dialog.getByLabel("Start").fill(localInput(futureStart, prefs.timezone));
+  await dialog.getByLabel("End").fill(localInput(new Date(futureStart.getTime() + 3600_000), prefs.timezone));
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 

@@ -1,7 +1,8 @@
 import type { PreferencesOut, PreferencesUpdate } from "@time-manger/contracts";
 import { Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
-import { CalendarClock, Palette, ShieldCheck } from "lucide-react";
+import { CalendarClock, Palette, Rocket, ShieldCheck } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Field, InlineError } from "../components/common";
 import { usePrefs } from "../data/prefs";
@@ -66,6 +67,8 @@ export function SettingsPage() {
             <p className="text-sm">{t("settings.themeText")}</p>
           </Card>
 
+          <SetupGuideCard />
+
           <Card className="space-y-2">
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck aria-hidden="true" className="size-5" />
@@ -93,6 +96,23 @@ export function SettingsPage() {
         </TabsContent>
       </Tabs>
     </div>
+  );
+}
+
+function SetupGuideCard() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  return (
+    <Card className="space-y-2">
+      <CardTitle className="flex items-center gap-2">
+        <Rocket aria-hidden="true" className="size-5" />
+        {t("onboarding.settings.title")}
+      </CardTitle>
+      <p className="text-sm">{t("onboarding.settings.text")}</p>
+      <Button variant="secondary" onClick={() => void navigate("/onboarding")}>
+        {t("onboarding.settings.rerun")}
+      </Button>
+    </Card>
   );
 }
 

@@ -43,12 +43,15 @@ import type {
   EventUpdate,
   FindIn,
   FindOut,
+  HardwareOut,
   NoteCreate,
   NoteList,
   NoteOut,
   NoteUpdate,
   PreferencesOut,
   PreferencesUpdate,
+  ProfileOut,
+  ProfileUpdate,
   Priority,
   SessionCreate,
   SessionOut,
@@ -230,6 +233,10 @@ export function createClient(options: ClientOptions = {}) {
       get: () => get<PreferencesOut>("/preferences"),
       update: (body: PreferencesUpdate) => patch<PreferencesOut>("/preferences", body),
     },
+    profile: {
+      get: () => get<ProfileOut>("/profile"),
+      update: (body: ProfileUpdate) => patch<ProfileOut>("/profile", body),
+    },
     categories: {
       list: () => get<CategoryOut[]>("/categories"),
       create: (body: CategoryCreate) => post<CategoryOut>("/categories", body),
@@ -249,6 +256,9 @@ export function createClient(options: ClientOptions = {}) {
     schedule: {
       suggest: (body: SuggestIn) => post<SuggestOut>("/schedule/suggestions", body),
       confirm: (body: ConfirmIn) => post<ConfirmOut>("/schedule/suggestions/confirm", body),
+    },
+    system: {
+      hardware: () => get<HardwareOut>("/system/hardware"),
     },
     analytics: {
       summary: (range: "day" | "week", date?: string) => get<AnalyticsSummary>("/analytics/summary", { range, date }),

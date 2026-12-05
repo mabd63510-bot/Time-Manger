@@ -98,7 +98,7 @@ test("reminders: a calendar event can have a reminder before its start", async (
   const title = `Meet ${uid()}`;
   const start = new Date(Date.now() + 3 * 3600_000);
   start.setMinutes(0, 0, 0);
-  await apiPost(request, "/events", { title, start_at: start.toISOString(), end_at: new Date(start.getTime() + 3600_000).toISOString(), is_fixed: true });
+  await apiPost(request, "/events", { title, start_at: start.toISOString(), end_at: new Date(start.getTime() + 3600_000).toISOString(), is_fixed: true, allow_conflict: true });
   await openScreen(page, "/calendar", "Calendar");
   await page.getByRole("button", { name: "List" }).click();
   await page.locator(".fc-event", { hasText: title }).first().click();

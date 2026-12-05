@@ -7,9 +7,11 @@ path (the app does not store uploaded files at all). A file must *be* what its e
 import io
 import zipfile
 
+from app.ingestion.adapters.whatsapp import looks_like_whatsapp
 from app.ingestion.base import IngestError
 from app.ingestion.registry import EXTENSION_TO_ADAPTER
 
+BOM_WS = b"\xef\xbb\xbf \t\r\n"
 PDF_MAGIC = b"%PDF-"
 ZIP_MAGIC = b"PK\x03\x04"
 ZIP_PARTS = {
@@ -63,7 +65,7 @@ def validate_upload(data: bytes, filename: str) -> str:
     if kind is None:
         raise IngestError(
             "unsupported_file_type",
-            "Supported files: .txt .md .pdf .docx .xlsx .pptx .ics",
+            "Supported files: .txt .md .pdf .docx .xlsx .pptx .ics .json (Telegram) .wav",
             415,
         )
     if not data:
@@ -77,6 +79,14 @@ def validate_upload(data: bytes, filename: str) -> str:
         head = data[:512].lstrip(b"\xef\xbb\xbf \t\r\n").upper()
         if not head.startswith(b"BEGIN:VCALENDAR"):
             raise _mismatch()
+    elif kind == "telegram_json":
+        if not data[:512].lstrip(BOM_WS).startswith(b"{"):
+            raise _mismatch()
+    elif kind == "audio_wav":
+        if not (data[:4] == b"RIFF" and data[8:12] == b"WAVE"):
+            raise _mismatch()
     elif data.startswith((PDF_MAGIC, ZIP_MAGIC)):  # text_file: refuse disguised binaries
         raise _mismatch()
+    elif kind == "text_file" and looks_like_whatsapp(data[:8192]):
+        return "whatsapp_chat"  # a chat export is a .txt: routed by its content
     return kind

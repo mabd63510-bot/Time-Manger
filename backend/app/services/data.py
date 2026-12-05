@@ -4,6 +4,7 @@ No secret is ever part of an export or a backup: the session token lives only in
 outside the database, and integration credentials are kept in the OS keychain by reference.
 """
 
+import contextlib
 import io
 import json
 import logging
@@ -26,7 +27,7 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.clock import Clock
 from app.config import Settings
-from app.db.models import Base
+from app.db.models import Base, CalendarFeed
 from app.db.session import head_revision, run_migrations
 from app.domain.enums import Actor
 from app.errors import ConfirmationRequired, Conflict, NotFound, ValidationFailed
@@ -325,6 +326,11 @@ class DataService(BaseService):
         if phrase != DELETE_PHRASE:
             raise ConfirmationRequired(f'Type "{DELETE_PHRASE}" exactly to delete all data.')
         counts: dict[str, int] = {}
+        secrets = getattr(self.dc.app_state, "secrets", None)
+        if secrets is not None:  # feed addresses live in the keychain: remove them too
+            for feed_id in self.s.scalars(select(CalendarFeed.id)):
+                with contextlib.suppress(Exception):
+                    secrets.delete(f"feed:{feed_id}")
         for table in Base.metadata.sorted_tables:
             counts[table.name] = self.s.scalar(select(func.count()).select_from(table)) or 0
         self.s.close()

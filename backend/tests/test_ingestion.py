@@ -36,7 +36,10 @@ def inbox(client, **params):
 def test_adapters_listed(client):
     r = client.get(f"{P}/imports/adapters").json()
     kinds = {a["kind"] for a in r["adapters"]}
-    assert kinds == {"manual", "pasted_text", "text_file", "pdf", "docx", "xlsx", "pptx", "ics"}
+    assert kinds == {
+        "manual", "pasted_text", "text_file", "pdf", "docx", "xlsx", "pptx", "ics",
+        "ics_feed", "url_page", "whatsapp_chat", "telegram_json", "audio_wav",
+    }  # fmt: skip
     assert r["max_upload_bytes"] == 20 * 1024 * 1024
     pdf = next(a for a in r["adapters"] if a["kind"] == "pdf")
     assert pdf["extensions"] == [".pdf"] and "document" in pdf["capabilities"]

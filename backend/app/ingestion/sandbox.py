@@ -40,8 +40,10 @@ from typing import Any
 from app.ingestion.base import ImportedEvent, ImportedItem, ImportMeta, IngestError, Limits
 
 # Adapters whose parsers (pypdf, python-docx, openpyxl, python-pptx, icalendar/lxml) read complex,
-# attacker-controlled binary or XML structures.
-ISOLATED_KINDS = frozenset({"pdf", "docx", "xlsx", "pptx", "ics"})
+# attacker-controlled binary or XML structures (and the lxml HTML parser, chat/JSON parsers).
+ISOLATED_KINDS = frozenset({
+    "pdf", "docx", "xlsx", "pptx", "ics", "ics_feed", "url_page", "whatsapp_chat", "telegram_json",
+})  # fmt: skip
 MAX_CONCURRENT_IMPORTS = 1
 STARTUP_GRACE_SECONDS = 15.0  # interpreter start + imports in the child, on top of the parse limit
 SLOT_WAIT_SECONDS = 1.5  # how long a second import waits for the slot before answering 429

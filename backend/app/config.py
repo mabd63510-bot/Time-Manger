@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     stt_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1_024, le=50 * 1024 * 1024)
     stt_max_seconds: float = Field(default=120.0, gt=0, le=600)
     stt_threads: int = Field(default=4, ge=1, le=32)
+    # ---- Integrations (Phase 12). ----
+    # Where secrets (a subscribed feed URL is one) are kept: the OS keychain. "memory" keeps them
+    # only for the life of the process (tests, or a machine without a keychain).
+    secret_backend: str = "keyring"  # noqa: S105 - "keyring" | "memory", not a secret
+    # How often the background task looks for feeds that are due (0: manual refresh only).
+    feed_poll_seconds: int = Field(default=900, ge=0, le=86_400)
 
     @model_validator(mode="after")
     def _loopback_only(self) -> "Settings":
@@ -74,6 +80,8 @@ class Settings(BaseSettings):
             raise ValueError("TM_AI_PROVIDER must be 'none' or 'ollama'.")
         if self.stt_provider not in ("none", "whisper_cpp"):
             raise ValueError("TM_STT_PROVIDER must be 'none' or 'whisper_cpp'.")
+        if self.secret_backend not in ("keyring", "memory"):
+            raise ValueError("TM_SECRET_BACKEND must be 'keyring' or 'memory'.")
         if self.stt_model not in ("small", "large"):
             raise ValueError("TM_STT_MODEL must be 'small' or 'large'.")
         from app.ai.providers import validate_loopback_url

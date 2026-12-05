@@ -1,5 +1,7 @@
 """FastAPI application factory."""
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -21,8 +23,10 @@ from app.api import (
     documents,
     imports,
     inbox,
+    integrations,
     misc,
     notes,
+    onboarding,
     reminders,
     schedule,
     suggestions,
@@ -39,9 +43,11 @@ from app.ingestion.base import IngestError
 from app.security.acl import secure_data_dir
 from app.security.logging import install_redaction
 from app.security.middleware import AuthMiddleware, GuardMiddleware
+from app.security.secrets import make_secret_store
 from app.security.token import generate_token, write_token_file
 from app.services.base import Ctx
 from app.services.calendar import run_sweep
+from app.services.feeds import start_feed_poller
 from app.services.ingestion import fail_interrupted_jobs
 from app.services.preferences import ensure_workspace
 
@@ -82,9 +88,14 @@ def create_app(
             run_sweep(Ctx(s, app.state.workspace_id, app.state.clock))
             fail_interrupted_jobs(Ctx(s, app.state.workspace_id, app.state.clock))
         write_token_file(settings.token_path, token)
+        poller = start_feed_poller(app)
         try:
             yield
         finally:
+            if poller is not None:
+                poller.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await poller
             app.state.asta.close()
             engine.dispose()
 
@@ -96,6 +107,7 @@ def create_app(
     app.state.engine = engine
     app.state.clock = clock or SystemClock()
     app.state.session_token = token
+    app.state.secrets = make_secret_store(settings.secret_backend)
     app.state.workspace_id = ""
 
     @app.exception_handler(AppError)
@@ -135,7 +147,7 @@ def create_app(
         tasks.router, schedule.sessions, schedule.events, schedule.calendar,
         notes.router, suggestions.router, categories.router, reminders.router,
         documents.router, imports.router, inbox.router, data.router, misc.router,
-        analytics.router,
+        analytics.router, onboarding.router, integrations.router,
         app.state.asta.ai.router, voice.router,
     ):  # fmt: skip
         app.include_router(router, prefix=prefix)

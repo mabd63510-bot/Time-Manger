@@ -7,7 +7,14 @@ from fastapi import APIRouter, BackgroundTasks, Header, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import CtxDep, SettingsDep
-from app.api.schemas import AdapterOut, AdaptersOut, ImportJobList, ImportJobOut, ImportTextIn
+from app.api.schemas import (
+    AdapterOut,
+    AdaptersOut,
+    ImportJobList,
+    ImportJobOut,
+    ImportTextIn,
+    ImportUrlIn,
+)
 from app.errors import ValidationFailed
 from app.services.inbox_ai import run_auto_extract
 from app.services.ingestion import IngestionService
@@ -40,6 +47,21 @@ def import_text(
     background: BackgroundTasks,
 ) -> ImportJobOut:
     job = IngestionService(ctx, settings).import_text(body.kind, body.text, body.title)
+    _maybe_auto_extract(request, background, job.id)
+    return ImportJobOut.model_validate(job)
+
+
+@router.post("/url", response_model=ImportJobOut, status_code=201)
+def import_url(
+    body: ImportUrlIn,
+    ctx: CtxDep,
+    settings: SettingsDep,
+    request: Request,
+    background: BackgroundTasks,
+) -> ImportJobOut:
+    """Fetch one web page (https, public addresses only, 5 MB, 15 s) and import its readable
+    text. The page is untrusted data: proposals wait in the AI Inbox for approval."""
+    job = IngestionService(ctx, settings).import_url(body.url)
     _maybe_auto_extract(request, background, job.id)
     return ImportJobOut.model_validate(job)
 
@@ -99,7 +121,8 @@ async def import_file(
             "A file name is required (X-Filename header, at most 300 characters)."
         )
     data = await request.body()
-    job = await run_in_threadpool(IngestionService(ctx, settings).import_file, data, name)
+    svc = IngestionService(ctx, settings, request.app.state.asta.stt)
+    job = await run_in_threadpool(svc.import_file, data, name)
     _maybe_auto_extract(request, background, job.id)
     return ImportJobOut.model_validate(job)
 

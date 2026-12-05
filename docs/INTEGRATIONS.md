@@ -1,7 +1,8 @@
 # Time Manger — Information Sources and Integrations
 
-Status: Draft v0.1. Planned designs; no adapter exists yet. Access methods and API terms
-must be re-verified with each provider's current documentation before implementation.
+Status: Draft v0.2. File and URL adapters exist (section 5); the OAuth/token connectors are
+interfaces only and report `needs_credentials`. Access methods and API terms must be re-verified
+with each provider's current documentation before implementation.
 
 ## 1. Adapter architecture (R-120)
 
@@ -80,3 +81,50 @@ timestamp, content hash, processing status** (R-125). Dedupe on `(adapter, exter
 - Microsoft apps need a registered public client; publisher verification recommended.
 - Moodle web-service availability depends on each institution's configuration.
 - WhatsApp and Telegram terms must be reviewed before any automated method.
+
+## 5. Implemented in Phase 12 (no owner credentials needed)
+
+Everything below goes through the AI Inbox: imported content is untrusted data and nothing becomes a
+task, event or note without approval. Untrusted parsers run in the sandbox child process
+(`app/ingestion/sandbox.py`). Not verified against any live provider: all tests use a mocked
+resolver/transport and synthetic files.
+
+| Source | Adapter id | How | Notes |
+|---|---|---|---|
+| iCalendar feed | `ics_feed` | `POST /integrations/feeds` (https or `webcal://`), `POST .../{id}/refresh`, background poll | Events become **inbox proposals**, never events. Dedupe key `UID#SEQUENCE` (a new SEQUENCE is offered again). Past events skipped. ETag / Last-Modified conditional GET; identical bytes are not re-parsed. Back-off on failure (interval x2^n, max 24 h). Pause/resume, rename, delete (optionally with imported items, `confirm=true`). |
+| Web page | `url_page` | `POST /imports/url` | Single page to readable text with lxml (scripts, styles, forms, hidden elements, comments dropped; no network, no entity expansion) in the sandbox child. Text pages kept as-is. Dedupe on the extracted text. Query string is never stored or shown. |
+| WhatsApp chat export | `whatsapp_chat` | `.txt` upload (routed by content) | Android and iOS layouts, 12/24 h, day/month order detected (warning `date_order_ambiguous` if unknowable). One item per ISO week of a chat; system messages and media placeholders dropped. `.zip` exports are not supported yet. |
+| Telegram export | `telegram_json` | `.json` upload | Telegram Desktop `result.json`, single chat or full export. One item per chat per ISO week; service messages skipped. |
+| Audio | `audio_wav` | `.wav` upload | 16 kHz mono 16-bit PCM only, transcribed locally by the configured STT (whisper.cpp via `app.ai.speech`), then handled like pasted text. Dedupe on the audio hash. mp3/m4a are not supported (no decoder is installed). Needs `TM_STT_PROVIDER=whisper_cpp`; otherwise 409 `stt_off`. |
+
+### Feed addresses are credentials
+
+A calendar address often embeds a secret token, so it is kept only in the OS keychain
+(`keyring`, name `feed:<id>`). SQLite stores the host name, a hash used to refuse duplicates, and the
+ETag/Last-Modified validators. The address is never returned by the API, logged, audited or
+exported; job labels use the feed's name (never its path). Deleting a feed or all data removes the
+keychain entry. If no keychain is available, adding a feed fails with `secret_store_unavailable`.
+`TM_SECRET_BACKEND=memory` keeps secrets in RAM only (tests, keychain-less machines).
+
+### SSRF guard (`app/ingestion/netfetch.py`)
+
+https only (`webcal(s)` rewritten); port 443; no `user:pass@`; no fragment; at most 1000 characters.
+The host is resolved and **every** address must be a public unicast address (loopback, private,
+link-local, CGNAT, multicast, reserved, unspecified, IPv4-mapped/NAT64/6to4/Teredo-wrapped private
+addresses are refused; IP literals are checked as written). The connection goes to the checked
+address (DNS pinning) with TLS verified against the host name. Redirects are followed by hand, at
+most 3, each hop re-validated and re-resolved. 5 MB cap (declared and actual), 15 s total deadline,
+`Accept-Encoding: identity`, no cookies, no proxy, no credentials sent. Stdlib only (`http.client`,
+`ssl`); no new dependency.
+
+### Connector status (`GET /integrations`)
+
+| Connector | Status | Notes |
+|---|---|---|
+| Calendar feed, Web page, WhatsApp export, Telegram export | `ready` | No account needed. |
+| Audio (WAV) | `ready` or `not_available` | Depends on the speech engine. |
+| OCR (scans, images) | `not_available` | No OCR engine is installed (Tesseract not present, none added). Use a PDF with text or paste text. |
+| Google Calendar (`calendar.readonly`), Microsoft Outlook (`Calendars.Read`, `offline_access`), Notion (pages shared with the integration), Moodle (user web-services token) | `needs_credentials` | Interface and required permissions only (`app/integrations/__init__.py`). `POST /integrations/{id}/connect` answers 409 `requires_owner_credentials`. The OAuth flows (PKCE, loopback redirect) are **not implemented**; tokens would go to the keychain only. Fallbacks: subscribe to the calendar's secret iCal address as a feed, or import `.ics` / Markdown exports. |
+
+Provider documentation was not re-verified in this phase (no flow was built); re-check scopes,
+verification requirements and terms before implementing any of them.

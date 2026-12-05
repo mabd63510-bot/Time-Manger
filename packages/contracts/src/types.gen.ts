@@ -175,6 +175,25 @@ export interface ConflictPair {
   b: ConflictItem;
 }
 
+export interface ConnectorList {
+  items: ConnectorOut[];
+}
+
+export interface ConnectorOut {
+  adapter: string | null;
+  auth_type: string;
+  capabilities: string[];
+  detail: string;
+  display_name: string;
+  fallback: string;
+  id: string;
+  implemented: boolean;
+  kind: string;
+  required_permissions: string[];
+  scopes: string[];
+  status: string;
+}
+
 export interface ConversationList {
   items: ConversationOut[];
   total: number;
@@ -348,6 +367,59 @@ export interface EventUpdate {
   title?: string | null;
 }
 
+export interface FeedAddOut {
+  consecutive_failures: number;
+  created_at: string;
+  error_code: string | null;
+  host: string;
+  id: string;
+  interval_minutes: number;
+  items_imported: number;
+  label: string;
+  last_fetched_at: string | null;
+  last_success_at: string | null;
+  next_fetch_at: string | null;
+  refresh: RefreshOut | null;
+  status: string;
+}
+
+export interface FeedDeleteOut {
+  inbox_items: number;
+  kept_referenced: number;
+  source_items: number;
+}
+
+export interface FeedIn {
+  interval_minutes?: number | null;
+  label?: string | null;
+  url: string;
+}
+
+export interface FeedList {
+  items: FeedOut[];
+}
+
+export interface FeedOut {
+  consecutive_failures: number;
+  created_at: string;
+  error_code: string | null;
+  host: string;
+  id: string;
+  interval_minutes: number;
+  items_imported: number;
+  label: string;
+  last_fetched_at: string | null;
+  last_success_at: string | null;
+  next_fetch_at: string | null;
+  status: string;
+}
+
+export interface FeedPatch {
+  interval_minutes?: number | null;
+  label?: string | null;
+  paused?: boolean | null;
+}
+
 export interface FindIn {
   duration_minutes: number;
   end: string;
@@ -365,6 +437,14 @@ export interface FindOut {
 
 export interface HTTPValidationError {
   detail: ValidationError[];
+}
+
+export interface HardwareOut {
+  cpu_cores: number;
+  os_family: string;
+  os_release: string;
+  ram_gb: number | null;
+  recommendation: ModelRecommendation;
 }
 
 export interface HealthOut {
@@ -413,6 +493,10 @@ export interface ImportTextIn {
   kind?: "manual" | "pasted_text";
   text: string;
   title?: string | null;
+}
+
+export interface ImportUrlIn {
+  url: string;
 }
 
 export interface ImportedItem {
@@ -513,6 +597,13 @@ export interface MemoryPatch {
   text?: string | null;
 }
 
+export interface ModelRecommendation {
+  models: RecommendedModel[];
+  notes: ("gpu_not_probed" | "larger_models_unbenchmarked")[];
+  tier: "lite" | "standard";
+  total_download_gb: number;
+}
+
 export interface NoteCreate {
   body?: string;
   folder?: string;
@@ -608,6 +699,25 @@ export interface ProvenanceOut {
   job_id: string | null;
   processing_status: string;
   source: string;
+}
+
+export interface RecommendedModel {
+  license: string;
+  name: string;
+  pull_command: string;
+  role: "chat" | "embedding";
+  size_gb: number;
+}
+
+export interface RefreshOut {
+  error_code: string | null;
+  feed_id: string;
+  items_created: number;
+  items_duplicate: number;
+  items_failed: number;
+  job_id: string | null;
+  not_modified: boolean;
+  unchanged: boolean;
 }
 
 export interface ReminderCreate {

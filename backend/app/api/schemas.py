@@ -741,6 +741,10 @@ class ImportTextIn(In):
     text: str = Field(min_length=1, max_length=500_000)
 
 
+class ImportUrlIn(In):
+    url: str = Field(min_length=1, max_length=1000, description="https:// address of one page")
+
+
 class ImportJobOut(Out):
     id: str
     adapter: str

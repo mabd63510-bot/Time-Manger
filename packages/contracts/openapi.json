@@ -901,6 +901,106 @@
         "title": "ConflictPair",
         "type": "object"
       },
+      "ConnectorList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConnectorList",
+        "type": "object"
+      },
+      "ConnectorOut": {
+        "properties": {
+          "adapter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adapter"
+          },
+          "auth_type": {
+            "title": "Auth Type",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "fallback": {
+            "title": "Fallback",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "implemented": {
+            "title": "Implemented",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "required_permissions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Permissions",
+            "type": "array"
+          },
+          "scopes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Scopes",
+            "type": "array"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "display_name",
+          "kind",
+          "auth_type",
+          "adapter",
+          "status",
+          "detail",
+          "implemented",
+          "required_permissions",
+          "scopes",
+          "capabilities",
+          "fallback"
+        ],
+        "title": "ConnectorOut",
+        "type": "object"
+      },
       "ConversationList": {
         "properties": {
           "items": {
@@ -1961,6 +2061,340 @@
         "title": "EventUpdate",
         "type": "object"
       },
+      "FeedAddOut": {
+        "properties": {
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "items_imported": {
+            "title": "Items Imported",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fetched At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "next_fetch_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fetch At"
+          },
+          "refresh": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefreshOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "host",
+          "status",
+          "interval_minutes",
+          "last_fetched_at",
+          "last_success_at",
+          "next_fetch_at",
+          "consecutive_failures",
+          "error_code",
+          "items_imported",
+          "created_at"
+        ],
+        "title": "FeedAddOut",
+        "type": "object"
+      },
+      "FeedDeleteOut": {
+        "properties": {
+          "inbox_items": {
+            "title": "Inbox Items",
+            "type": "integer"
+          },
+          "kept_referenced": {
+            "title": "Kept Referenced",
+            "type": "integer"
+          },
+          "source_items": {
+            "title": "Source Items",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_items",
+          "inbox_items",
+          "kept_referenced"
+        ],
+        "title": "FeedDeleteOut",
+        "type": "object"
+      },
+      "FeedIn": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_minutes": {
+            "anyOf": [
+              {
+                "maximum": 10080.0,
+                "minimum": 15.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Minutes"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "url": {
+            "description": "https:// or webcal:// address",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "FeedIn",
+        "type": "object"
+      },
+      "FeedList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeedOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "FeedList",
+        "type": "object"
+      },
+      "FeedOut": {
+        "properties": {
+          "consecutive_failures": {
+            "title": "Consecutive Failures",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "host": {
+            "title": "Host",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "interval_minutes": {
+            "title": "Interval Minutes",
+            "type": "integer"
+          },
+          "items_imported": {
+            "title": "Items Imported",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "last_fetched_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Fetched At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "next_fetch_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Fetch At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "host",
+          "status",
+          "interval_minutes",
+          "last_fetched_at",
+          "last_success_at",
+          "next_fetch_at",
+          "consecutive_failures",
+          "error_code",
+          "items_imported",
+          "created_at"
+        ],
+        "title": "FeedOut",
+        "type": "object"
+      },
+      "FeedPatch": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_minutes": {
+            "anyOf": [
+              {
+                "maximum": 10080.0,
+                "minimum": 15.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Minutes"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused"
+          }
+        },
+        "title": "FeedPatch",
+        "type": "object"
+      },
       "FindIn": {
         "additionalProperties": false,
         "properties": {
@@ -2062,6 +2496,47 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HardwareOut": {
+        "additionalProperties": false,
+        "description": "No host name, user name, serial numbers or device identifiers.",
+        "properties": {
+          "cpu_cores": {
+            "title": "Cpu Cores",
+            "type": "integer"
+          },
+          "os_family": {
+            "title": "Os Family",
+            "type": "string"
+          },
+          "os_release": {
+            "title": "Os Release",
+            "type": "string"
+          },
+          "ram_gb": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ram Gb"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/ModelRecommendation"
+          }
+        },
+        "required": [
+          "os_family",
+          "os_release",
+          "cpu_cores",
+          "ram_gb",
+          "recommendation"
+        ],
+        "title": "HardwareOut",
         "type": "object"
       },
       "HealthOut": {
@@ -2316,6 +2791,23 @@
           "text"
         ],
         "title": "ImportTextIn",
+        "type": "object"
+      },
+      "ImportUrlIn": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "description": "https:// address of one page",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "ImportUrlIn",
         "type": "object"
       },
       "ImportedItem": {
@@ -2827,6 +3319,49 @@
           }
         },
         "title": "MemoryPatch",
+        "type": "object"
+      },
+      "ModelRecommendation": {
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendedModel"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "enum": [
+                "gpu_not_probed",
+                "larger_models_unbenchmarked"
+              ],
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "lite",
+              "standard"
+            ],
+            "title": "Tier",
+            "type": "string"
+          },
+          "total_download_gb": {
+            "title": "Total Download Gb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tier",
+          "models",
+          "total_download_gb",
+          "notes"
+        ],
+        "title": "ModelRecommendation",
         "type": "object"
       },
       "NoteCreate": {
@@ -3389,6 +3924,106 @@
           "job_id"
         ],
         "title": "ProvenanceOut",
+        "type": "object"
+      },
+      "RecommendedModel": {
+        "additionalProperties": false,
+        "properties": {
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pull_command": {
+            "title": "Pull Command",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "chat",
+              "embedding"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "size_gb": {
+            "title": "Size Gb",
+            "type": "number"
+          }
+        },
+        "required": [
+          "role",
+          "name",
+          "size_gb",
+          "license",
+          "pull_command"
+        ],
+        "title": "RecommendedModel",
+        "type": "object"
+      },
+      "RefreshOut": {
+        "properties": {
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "feed_id": {
+            "title": "Feed Id",
+            "type": "string"
+          },
+          "items_created": {
+            "title": "Items Created",
+            "type": "integer"
+          },
+          "items_duplicate": {
+            "title": "Items Duplicate",
+            "type": "integer"
+          },
+          "items_failed": {
+            "title": "Items Failed",
+            "type": "integer"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "not_modified": {
+            "title": "Not Modified",
+            "type": "boolean"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "feed_id",
+          "job_id",
+          "not_modified",
+          "unchanged",
+          "items_created",
+          "items_duplicate",
+          "items_failed",
+          "error_code"
+        ],
+        "title": "RefreshOut",
         "type": "object"
       },
       "ReminderCreate": {
@@ -6885,6 +7520,48 @@
         ]
       }
     },
+    "/api/v1/imports/url": {
+      "post": {
+        "description": "Fetch one web page (https, public addresses only, 5 MB, 15 s) and import its readable\ntext. The page is untrusted data: proposals wait in the AI Inbox for approval.",
+        "operationId": "import_url_api_v1_imports_url_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportUrlIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportJobOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Url",
+        "tags": [
+          "imports"
+        ]
+      }
+    },
     "/api/v1/imports/{job_id}": {
       "get": {
         "operationId": "get_job_api_v1_imports__job_id__get",
@@ -7269,6 +7946,315 @@
         "summary": "Reject Inbox Item",
         "tags": [
           "inbox"
+        ]
+      }
+    },
+    "/api/v1/integrations": {
+      "get": {
+        "operationId": "list_connectors_api_v1_integrations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Connectors",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/feeds": {
+      "get": {
+        "operationId": "list_feeds_api_v1_integrations_feeds_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Feeds",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "post": {
+        "description": "Subscribe to an iCalendar feed. Events go to the AI Inbox, never straight to the calendar.",
+        "operationId": "add_feed_api_v1_integrations_feeds_post",
+        "parameters": [
+          {
+            "description": "Fetch the feed right away.",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "default": true,
+              "description": "Fetch the feed right away.",
+              "title": "Refresh",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedAddOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Feed",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/feeds/{feed_id}": {
+      "delete": {
+        "description": "Unsubscribe and remove the address from the keychain. Deleting imported data needs\n``confirm=true``; calendar events already approved from the feed are kept.",
+        "operationId": "delete_feed_api_v1_integrations_feeds__feed_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "title": "Feed Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Also delete everything imported from this feed.",
+            "in": "query",
+            "name": "delete_imported",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Also delete everything imported from this feed.",
+              "title": "Delete Imported",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Confirm",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedDeleteOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Feed",
+        "tags": [
+          "integrations"
+        ]
+      },
+      "patch": {
+        "operationId": "update_feed_api_v1_integrations_feeds__feed_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "title": "Feed Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Feed",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/feeds/{feed_id}/refresh": {
+      "post": {
+        "operationId": "refresh_feed_api_v1_integrations_feeds__feed_id__refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "feed_id",
+            "required": true,
+            "schema": {
+              "title": "Feed Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Ignore ETag / Last-Modified.",
+            "in": "query",
+            "name": "force",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Ignore ETag / Last-Modified.",
+              "title": "Force",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefreshOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh Feed",
+        "tags": [
+          "integrations"
+        ]
+      }
+    },
+    "/api/v1/integrations/{connector_id}/connect": {
+      "post": {
+        "description": "Start connecting a source. Credential sources answer 409 ``requires_owner_credentials``.",
+        "operationId": "connect_api_v1_integrations__connector_id__connect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "title": "Connector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "Needs credentials"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Connect",
+        "tags": [
+          "integrations"
         ]
       }
     },
@@ -8372,6 +9358,28 @@
         "summary": "List Sources",
         "tags": [
           "read-only"
+        ]
+      }
+    },
+    "/api/v1/system/hardware": {
+      "get": {
+        "description": "CPU core count, total RAM and OS plus the recommended local model (never downloads).",
+        "operationId": "get_hardware_api_v1_system_hardware_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Hardware",
+        "tags": [
+          "onboarding"
         ]
       }
     },

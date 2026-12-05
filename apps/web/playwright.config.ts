@@ -15,7 +15,16 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   reporter: [["list"]],
-  use: { baseURL: "http://127.0.0.1:5174", trace: "off" },
+  // Existing tests run as a returning user: first-run onboarding (Phase 14) is marked finished. The onboarding
+  // spec starts from an empty storage state instead.
+  use: {
+    baseURL: "http://127.0.0.1:5174",
+    trace: "off",
+    storageState: {
+      cookies: [],
+      origins: [{ origin: "http://127.0.0.1:5174", localStorage: [{ name: "tm-onboarding", value: JSON.stringify({ status: "completed", step: 5, ai: "none" }) }] }],
+    },
+  },
   webServer: [
     {
       command: "node e2e/support/backend.mjs",

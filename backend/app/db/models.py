@@ -383,3 +383,28 @@ class AiMetricRow(Scoped, Base):
     ttft_ms: Mapped[float | None] = mapped_column(Float)
     error_kind: Mapped[str | None] = mapped_column(String(30))
     at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+
+
+class CalendarFeed(Scoped, Base):
+    """A subscribed iCalendar feed. The feed URL is a credential and lives in the OS keychain
+    (name ``feed:<id>``); only the host name is kept here for display."""
+
+    __tablename__ = "calendar_feeds"
+    __table_args__ = (UniqueConstraint("workspace_id", "url_hash", name="uq_feed_url"),)
+    label: Mapped[str] = mapped_column(String(200), nullable=False, default="")
+    host: Mapped[str] = mapped_column(String(255), nullable=False)
+    url_hash: Mapped[str] = mapped_column(String(64), nullable=False)  # only prevents duplicates
+    source_id: Mapped[str | None] = mapped_column(
+        ForeignKey("sources.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(12), nullable=False, default="active")
+    interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=360)
+    etag: Mapped[str | None] = mapped_column(String(300))
+    last_modified: Mapped[str | None] = mapped_column(String(100))
+    body_hash: Mapped[str | None] = mapped_column(String(64))
+    last_fetched_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    last_success_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    next_fetch_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(40))
+    items_imported: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

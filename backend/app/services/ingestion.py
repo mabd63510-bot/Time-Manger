@@ -5,13 +5,16 @@ it never executes it, follows instructions in it or creates tasks/notes without 
 (calendar files create events directly because they are structured calendar data).
 """
 
+import html
 import logging
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.ai.speech import STTProvider, validate_wav
 from app.config import Settings
 from app.db.models import Document, ImportJob, InboxItem, Source, SourceItem
 from app.domain.enums import Actor
@@ -28,6 +31,7 @@ from app.ingestion.base import (
 )
 from app.ingestion.extract import extract_task_proposals
 from app.ingestion.files import validate_upload
+from app.ingestion.netfetch import display_url, fetch
 from app.ingestion.registry import ADAPTERS, TEXT_ONLY, get_adapter
 from app.ingestion.sandbox import ISOLATED_KINDS, check_rate, parse_isolated
 from app.services.base import BaseService, Ctx, snapshot
@@ -39,9 +43,10 @@ MAX_RESULT_IDS = 500
 
 
 class IngestionService(BaseService):
-    def __init__(self, ctx: Ctx, settings: Settings) -> None:
+    def __init__(self, ctx: Ctx, settings: Settings, stt: STTProvider | None = None) -> None:
         super().__init__(ctx)
         self.settings = settings
+        self.stt = stt
         ctx.actor = Actor.ADAPTER  # everything created by an import is attributed to the adapter
 
     # ---- entry points --------------------------------------------------------------------
@@ -64,8 +69,43 @@ class IngestionService(BaseService):
             )
         label = clean_label(filename)
         kind = validate_upload(data, label)
+        if kind == "audio_wav":
+            return self._import_audio(data, label)
         # Only an upload the user chose in the app may create calendar events without review.
         return self._run(kind, data, label, len(data), direct_events=True)
+
+    def import_url(self, url: str) -> ImportJob:
+        """Fetch one web page (SSRF-guarded) and import its readable text into the AI Inbox."""
+        self._rate_limit()
+        res = fetch(url, accept="text/html,application/xhtml+xml,text/plain;q=0.8")
+        ctype = res.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype not in ("text/html", "application/xhtml+xml", "text/plain", ""):
+            raise IngestError("fetch_content_type", "The address is not a web page or text.", 415)
+        body = res.body
+        if ctype == "text/plain":  # keep its line breaks: wrap as preformatted text
+            safe = html.escape(body.decode("utf-8", errors="replace"))
+            body = f"<html><body><pre>{safe}</pre></body></html>".encode()
+        return self._run("url_page", body, display_url(res.final_url), len(res.body))
+
+    def _import_audio(self, data: bytes, label: str) -> ImportJob:
+        if self.stt is None or self.stt.name == "none":
+            raise IngestError("stt_off", "Speech recognition is not configured.", 409)
+        st = self.settings
+        validate_wav(data, max_bytes=st.stt_max_bytes, max_seconds=st.stt_max_seconds)
+        transcript = self.stt.transcribe(data)
+        return self._run("audio_wav", transcript, label, len(data), raw_hash=sha256_hex(data))
+
+    def ingest_feed(
+        self,
+        source: Source,
+        label: str,
+        body: bytes,
+        item_filter: Callable[[ImportedItem], str | None],
+    ) -> ImportJob:
+        """Import a fetched calendar feed: events become AI Inbox proposals, never events."""
+        return self._run(
+            "ics_feed", body, label, len(body), source=source, item_filter=item_filter
+        )
 
     def adapters(self) -> list[dict[str, Any]]:
         return [
@@ -102,9 +142,18 @@ class IngestionService(BaseService):
         return src
 
     def _run(
-        self, kind: str, data: bytes | str, label: str, size: int, *, direct_events: bool = False
+        self,
+        kind: str,
+        data: bytes | str,
+        label: str,
+        size: int,
+        *,
+        direct_events: bool = False,
+        source: Source | None = None,
+        raw_hash: str | None = None,
+        item_filter: Callable[[ImportedItem], str | None] | None = None,
     ) -> ImportJob:
-        raw_hash = sha256_hex(data)
+        raw_hash = raw_hash or sha256_hex(data)
         job = self.add(
             ImportJob, adapter=kind, status="processing", label=label, size_bytes=size,
             content_hash=raw_hash, warnings={}, result={}, started_at=self.ctx.now,
@@ -135,11 +184,15 @@ class IngestionService(BaseService):
         warnings: Counter[str] = Counter()
         result: dict[str, list[str]] = {"documents": [], "events": [], "inbox": []}
         total = created = duplicates = failed = 0
-        source = self._source(kind)
+        source = source or self._source(kind)
         self.s.commit()
         for item in items:
             warnings.update(item.warnings)
             if item.kind == "skipped":
+                continue
+            skip = item_filter(item) if item_filter else None
+            if skip:
+                warnings[skip] += 1
                 continue
             total += 1
             hash_ = item.content_hash or raw_hash
