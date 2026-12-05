@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Deliberately empty: the web page gets no Tauri commands, plugins, shell or file-system access. Everything privileged happens in Rust (src/main.rs).",
+  "windows": ["main"],
+  "permissions": []
+}

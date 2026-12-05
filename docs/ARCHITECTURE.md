@@ -210,7 +210,7 @@ class AIProvider(Protocol):
 | Platform | Plan | Open question |
 |---|---|---|
 | Local web (Phase 1) | Python backend + Vite dev server; later the backend serves the built UI | Launcher for non-technical users |
-| Windows (later) | Tauri shell + backend as a bundled sidecar (PyInstaller/Nuitka) + Ollama detection/installation guidance | Sidecar size and signing; Tauri vs Electron confirmed by spike |
+| Windows (Phase 15 spike built, ADR-0015) | `apps/desktop`: Tauri 2.13.0 shell serving the built web app over the custom scheme `tm` (`http://tm.localhost/`), backend as a PyInstaller one-dir sidecar on a random 127.0.0.1 port, Rust-side `/api/v1` proxy that injects the session token (the page never sees it), empty Tauri capabilities, strict CSP, unsigned NSIS per-user installer | Signing certificate and auto-update key (owner); backend token via env/stdin; streaming chat through the custom scheme; graceful shutdown; single-instance guard; Ollama/whisper detection. **Measured 2026-12-05:** installer 31.3 MiB (32,816,009 bytes); sidecar one-dir 64.1 MB in 734 files; shell exe 4.8 MB; PyInstaller build about 80 s; sidecar to healthy 3.6 s (first run), shell launch to healthy 2.3 s (warm); working set about 120 MB backend + 28 MB shell (WebView2 processes about 1 GB across 25 helper processes with the CDP smoke attached) |
 | Android (later) | Capacitor shell reusing the web UI; Kotlin plugins (share intent, notifications listener, LiteRT-LM) | **Where business logic runs on Android** (ADR-0011, open) |
 | Sync (later) | End-to-end encrypted, device-to-device or relay; change log based | Protocol choice (CRDT vs change log), relay hosting |
 
@@ -237,7 +237,8 @@ See `docs/research/2026-12-tooling-review.md` and `docs/DEPENDENCIES.md` §4.
 - Vector search via sqlite-vec behind a `VectorIndex` interface (pre-1.0 library; fallback possible).
 - Android (ADR-0011) gains a further option: run Python on Android with **Chaquopy** (MIT), alongside
   a TypeScript core or a Kotlin port.
-- Windows (Phase 15): Tauri 2.13 with the backend as a sidecar; code signing cost still to be checked.
+- Windows (Phase 15): Tauri 2.13 with the backend as a sidecar; built as a spike in `apps/desktop`
+  (ADR-0015, section 12); code signing cost and certificate still to be decided by the owner.
 
 ## 15. Observability
 

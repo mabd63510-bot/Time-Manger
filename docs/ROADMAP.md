@@ -21,7 +21,7 @@ Phases can be split into several Claude Code sessions. Order follows the platfor
 | **12** | External integrations | Images/OCR, audio files, URLs, Google Calendar, Gmail, Outlook, OneDrive, Google Drive, Notion, Moodle, Telegram, WhatsApp import | R-121–R-124 |
 | **13** | Security hardening | Audit log UI, backup/restore, export, deletion, injection red-team, encryption decision | R-200–R-214 |
 | **14** | Onboarding and distribution prep | Profile, hardware detection, model selection and guided download, permissions, sources, theme/language | R-220–R-223 |
-| **15** | Windows desktop | Tauri spike → installer, backend sidecar, signing, auto-update | R-020 (2) |
+| **15** | Windows desktop | Tauri spike → installer, backend sidecar, signing, auto-update. **Status 2026-12-05:** shell, sidecar, Rust token proxy and unsigned NSIS installer built and smoke-tested (`apps/desktop`, ADR-0015); signing, auto-update, streaming chat, graceful shutdown, single-instance and installer install/uninstall test remain | R-020 (2) |
 | **16** | Android | Decide ADR-0011, Capacitor app, share intent, notification listener, LiteRT-LM spike | R-020 (3), R-146 |
 | **17** | Sync | E2E-encrypted device sync | R-020 (4), R-211 |
 

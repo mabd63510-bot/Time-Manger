@@ -18,7 +18,7 @@ at install time (R-190). Column "Verified" is filled in only when checked agains
 | winget | 1.29.380 | Installing tools | — |
 | Ollama | 0.40.19 installed | Local AI | None |
 | Local models | `qwen3-vl:4b-instruct` | AI tests | Others only after benchmark plan approval |
-| Rust / Cargo | Not installed | Tauri (future) | Phase 15 |
+| Rust / Cargo | 1.100.1 (rustup, msvc) + VS Build Tools 2026 C++ + WebView2, installed by the owner 2026-12-05 | Tauri (apps/desktop) | Phase 15 |
 | Java / Android SDK | Not installed | Android (future) | Phase 16 |
 | Docker | Not installed | Not required | — |
 | Claude Code | 2.1.181 | ASTA Studio | — |
@@ -96,7 +96,7 @@ Legend: ✅ permissive, compatible with commercial closed-source distribution ·
 
 | Component | License | Commercial | Verified |
 |---|---|---|---|
-| Tauri 2 | MIT / Apache-2.0 | ✅ | No |
+| Tauri 2 | MIT / Apache-2.0 | ✅ | 2026-12-05 |
 | Capacitor | MIT | ✅ | No |
 | Kotlin | Apache-2.0 | ✅ | No |
 | LiteRT-LM | Apache-2.0 | ✅ | No |
@@ -216,6 +216,25 @@ installed metadata on 2026-12-05.
 
 Ollama models pulled (default model folder on C:, 113 GB free; moving to D: is still optional):
 `qwen3.5:4b-q4_K_M`, `qwen3:4b-instruct-2507-q4_K_M`, `bge-m3` (licenses per `docs/AI_MODELS.md`).
+
+## 4d. Phase 15 desktop toolchain (owner-approved 2026-12-05)
+
+Owner approved the desktop toolchain: Rust 1.100.1 (rustup, msvc), Visual Studio Build Tools 2026
+C++ workload, WebView2 runtime. Packages are confined to `apps/desktop` (new workspace package).
+
+| Component | Version | Purpose | License | Commercial | Verified |
+|---|---|---|---|---|---|
+| @tauri-apps/cli | 2.13.0 (exact, devDependency) | Build/bundle (npm metadata `Apache-2.0 OR MIT`) | Apache-2.0 OR MIT | ✅ dev | 2026-12-05 |
+| @tauri-apps/api | 2.13.0 (exact, devDependency) | JS API types; **not imported by the web app** | Apache-2.0 OR MIT | ✅ | 2026-12-05 |
+| tauri / tauri-build crates | 2.13.x (Cargo.lock) | Desktop shell | Apache-2.0 OR MIT | ✅ | 2026-12-05 (crates.io metadata, rechecked with `cargo metadata`) |
+| PyInstaller | 6.22.3 (build-time only, `uv run --with`, not added to `backend/pyproject.toml` or `uv.lock`) | One-dir bundle of the backend sidecar | GPL-2.0-or-later **with a special exception** that allows building and distributing non-free (commercial) programs | ✅ for bundling | 2026-12-05 (PyPI metadata) |
+| pyinstaller-hooks-contrib | 2026.10 (transitive of PyInstaller, build-time only) | Build hooks | GPL-2.0 or Apache-2.0 | ✅ | 2026-12-05 (PyPI classifiers) |
+
+PyInstaller decision (owner brief allowed it per the note in section 2): the exception applies to the
+bootloader and to the output; the built backend is not a derivative of PyInstaller and may stay
+proprietary. Conditions: PyInstaller stays out of the runtime dependency set (it is invoked with
+`uv run --with`, so `uv.lock` is unchanged), its hooks are not shipped, and the installer's third-party
+notices list it. Nuitka stays the fallback if a reviewer rejects the exception.
 
 ## 4b. License audit of installed packages (R-190, 2026-12-04)
 

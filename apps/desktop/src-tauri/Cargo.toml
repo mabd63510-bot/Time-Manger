@@ -1,0 +1,21 @@
+[package]
+name = "time-manger-desktop"
+version = "0.1.0"
+description = "Time Manger Windows desktop shell"
+edition = "2021"
+publish = false
+license = "LicenseRef-Proprietary"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Exact pin (docs/DEPENDENCIES.md section 4d). No plugins: no shell, fs, http or opener plugin.
+tauri = { version = "=2.13.0", features = [] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,19 @@
+{
+  "name": "@time-manger/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Windows desktop shell (Tauri 2) for the Time Manger web app and its backend sidecar. No web code lives here.",
+  "scripts": {
+    "tauri": "tauri",
+    "build:web": "pnpm --filter @time-manger/web build",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "dev": "tauri dev",
+    "build": "pnpm build:web && pnpm build:sidecar && tauri build",
+    "typecheck": "node --check scripts/build-sidecar.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

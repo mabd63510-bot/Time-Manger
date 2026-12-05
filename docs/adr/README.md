@@ -18,3 +18,4 @@ Numbered decisions for Time Manger. Copy `0000-template.md` to add one.
 | [0012](0012-fullcalendar-v6-standard.md) | Use FullCalendar v6 Standard packages | Proposed |
 | [0013](0013-voice-providers.md) | Voice providers: whisper.cpp input, browser OS voices for output | Accepted (pending owner review) |
 | [0014](0014-asta-confirmation-policy.md) | ASTA confirmation policy: tiers, taint rule, persistence | Accepted (pending owner review) |
+| [0015](0015-windows-desktop-shell.md) | Windows desktop shell: Tauri 2, PyInstaller sidecar, Rust-side API proxy | Proposed (spike built and measured) |
