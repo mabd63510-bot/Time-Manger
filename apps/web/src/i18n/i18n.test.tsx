@@ -20,11 +20,12 @@ describe("locale switching", () => {
     expect(document.documentElement.dir).toBe(dir);
   });
 
-  it("translates navigation and falls back to English for missing keys", async () => {
+  it("translates navigation and the dashboard, with English as the fallback language", async () => {
     await act(async () => {
       setLocale("he");
     });
     expect(i18n.t("nav.calendar")).toBe("יומן");
-    expect(i18n.t("dashboard.agenda")).toBe("Today's agenda");
+    expect(i18n.t("dashboard.agenda")).toBe("סדר היום של היום");
+    expect(i18n.options.fallbackLng).toEqual(["en"]);
   });
 });

@@ -42,6 +42,21 @@
 .tm-calendar a {
   color: inherit;
 }
+/* Roomier time slots; empty cells are clickable (click or drag to add an event). */
+.tm-calendar .fc-timegrid-slot {
+  height: 2.75rem;
+}
+.tm-calendar .fc-timegrid-slot-lane,
+.tm-calendar .fc-daygrid-day {
+  cursor: pointer;
+}
+.tm-calendar .fc-timegrid-slot-lane:hover,
+.tm-calendar .fc-daygrid-day:hover {
+  background-color: var(--tm-color-accent-soft);
+}
+.tm-calendar .fc-highlight {
+  background-color: var(--tm-color-accent-soft);
+}
 .tm-calendar .fc-event {
   border-width: 1px;
   border-inline-start-width: 4px;

@@ -1,4 +1,4 @@
-import type { DatesSetArg, EventContentArg, EventMountArg } from "@fullcalendar/core";
+import type { DateSelectArg, DatesSetArg, EventContentArg, EventMountArg } from "@fullcalendar/core";
 import arLocale from "@fullcalendar/core/locales/ar";
 import heLocale from "@fullcalendar/core/locales/he";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -55,6 +55,7 @@ export function CalendarPage() {
   const [sessionOpen, setSessionOpen] = useState(false);
   const [prefill, setPrefill] = useState<{ start: string; end: string } | null>(null);
   const [eventOpen, setEventOpen] = useState(false);
+  const [eventPrefill, setEventPrefill] = useState<{ start: string; end: string; allDay?: boolean } | null>(null);
   const [pending, setPending] = useState<PendingConflict | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -71,6 +72,27 @@ export function CalendarPage() {
   const timeView = view === "timeGridDay" || view === "timeGridWeek";
   const api$ = () => calRef.current?.getApi();
   const getNow = useCallback(() => instantToWall(new Date(), timeZone), [timeZone]);
+
+  /** Clicking (or dragging over) empty calendar cells opens the new-event dialog at that time. */
+  function onSelectSlot(arg: DateSelectArg) {
+    const startWall = arg.start;
+    let endWall = arg.end;
+    if (arg.allDay) {
+      // FullCalendar's all-day end is exclusive; the dialog's all-day end is the last day (inclusive).
+      endWall = new Date(arg.end.getTime() - 86_400_000);
+      if (endWall < startWall) endWall = startWall;
+    } else if (arg.end.getTime() - arg.start.getTime() < 60 * 60_000) {
+      // A single click selects one slot; propose one hour like the "New event" button.
+      endWall = new Date(arg.start.getTime() + 60 * 60_000);
+    }
+    setEventPrefill({
+      start: wallToInstant(startWall, timeZone).toISOString(),
+      end: wallToInstant(endWall, timeZone).toISOString(),
+      allDay: arg.allDay,
+    });
+    setEventOpen(true);
+    api$()?.unselect();
+  }
 
   function onDatesSet(arg: DatesSetArg) {
     setTitle(arg.view.title);
@@ -221,7 +243,13 @@ export function CalendarPage() {
         description={t("calendar.intro")}
         actions={
           <>
-            <Button variant="secondary" onClick={() => setEventOpen(true)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setEventPrefill(null);
+                setEventOpen(true);
+              }}
+            >
               <CalendarPlus aria-hidden="true" className="size-4" />
               {t("calendar.newEvent")}
             </Button>
@@ -395,6 +423,10 @@ export function CalendarPage() {
             allDaySlot
             allDayText={t("calendar.allDay")}
             firstDay={FIRST_DAY[prefs?.week_start ?? "monday"]}
+            selectable
+            selectMirror
+            unselectAuto={false}
+            select={onSelectSlot}
             editable={drag}
             eventStartEditable={drag}
             eventDurationEditable={drag}
@@ -436,6 +468,7 @@ export function CalendarPage() {
       />
       <EventDialog
         open={eventOpen}
+        prefill={eventPrefill}
         onClose={() => setEventOpen(false)}
         onCreated={() => {
           setEventOpen(false);

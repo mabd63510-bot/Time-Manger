@@ -221,6 +221,8 @@ export interface EventDialogProps {
   open: boolean;
   onClose: () => void;
   onCreated: () => void;
+  /** Start/end instants (ISO) of the clicked calendar cell; `allDay` for day cells. */
+  prefill?: { start: string; end: string; allDay?: boolean } | null;
 }
 
 export function EventDialog(props: EventDialogProps) {
@@ -233,13 +235,15 @@ export function EventDialog(props: EventDialogProps) {
   );
 }
 
-function EventForm({ onClose, onCreated }: EventDialogProps) {
+function EventForm({ onClose, onCreated, prefill }: EventDialogProps) {
   const { t } = useTranslation();
   const { timeZone } = usePrefs();
   const [title, setTitle] = useState("");
-  const [start, setStart] = useState(() => nextHourInput(timeZone));
-  const [end, setEnd] = useState(() => addMinutesInput(nextHourInput(timeZone), 60, timeZone));
-  const [allDay, setAllDay] = useState(false);
+  const [start, setStart] = useState(() => (prefill ? zonedInput(prefill.start, timeZone) : nextHourInput(timeZone)));
+  const [end, setEnd] = useState(() =>
+    prefill ? zonedInput(prefill.end, timeZone) : addMinutesInput(nextHourInput(timeZone), 60, timeZone),
+  );
+  const [allDay, setAllDay] = useState(() => prefill?.allDay === true);
   const [fixed, setFixed] = useState(true);
   const [location, setLocation] = useState("");
   const [categoryId, setCategoryId] = useState("");

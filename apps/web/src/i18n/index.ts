@@ -6,6 +6,7 @@ import { he } from "./he";
 import { arExtra } from "./extra/ar";
 import { enExtra } from "./extra/en";
 import { heExtra } from "./extra/he";
+import { arFill, heFill } from "./fill";
 import { deepMerge } from "./merge";
 
 export const locales = ["en", "he", "ar"] as const;
@@ -53,8 +54,8 @@ export function setLocale(l: Locale, remember = true): void {
 void i18n.use(initReactI18next).init({
   resources: {
     en: { translation: deepMerge(en, enExtra) },
-    he: { translation: deepMerge(he, heExtra) },
-    ar: { translation: deepMerge(ar, arExtra) },
+    he: { translation: deepMerge(deepMerge(he, heFill), heExtra) },
+    ar: { translation: deepMerge(deepMerge(ar, arFill), arExtra) },
   },
   lng: initialLocale(),
   fallbackLng: "en",
