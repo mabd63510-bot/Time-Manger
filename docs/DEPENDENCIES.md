@@ -97,7 +97,7 @@ Legend: ✅ permissive, compatible with commercial closed-source distribution ·
 | Component | License | Commercial | Verified |
 |---|---|---|---|
 | Tauri 2 | MIT / Apache-2.0 | ✅ | 2026-12-05 |
-| Capacitor | MIT | ✅ | No |
+| Capacitor | MIT | ✅ | 2026-12-06 |
 | Kotlin | Apache-2.0 | ✅ | No |
 | LiteRT-LM | Apache-2.0 | ✅ | No |
 | PyInstaller (sidecar bundling) | GPL-2.0 with bootloader exception | ⚠️ review (generally allowed for bundling) | No |
@@ -235,6 +235,32 @@ bootloader and to the output; the built backend is not a derivative of PyInstall
 proprietary. Conditions: PyInstaller stays out of the runtime dependency set (it is invoked with
 `uv run --with`, so `uv.lock` is unchanged), its hooks are not shipped, and the installer's third-party
 notices list it. Nuitka stays the fallback if a reviewer rejects the exception.
+
+## 4e. Phase 16 Android toolchain (owner-approved 2026-12-05; licenses checked 2026-12-06 before first use)
+
+Owner approved the Desktop/Android toolchains: Temurin JDK 21.0.13 and the Android SDK (platform 37.0,
+build-tools 36.0.0, emulator, x86_64 `google_apis_playstore` image) were already installed. No system
+image or AI model was downloaded. Packages are confined to `apps/mobile` (new workspace package).
+
+| Component | Version | Purpose | License | Commercial | Verified |
+|---|---|---|---|---|---|
+| @capacitor/core, @capacitor/android, @capacitor/cli | 9.1.0 (exact; cli is a devDependency) | Android shell around `apps/web/dist` | MIT | ✅ | 2026-12-06 (npm metadata and installed `package.json`) |
+| Chaquopy Gradle plugin `com.chaquo.python:gradle` | 17.2.0 | Python 3.13 on Android | MIT (Maven POM) | ✅ | 2026-12-06 |
+| Chaquopy runtime `com.chaquo.python:target` (CPython 3.13.16) and `runtime:bootstrap` | 3.13.16-0 / 17.2.0 | Interpreter shipped inside the APK | MIT (POM; CPython itself is PSF-2.0) | ✅ | 2026-12-06 |
+| Android Gradle Plugin `com.android.tools.build:gradle` | 9.4.1 | Build | Apache-2.0 (POM) | ✅ | 2026-12-06 |
+| androidx appcompat 1.8.0, core 1.19.1, core-splashscreen 1.2.0, coordinatorlayout 1.3.0, webkit 1.17.1, activity 1.13.0, fragment 1.9.1 | pinned by Capacitor's `variables.gradle` | Android UI and WebView support | Apache-2.0 (POM, webkit and core checked) | ✅ | 2026-12-06 |
+| JUnit | 4.13.2 (unit tests only, not in the APK) | Kotlin unit tests | EPL-1.0 | ⚠️ test-only; EPL is not in the section 5 allow list, owner to accept (not shipped) | 2026-12-06 (POM) |
+| Gradle | 9.6.0 (wrapper, already in `~/.gradle`; Chaquopy 17.2 documents support for 7.3 - 9.5, 9.6.0 worked in this spike) | Build | Apache-2.0 | ✅ dev | 2026-12-06 |
+| Python wheels fetched at build time by Chaquopy's pip | lxml 5.3.0 (BSD-3-Clause), chaquopy-libxml2 and chaquopy-libxslt (MIT, native libs), starlette 1.10.0 (BSD-3-Clause), SQLAlchemy 2.1.9, alembic 1.20.1, python-dateutil 4.0.0, tzdata 2026.6, pypdf 7.2.0, icalendar 7.3.2, anyio 4.16.0 (all permissive, same pins as `backend/uv.lock` except lxml) | In-process backend probe | permissive | ✅ | 2026-12-06 (licenses as in 4b/4c; lxml 5.3.0 and the two chaquopy-lib wheels from their PyPI/chaquo.com metadata) |
+
+**Network access during builds (recorded as required).** Gradle fetched its own dependencies from
+`dl.google.com` (Google Maven), Maven Central and the Gradle plugin portal, and Chaquopy's pip fetched wheels
+from `pypi.org` and `https://chaquo.com/pypi-13.1`. Everything is cached in `~/.gradle`; a re-run needs the network
+only for new versions. The Gradle wrapper is pinned to the already cached `gradle-9.6.0-bin` (no new distribution was downloaded).
+
+**Not available (blocker, ADR-0016).** `pydantic-core` 2.50.5 (required by pydantic 2.14.4, hence by FastAPI) has no Android wheel on PyPI or
+`chaquo.com/pypi-13.1`; `lxml` 6.2.1 (the backend pin, chosen for the XXE advisory) is not published there either (only 5.3.0).
+No Rust Android targets or NDK are installed, and none were installed for this spike.
 
 ## 4b. License audit of installed packages (R-190, 2026-12-04)
 

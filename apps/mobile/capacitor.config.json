@@ -1,0 +1,13 @@
+{
+  "appId": "app.timemanger.android",
+  "appName": "Time Manger",
+  "webDir": "../web/dist",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  },
+  "loggingBehavior": "none"
+}

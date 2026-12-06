@@ -1,0 +1,20 @@
+{
+  "name": "@time-manger/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Android shell (Capacitor 9) for the Time Manger web app, with the backend Python core via Chaquopy. Phase 16 spike. No web code lives here.",
+  "scripts": {
+    "build:web": "pnpm --filter @time-manger/web build",
+    "sync": "node scripts/sync-web.mjs && cap sync android",
+    "build:apk": "node scripts/build-apk.mjs",
+    "typecheck": "node --check scripts/sync-web.mjs && node --check scripts/build-apk.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/core": "9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.0"
+  }
+}

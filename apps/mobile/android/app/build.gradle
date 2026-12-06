@@ -1,0 +1,113 @@
+apply plugin: 'com.android.application'
+apply plugin: 'com.chaquo.python'
+
+def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
+def androidxCoordinatorLayoutVersion = rootProject.ext.androidxCoordinatorLayoutVersion
+def coreSplashScreenVersion = rootProject.ext.coreSplashScreenVersion
+def androidxWebkitVersion = rootProject.ext.androidxWebkitVersion
+def androidxCoreVersion = rootProject.ext.androidxCoreVersion
+def junitVersion = rootProject.ext.junitVersion
+
+// -PtmAbis=x86_64 (emulator) or arm64-v8a (phones); default both.
+def tmAbis = (findProperty('tmAbis') ?: 'arm64-v8a,x86_64').split(',').toList()
+// -PtmCore=probe (default): requirements Chaquopy can install today (pure Python + its own lxml wheel).
+// -PtmCore=full: the backend's real runtime requirements; fails at pydantic-core (docs/adr/0016-android-app.md).
+def tmCore = findProperty('tmCore') ?: 'probe'
+
+android {
+    namespace = "app.timemanger.android"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "app.timemanger.android"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.1.0-spike"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters.addAll(tmAbis) }
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.13"   // same minor as backend/pyproject.toml (requires-python ==3.13.*)
+        // Build-machine Python 3.13 used by pip; override with -PtmBuildPython=<path>.
+        buildPython(findProperty('tmBuildPython') ?: 'python')
+        pip {
+            if (tmCore == 'full') {
+                // Mirrors backend/pyproject.toml runtime dependencies exactly.
+                install "fastapi==0.165.0"
+                install "pydantic==2.14.4"
+                install "pydantic-settings==2.16.3"
+                install "sqlalchemy==2.1.9"
+                install "alembic==1.20.1"
+                install "python-dateutil==4.0.0"
+                install "tzdata==2026.6"
+                install "pypdf==7.2.0"
+                install "python-docx==1.2.0"
+                install "openpyxl==3.1.5"
+                install "python-pptx==1.0.2"
+                install "icalendar==7.3.2"
+                install "lxml==${findProperty('tmLxml') ?: '6.2.1'}"
+            } else {
+                // Same pins as backend/uv.lock where a wheel or pure-Python build exists.
+                install "starlette==1.10.0"
+                install "anyio==4.16.0"
+                install "sqlalchemy==2.1.9"
+                install "alembic==1.20.1"
+                install "python-dateutil==4.0.0"
+                install "tzdata==2026.6"
+                install "pypdf==7.2.0"
+                install "icalendar==7.3.2"
+                install "lxml==5.3.0"   // the version Chaquopy publishes for Python 3.13; backend pins 6.2.1
+            }
+        }
+    }
+    sourceSets {
+        main {
+            // Backend Python core is staged from backend/app at build time (not copied into git).
+            srcDir(layout.buildDirectory.dir("python-core"))
+        }
+    }
+}
+
+// Stage the unchanged backend package so Chaquopy packs it.
+tasks.register('stagePythonCore', Sync) {
+    from("${rootDir}/../../../backend/app") {
+        into 'app'
+        exclude '**/__pycache__/**', '**/*.pyc'
+    }
+    into layout.buildDirectory.dir("python-core")
+}
+tasks.configureEach { t ->
+    if (t.name.contains('PythonSources') || t.name.contains('PythonRequirements') || t.name.contains('PythonAssets')) {
+        t.dependsOn 'stagePythonCore'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:${rootProject.ext.androidxJunitVersion}"
+    androidTestImplementation "androidx.test.espresso:espresso-core:${rootProject.ext.androidxEspressoCoreVersion}"
+}
+
+apply from: 'capacitor.build.gradle'

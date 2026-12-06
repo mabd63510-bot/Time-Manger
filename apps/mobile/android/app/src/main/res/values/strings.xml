@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Time Manger</string>
+    <string name="title_activity_main">Time Manger</string>
+    <string name="package_name">app.timemanger.android</string>
+    <string name="custom_url_scheme">app.timemanger.android</string>
+    <string name="share_label">Add to Time Manger</string>
+    <string name="share_ok">Added to the AI Inbox for review.</string>
+    <string name="share_failed">Could not add this to Time Manger.</string>
+    <string name="reminders_channel">Reminders</string>
+</resources>

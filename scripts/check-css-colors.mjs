@@ -5,7 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SKIP = new Set(["node_modules", "dist", "build", "coverage", "test-results", "playwright-report", ".vite"]);
+const SKIP = new Set(["node_modules", "dist", "build", "assets", "coverage", "test-results", "playwright-report", ".vite"]);
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g;
 
 function* cssFiles(dir) {

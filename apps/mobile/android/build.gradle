@@ -1,0 +1,25 @@
+// Top-level build file. Versions are pinned; licenses are recorded in docs/DEPENDENCIES.md section 4e.
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:9.4.1'
+        // Chaquopy 17.2.0 (MIT): Python for Android. Supports Gradle plugin 7.3 - 9.5, Python 3.10 - 3.15.
+        classpath 'com.chaquo.python:gradle:17.2.0'
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory
+}
