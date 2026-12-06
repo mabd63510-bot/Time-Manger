@@ -3,6 +3,12 @@
 The page is untrusted: scripts, styles, forms, embedded objects, hidden elements and comments are
 dropped, nothing is executed or fetched (``no_network``, no entity expansion, no DTD loading), and
 the result is plain text that goes to the AI Inbox as data.
+
+The removal of hidden elements (``hidden``, ``aria-hidden``, inline ``display:none``) only keeps
+invisible boilerplate out of the text; it is **not a prompt-injection control**. Text hidden by a
+stylesheet class, off-screen positioning or tiny fonts is still extracted. Safety comes from
+treating every imported character as data: nothing in it can call a tool or create a task without
+the user's approval in the AI Inbox.
 """
 
 import re

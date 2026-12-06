@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 import time
 import zipfile
+from collections.abc import Iterator
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime
@@ -27,11 +28,19 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.clock import Clock
 from app.config import Settings
-from app.db.models import Base, CalendarFeed
+from app.db.models import Base, Workspace
 from app.db.session import head_revision, run_migrations
 from app.domain.enums import Actor
 from app.errors import ConfirmationRequired, Conflict, NotFound, ValidationFailed
+from app.security.secrets import SecretStoreUnavailable, add_tombstones
 from app.services.base import BaseService, Ctx
+from app.services.feed_secrets import (
+    delete_feed_secret,
+    feed_pairs,
+    hash_key_name,
+    index_name,
+    reconcile_feed_secrets,
+)
 from app.services.preferences import ensure_workspace
 
 log = logging.getLogger("time_manger")
@@ -269,7 +278,46 @@ class DataService(BaseService):
             raise Conflict("The file is not a valid backup.", code="backup_corrupt") from exc
         return version, int(workspaces)
 
+    @contextlib.contextmanager
+    def _maintenance(self) -> Iterator[None]:
+        """Hold the shared maintenance lock: the feed poller skips its pass meanwhile, and an
+        in-flight poll stops after its current feed (``maintenance_requested``)."""
+        st = self.dc.app_state
+        lock = getattr(st, "maintenance_lock", None)
+        if lock is None:
+            yield
+            return
+        requested = getattr(st, "maintenance_requested", None)
+        if requested is not None:
+            requested.set()
+        lock.acquire()
+        try:
+            yield
+        finally:
+            lock.release()
+            if requested is not None:
+                requested.clear()
+
     def restore(self, name: str, confirm: bool) -> dict[str, Any]:
+        if not confirm:
+            raise ConfirmationRequired("Restoring replaces all current data; set confirm to true.")
+        with self._maintenance():
+            before = feed_pairs(self.s)
+            result = self._restore(name, confirm)
+            # Feed addresses live in the keychain, not in the backup: drop the ones whose feed
+            # is not in the restored database.
+            secrets = getattr(self.dc.app_state, "secrets", None)
+            if secrets is not None:
+                fresh = self._fresh_ctx()
+                try:
+                    reconcile_feed_secrets(
+                        fresh.s, secrets, self.dc.settings.secret_tombstone_path, extra=before
+                    )
+                finally:
+                    fresh.s.close()
+            return result
+
+    def _restore(self, name: str, confirm: bool) -> dict[str, Any]:
         if not confirm:
             raise ConfirmationRequired("Restoring replaces all current data; set confirm to true.")
         path = self._backup_path(name)
@@ -325,12 +373,34 @@ class DataService(BaseService):
     def delete_all(self, phrase: str, delete_backups: bool) -> dict[str, Any]:
         if phrase != DELETE_PHRASE:
             raise ConfirmationRequired(f'Type "{DELETE_PHRASE}" exactly to delete all data.')
-        counts: dict[str, int] = {}
+        with self._maintenance():
+            return self._delete_all(delete_backups)
+
+    def _remove_keychain_entries(self) -> int:
+        """Delete every feed address, index and fingerprint key; returns how many names could not
+        be deleted (they are tombstoned and retried at the next start)."""
         secrets = getattr(self.dc.app_state, "secrets", None)
-        if secrets is not None:  # feed addresses live in the keychain: remove them too
-            for feed_id in self.s.scalars(select(CalendarFeed.id)):
-                with contextlib.suppress(Exception):
-                    secrets.delete(f"feed:{feed_id}")
+        if secrets is None:
+            return 0
+        tomb = self.dc.settings.secret_tombstone_path
+        pairs = feed_pairs(self.s)
+        workspaces = {w for w, _ in pairs} | set(self.s.scalars(select(Workspace.id)))
+        failed: list[str] = []
+        for ws, feed_id in pairs:
+            if not delete_feed_secret(secrets, ws, feed_id, tomb):
+                failed.append(feed_id)
+        for ws in workspaces:
+            for name in (index_name(ws), hash_key_name(ws)):
+                try:
+                    secrets.delete(name)
+                except SecretStoreUnavailable:
+                    failed.append(name)
+                    add_tombstones(tomb, [name])
+        return len(failed)
+
+    def _delete_all(self, delete_backups: bool) -> dict[str, Any]:
+        counts: dict[str, int] = {}
+        secrets_not_removed = self._remove_keychain_entries()
         for table in Base.metadata.sorted_tables:
             counts[table.name] = self.s.scalar(select(func.count()).select_from(table)) or 0
         self.s.close()
@@ -371,6 +441,7 @@ class DataService(BaseService):
             "backups_deleted": removed,
             "backups_kept": kept,
             "compaction": compaction,
+            "secrets_not_removed": secrets_not_removed,
         }
 
     def _compact(self) -> str:

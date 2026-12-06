@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -47,7 +48,7 @@ from app.security.secrets import make_secret_store
 from app.security.token import generate_token, write_token_file
 from app.services.base import Ctx
 from app.services.calendar import run_sweep
-from app.services.feeds import start_feed_poller
+from app.services.feeds import start_feed_poller, startup_maintenance
 from app.services.ingestion import fail_interrupted_jobs
 from app.services.preferences import ensure_workspace
 
@@ -87,6 +88,7 @@ def create_app(
             app.state.workspace_id = ensure_workspace(s, app.state.clock)
             run_sweep(Ctx(s, app.state.workspace_id, app.state.clock))
             fail_interrupted_jobs(Ctx(s, app.state.workspace_id, app.state.clock))
+        startup_maintenance(app.state)  # keychain orphans, tombstones, fingerprint upgrade
         write_token_file(settings.token_path, token)
         poller = start_feed_poller(app)
         try:
@@ -108,6 +110,9 @@ def create_app(
     app.state.clock = clock or SystemClock()
     app.state.session_token = token
     app.state.secrets = make_secret_store(settings.secret_backend)
+    # A restore / delete-all takes this lock; the feed poller skips its pass while it is held.
+    app.state.maintenance_lock = threading.Lock()
+    app.state.maintenance_requested = threading.Event()
     app.state.workspace_id = ""
 
     @app.exception_handler(AppError)

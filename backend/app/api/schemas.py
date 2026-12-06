@@ -855,6 +855,7 @@ class DeleteAllOut(BaseModel):
     backups_deleted: int
     backups_kept: int = 0
     compaction: Literal["complete", "incomplete"] = "complete"  # incomplete: file may hold traces
+    secrets_not_removed: int = 0  # keychain entries that could not be deleted (retried at start)
 
 
 class InboxExtractOut(BaseModel):

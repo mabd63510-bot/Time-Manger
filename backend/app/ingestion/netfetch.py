@@ -18,10 +18,12 @@ The resolver and the transport are injectable so tests never touch the network.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import ipaddress
 import socket
 import ssl
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,11 +36,13 @@ TOTAL_TIMEOUT_SECONDS = 15.0
 MAX_REDIRECTS = 3
 MAX_URL_CHARS = 1_000  # also keeps a feed URL under the Windows credential-store size limit
 MAX_ADDRESSES = 4
+RESOLVE_TIMEOUT_SECONDS = 5.0
 USER_AGENT = "TimeManger-local/0.1"
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 _ALLOWED_SCHEMES = {"https": "https", "webcal": "https", "webcals": "https"}
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 _NAT64_LOCAL = ipaddress.ip_network("64:ff9b:1::/48")
+_SIX_TO_FOUR_RELAY = ipaddress.ip_network("192.88.99.0/24")  # deprecated anycast relay
 
 
 def _err(code: str, message: str, status: int = 422) -> IngestError:
@@ -78,7 +82,10 @@ def normalize_url(raw: str) -> str:
     path = quote(parts.path or "/", safe=safe)
     query = quote(parts.query, safe=safe + "?")
     netloc = f"[{host_ascii}]" if ":" in host_ascii else host_ascii
-    return urlunsplit(("https", netloc, path, query, ""))  # fragment dropped
+    canonical = urlunsplit(("https", netloc, path, query, ""))  # fragment dropped
+    if len(canonical) > MAX_URL_CHARS:  # percent-encoding can grow the address
+        raise _err("url_invalid", "The web address is too long (at most 1000 characters).")
+    return canonical
 
 
 def display_url(url: str) -> str:
@@ -98,6 +105,10 @@ def is_public_ip(value: str) -> bool:
             ip = ip.ipv4_mapped
         elif ip in _NAT64 or ip in _NAT64_LOCAL or ip.sixtofour or ip.teredo:
             return False  # an IPv4 address (possibly private) wrapped in IPv6
+    if isinstance(ip, ipaddress.IPv6Address) and ip.is_site_local:
+        return False  # fec0::/10, deprecated but still routed on some networks
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _SIX_TO_FOUR_RELAY:
+        return False
     return bool(ip.is_global) and not (
         ip.is_multicast or ip.is_loopback or ip.is_link_local or ip.is_private or ip.is_reserved
     )
@@ -106,11 +117,25 @@ def is_public_ip(value: str) -> bool:
 Resolver = Callable[[str, int], list[str]]
 
 
-def system_resolver(host: str, port: int) -> list[str]:
-    try:
-        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    except OSError as exc:
-        raise _err("fetch_failed", "The host name could not be found.", 502) from exc
+def system_resolver(host: str, port: int, timeout: float | None = None) -> list[str]:
+    """``getaddrinfo`` has no timeout of its own: run it in a daemon thread and stop waiting."""
+    box: dict[str, object] = {}
+
+    def work() -> None:
+        try:
+            box["infos"] = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            box["error"] = exc
+
+    worker = threading.Thread(target=work, name="tm-resolve", daemon=True)
+    worker.start()
+    worker.join(max(RESOLVE_TIMEOUT_SECONDS if timeout is None else timeout, 0.01))
+    if worker.is_alive():
+        raise _err("fetch_timeout", "The host name lookup took too long.", 504)
+    if "error" in box or "infos" not in box:
+        raise _err("fetch_failed", "The host name could not be found.", 502)
+    infos = box["infos"]
+    assert isinstance(infos, list)
     seen: list[str] = []
     for info in infos:
         addr = str(info[4][0])
@@ -119,13 +144,19 @@ def system_resolver(host: str, port: int) -> list[str]:
     return seen
 
 
-def resolve_public(host: str, resolver: Resolver) -> list[str]:
+_DEFAULT_RESOLVER = system_resolver
+
+
+def resolve_public(host: str, resolver: Resolver, timeout: float | None = None) -> list[str]:
     """Resolve ``host`` and require every address to be public; returns the addresses."""
     try:
         ipaddress.ip_address(host)
         addrs = [host]  # an address literal is checked as written, never handed to a resolver
     except ValueError:
-        addrs = resolver(host, 443)
+        if resolver is _DEFAULT_RESOLVER:
+            addrs = system_resolver(host, 443, timeout)
+        else:
+            addrs = resolver(host, 443)
     if not addrs:
         raise _err("fetch_failed", "The host name could not be found.", 502)
     if not all(is_public_ip(a) for a in addrs):
@@ -168,10 +199,21 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
     def connect(self) -> None:
         sock = socket.create_connection((self._pinned_ip, 443), self.timeout)
         try:
-            self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # type: ignore[attr-defined]
+            # Assign before the handshake so ``kill`` can reach the socket in every phase.
+            self.sock = self._context.wrap_socket(  # type: ignore[attr-defined]
+                sock, server_hostname=self.host, do_handshake_on_connect=False
+            )
+            self.sock.do_handshake()
         except BaseException:
             sock.close()
             raise
+
+    def kill(self) -> None:
+        """Abort from another thread: shuts the socket down so a blocked read returns."""
+        s = self.sock
+        if s is not None:
+            with contextlib.suppress(OSError, ValueError):
+                s.shutdown(socket.SHUT_RDWR)
 
 
 def https_transport(
@@ -185,6 +227,17 @@ def https_transport(
     max_bytes: int,
 ) -> RawResponse:
     conn = _PinnedHTTPS(host, ip, timeout)
+    expired = threading.Event()
+
+    def abort() -> None:  # the deadline is enforced on the socket, not only between reads
+        expired.set()
+        kill = getattr(conn, "kill", None)
+        if kill is not None:
+            kill()
+
+    timer = threading.Timer(max(deadline - time.monotonic(), 0.0), abort)
+    timer.daemon = True
+    timer.start()
     try:
         conn.request("GET", target, headers=headers)
         resp = conn.getresponse()
@@ -207,7 +260,14 @@ def https_transport(
                 raise _err("fetch_too_large", "The page or feed is larger than 5 MB.", 413)
             chunks.append(chunk)
         return RawResponse(resp.status, hdrs, b"".join(chunks))
+    except IngestError:
+        raise
+    except Exception as exc:
+        if expired.is_set():
+            raise _err("fetch_timeout", "The server took too long to answer.", 504) from exc
+        raise
     finally:
+        timer.cancel()
         conn.close()
 
 
@@ -246,7 +306,7 @@ def fetch(
     while True:
         parts = urlsplit(current)
         host = parts.hostname or ""
-        addrs = resolve_public(host, resolver)
+        addrs = resolve_public(host, resolver, min(RESOLVE_TIMEOUT_SECONDS, _remaining(deadline)))
         target = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
         headers = {
             "User-Agent": USER_AGENT,
@@ -274,6 +334,13 @@ def fetch(
         if not 200 <= resp.status < 300:
             raise _err("fetch_bad_status", f"The server answered with status {resp.status}.", 502)
         return FetchResult(resp.status, resp.body, resp.headers, current)
+
+
+def _remaining(deadline: float) -> float:
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise _err("fetch_timeout", "The server took too long to answer.", 504)
+    return left
 
 
 def _try_addresses(

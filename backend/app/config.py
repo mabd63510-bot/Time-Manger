@@ -82,6 +82,10 @@ class Settings(BaseSettings):
             raise ValueError("TM_STT_PROVIDER must be 'none' or 'whisper_cpp'.")
         if self.secret_backend not in ("keyring", "memory"):
             raise ValueError("TM_SECRET_BACKEND must be 'keyring' or 'memory'.")
+        from app.security.secrets import is_packaged_build
+
+        if self.secret_backend == "memory" and is_packaged_build():  # noqa: S105
+            raise ValueError("TM_SECRET_BACKEND=memory is not allowed in a packaged build.")
         if self.stt_model not in ("small", "large"):
             raise ValueError("TM_STT_MODEL must be 'small' or 'large'.")
         from app.ai.providers import validate_loopback_url
@@ -110,6 +114,10 @@ class Settings(BaseSettings):
             "ggml-large-v3-turbo-q5_0.bin" if self.stt_model == "large" else "ggml-small-q5_1.bin"
         )
         return self.whisper_dir / "models" / name
+
+    @property
+    def secret_tombstone_path(self) -> Path:
+        return self.data_dir / "secret-tombstones.json"
 
     @property
     def stt_tmp_dir(self) -> Path:

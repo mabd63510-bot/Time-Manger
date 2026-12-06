@@ -37,7 +37,7 @@ beforeEach(() => {
   setLocale("en", false);
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute("open"); };
-  vi.spyOn(api.integrations, "list").mockResolvedValue({ items: connectors });
+  vi.spyOn(api.integrations, "list").mockResolvedValue({ items: connectors, secret_store: "os_keychain" });
   vi.spyOn(api.integrations.feeds, "list").mockResolvedValue({ items: [feed()] });
 });
 afterEach(() => vi.restoreAllMocks());
@@ -93,7 +93,7 @@ describe("integrations page", () => {
   });
 
   it("unsubscribe asks explicitly: keep by default, delete only after choosing it", async () => {
-    const remove = vi.spyOn(api.integrations.feeds, "remove").mockResolvedValue({ source_items: 2, inbox_items: 5, kept_referenced: 1 });
+    const remove = vi.spyOn(api.integrations.feeds, "remove").mockResolvedValue({ source_items: 2, inbox_items: 5, kept_referenced: 1, secret_removed: true });
     const user = userEvent.setup();
     mount();
     await user.click(await screen.findByRole("button", { name: "Unsubscribe" }));

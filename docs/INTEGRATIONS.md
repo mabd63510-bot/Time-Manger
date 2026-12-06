@@ -100,11 +100,36 @@ resolver/transport and synthetic files.
 ### Feed addresses are credentials
 
 A calendar address often embeds a secret token, so it is kept only in the OS keychain
-(`keyring`, name `feed:<id>`). SQLite stores the host name, a hash used to refuse duplicates, and the
+(`keyring`, name `feed:<workspace_id>:<feed_id>`). SQLite stores the host name, a hash used to refuse duplicates, and the
 ETag/Last-Modified validators. The address is never returned by the API, logged, audited or
 exported; job labels use the feed's name (never its path). Deleting a feed or all data removes the
 keychain entry. If no keychain is available, adding a feed fails with `secret_store_unavailable`.
 `TM_SECRET_BACKEND=memory` keeps secrets in RAM only (tests, keychain-less machines).
+
+Keychain hygiene (security review 2026-12-05): only a real OS backend (Windows Credential Manager,
+macOS Keychain, Secret Service, KWallet) is accepted; a null/fail/plaintext backend reports
+`unavailable` and refuses to store anything. `GET /integrations` returns `secret_store`
+(`os_keychain`, `memory` or `unavailable`); `memory` logs a warning and is refused in packaged
+builds. The keychain cannot be listed, so an index entry per workspace (`feed-index:<workspace>`)
+records the secrets the app wrote. At start, and after a restore, orphaned secrets are deleted; a
+deletion the keychain refuses is remembered by name in `<data dir>/secret-tombstones.json` (names
+only) and retried at the next start. Delete-all and feed delete report it (`secrets_not_removed`,
+`secret_removed`). A failed subscribe removes the secret it wrote. The duplicate-feed fingerprint
+(`calendar_feeds.url_hash`) is an HMAC-SHA256 with a per-install key kept in the keychain.
+
+### Feed behaviour added by the review
+
+- Dedupe is per feed (`<source id>:<UID>#<SEQUENCE>`), so two feeds with the same UID do not hide
+  each other. A new SEQUENCE rejects (audited, `superseded_by`) older proposals of the same UID that
+  are still pending. At most 1000 pending proposals per feed (`pending_limit_reached`).
+- Manual refresh and subscribe share the import rate limit (429 `import_rate_limited`); the
+  background poll does not use the user's budget.
+- Restore and delete-all take a maintenance lock; the poller skips its pass while it is held, and a
+  running pass stops after its current feed.
+- Unsubscribing keeps the Source row (`status="unsubscribed"`) so imported items keep provenance
+  and can still be deleted by source; "delete imported" removes the Source too.
+- URL import stores only the host as the job/document label (a page path may carry a token); the
+  page title becomes the item title.
 
 ### SSRF guard (`app/ingestion/netfetch.py`)
 
@@ -113,7 +138,10 @@ The host is resolved and **every** address must be a public unicast address (loo
 link-local, CGNAT, multicast, reserved, unspecified, IPv4-mapped/NAT64/6to4/Teredo-wrapped private
 addresses are refused; IP literals are checked as written). The connection goes to the checked
 address (DNS pinning) with TLS verified against the host name. Redirects are followed by hand, at
-most 3, each hop re-validated and re-resolved. 5 MB cap (declared and actual), 15 s total deadline,
+most 3, each hop re-validated and re-resolved. 5 MB cap (declared and actual), 15 s total deadline
+enforced on the socket (a watchdog shuts it down; a slow-drip server cannot extend it), name lookup
+bounded to 5 s in a daemon thread, the canonical URL (after percent-encoding) at most 1000 characters,
+IPv6 site-local `fec0::/10` and `192.88.99.0/24` refused,
 `Accept-Encoding: identity`, no cookies, no proxy, no credentials sent. Stdlib only (`http.client`,
 `ssl`); no new dependency.
 
@@ -128,3 +156,11 @@ most 3, each hop re-validated and re-resolved. 5 MB cap (declared and actual), 1
 
 Provider documentation was not re-verified in this phase (no flow was built); re-check scopes,
 verification requirements and terms before implementing any of them.
+
+### Web-page text is not sanitised against prompt injection
+
+`url_page` drops scripts, styles, forms controls and elements marked `hidden`, `aria-hidden` or with
+an inline `display:none` / `visibility:hidden`, only to keep invisible boilerplate out of the
+text. This is **not a prompt-injection control**: text hidden by a stylesheet class, positioning or
+tiny fonts is still extracted. The protection is structural: all imported text is data, only
+validated ASTA tools act, and nothing becomes a task or event without approval in the AI Inbox.

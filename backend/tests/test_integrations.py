@@ -349,7 +349,8 @@ def test_the_feed_url_is_a_secret_kept_in_the_keychain_only(client, net, setting
     net.pages[FEED_PAGE] = ok(feed_ics(("a@x", 0)))
     feed = add_feed(client).json()
     store = client.app.state.secrets
-    assert store.get(f"feed:{feed['id']}") == FEED_URL  # stored in the (fake) keychain
+    ws = client.app.state.workspace_id
+    assert store.get(f"feed:{ws}:{feed['id']}") == FEED_URL  # stored in the (fake) keychain
     for dump in (
         client.get(f"{P}/integrations/feeds").json(),
         client.get(f"{P}/audit", params={"limit": 500}).json(),
@@ -378,8 +379,11 @@ def test_a_new_sequence_is_offered_again_the_same_sequence_is_not(client, net):
     net.pages[FEED_PAGE] = ok(feed_ics(("a@x", 1), when="20260702T090000Z"))
     r = client.post(f"{P}/integrations/feeds/{feed['id']}/refresh").json()
     assert r["items_created"] == 1
-    ids = {i["provenance"]["external_id"] for i in inbox(client)["items"]}
+    rows = inbox(client)["items"]
+    ids = {i["provenance"]["external_id"].split(":", 1)[1] for i in rows}
     assert ids == {"a@x#0", "a@x#1"}
+    old = next(i for i in rows if i["provenance"]["external_id"].endswith("#0"))
+    assert old["status"] == "rejected"  # superseded by the new SEQUENCE
 
 
 def test_conditional_get_and_unchanged_body(client, net):
@@ -516,8 +520,11 @@ def test_delete_feed_keeps_or_deletes_imported_data(client, net):
     assert client.delete(url, params={"delete_imported": True}).status_code == 400
     r = client.delete(url, params={"delete_imported": True, "confirm": True})
     assert r.status_code == 200, r.text
-    assert r.json() == {"source_items": 1, "inbox_items": 2, "kept_referenced": 1}
-    assert client.app.state.secrets.get(f"feed:{feed['id']}") is None
+    assert r.json() == {
+        "source_items": 1, "inbox_items": 2, "kept_referenced": 1, "secret_removed": True,
+    }  # fmt: skip
+    ws = client.app.state.workspace_id
+    assert client.app.state.secrets.get(f"feed:{ws}:{feed['id']}") is None
     assert client.get(f"{P}/integrations/feeds").json()["items"] == []
     assert inbox(client)["total"] == 0
     assert len(client.get(f"{P}/events", params=RANGE).json()["items"]) == 1  # approved one stays
@@ -564,7 +571,9 @@ def test_delete_all_data_removes_feed_secrets(client, net):
     body = {"confirm_phrase": "DELETE ALL MY DATA", "delete_backups": True}
     r = client.post(f"{P}/data/delete-all", json=body)
     assert r.status_code == 200, r.text
-    assert client.app.state.secrets.get(f"feed:{feed['id']}") is None
+    assert (
+        client.app.state.secrets.get(f"feed:{client.app.state.workspace_id}:{feed['id']}") is None
+    )
 
 
 # ---- URL import  ----
@@ -596,9 +605,9 @@ def test_url_import_extracts_readable_text_into_the_inbox(client, net):
     assert r.status_code == 201, r.text
     job = r.json()
     assert job["adapter"] == "url_page" and job["status"] == "completed"
-    assert job["label"] == "example.org/syllabus"
+    assert job["label"] == "example.org"  # host only: the path may carry a token
     docs = client.get(f"{P}/documents").json()["items"]
-    assert len(docs) == 1 and docs[0]["filename"] == "example.org/syllabus"
+    assert len(docs) == 1 and docs[0]["filename"] == "example.org"
     text = doc_text(client)
     assert "Submit the project proposal by 2026-07-15" in text and "Room 4." in text
     for leak in (
@@ -1033,7 +1042,7 @@ def test_keyring_store_uses_the_os_keychain_api():
     previous = keyring.get_keyring()
     keyring.set_keyring(Mem())
     try:
-        store = KeyringSecretStore()
+        store = KeyringSecretStore(allow_any_backend=True)
         store.set("feed:1", FEED_URL)
         assert store.get("feed:1") == FEED_URL
         store.delete("feed:1")

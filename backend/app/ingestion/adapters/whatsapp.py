@@ -34,6 +34,7 @@ _MEDIA = re.compile(
     r"voice call|video call) omitted|.* \(file attached\))$",
     re.IGNORECASE,
 )
+MAX_MESSAGE_LINES = 2_000  # continuation lines kept per message
 _SYSTEM_MARKERS = (
     "messages and calls are end-to-end encrypted",
     "this message was deleted",
@@ -83,6 +84,7 @@ class WhatsAppChatAdapter:
         lim = meta.limits
         warnings: list[str] = []
         current: list[str] | None = None
+        size = 0  # running length of the current message (no re-summing per line)
         entries: list[tuple[tuple[str, str, str], tuple[str, str, str, str], list[str]]] = []
         for n, line in enumerate(text.split("\n")):
             if n % 5_000 == 0:
@@ -92,9 +94,15 @@ class WhatsAppChatAdapter:
             if m:
                 g = m.groups()
                 current = [g[7]]
+                size = len(g[7])
                 entries.append(((g[0], g[1], g[2]), (g[3], g[4], g[5] or "", g[6] or ""), current))
-            elif current is not None and sum(map(len, current)) < MAX_MESSAGE_CHARS:
+            elif (
+                current is not None
+                and size < MAX_MESSAGE_CHARS
+                and len(current) < MAX_MESSAGE_LINES
+            ):
                 current.append(line)
+                size += len(line) + 1
         if not entries:
             raise IngestError("not_a_whatsapp_export", "This does not look like a WhatsApp export.")
         order = self._date_order([e[0] for e in entries], warnings)

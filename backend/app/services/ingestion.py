@@ -9,7 +9,9 @@ import html
 import logging
 from collections import Counter
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Any
+from urllib.parse import urlsplit
 
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
@@ -31,7 +33,7 @@ from app.ingestion.base import (
 )
 from app.ingestion.extract import extract_task_proposals
 from app.ingestion.files import validate_upload
-from app.ingestion.netfetch import display_url, fetch
+from app.ingestion.netfetch import fetch
 from app.ingestion.registry import ADAPTERS, TEXT_ONLY, get_adapter
 from app.ingestion.sandbox import ISOLATED_KINDS, check_rate, parse_isolated
 from app.services.base import BaseService, Ctx, snapshot
@@ -85,7 +87,10 @@ class IngestionService(BaseService):
         if ctype == "text/plain":  # keep its line breaks: wrap as preformatted text
             safe = html.escape(body.decode("utf-8", errors="replace"))
             body = f"<html><body><pre>{safe}</pre></body></html>".encode()
-        return self._run("url_page", body, display_url(res.final_url), len(res.body))
+        # The label is the host only: a page path (a share link) may carry a token, and the label
+        # is kept in the job history and in exports. The page title becomes the item title.
+        host = urlsplit(res.final_url).hostname or "web page"
+        return self._run("url_page", body, host[:200], len(res.body))
 
     def _import_audio(self, data: bytes, label: str) -> ImportJob:
         if self.stt is None or self.stt.name == "none":
@@ -103,9 +108,7 @@ class IngestionService(BaseService):
         item_filter: Callable[[ImportedItem], str | None],
     ) -> ImportJob:
         """Import a fetched calendar feed: events become AI Inbox proposals, never events."""
-        return self._run(
-            "ics_feed", body, label, len(body), source=source, item_filter=item_filter
-        )
+        return self._run("ics_feed", body, label, len(body), source=source, item_filter=item_filter)
 
     def adapters(self) -> list[dict[str, Any]]:
         return [
@@ -194,6 +197,11 @@ class IngestionService(BaseService):
             if skip:
                 warnings[skip] += 1
                 continue
+            if kind == "ics_feed":
+                # Dedupe is per feed: another feed with the same UID must not hide this one.
+                scoped_id = f"{source.id}:{item.external_id}"[:500] if item.external_id else None
+                scoped_hash = sha256_hex(f"{source.id}:{item.content_hash or raw_hash}")
+                item = replace(item, external_id=scoped_id, content_hash=scoped_hash)
             total += 1
             hash_ = item.content_hash or raw_hash
             if self._is_duplicate(kind, item.external_id, hash_):
@@ -294,6 +302,8 @@ class IngestionService(BaseService):
             self.record("create", "inbox_item", row.id, None, snapshot(row))
             result["inbox"].append(row.id)
             si.processing_status = "proposed"
+            if job.adapter == "ics_feed":
+                self._supersede_older_proposals(si, row)
             self.s.commit()
             return "event_proposed_for_review"
 
@@ -335,6 +345,30 @@ class IngestionService(BaseService):
         si.processing_status = "proposed"
         self.s.commit()
         return None
+
+    def _supersede_older_proposals(self, si: SourceItem, new_row: InboxItem) -> None:
+        """A new SEQUENCE of the same UID replaces older proposals still waiting for review
+        (rejected, audited), so a feed that bumps SEQUENCE cannot pile up copies in the inbox."""
+        if not si.external_id or "#" not in si.external_id:
+            return
+        base = si.external_id.rsplit("#", 1)[0] + "#"
+        older = self.s.scalars(
+            select(InboxItem)
+            .join(SourceItem, SourceItem.id == InboxItem.source_item_id)
+            .where(
+                InboxItem.workspace_id == self.ctx.workspace_id,
+                InboxItem.status == "pending_review",
+                InboxItem.id != new_row.id,
+                SourceItem.adapter == "ics_feed",
+                SourceItem.source_id == si.source_id,
+                SourceItem.external_id.startswith(base, autoescape=True),
+            )
+        ).all()
+        for row in older:
+            before = snapshot(row)
+            row.status, row.resolved_at, row.updated_at = "rejected", self.ctx.now, self.ctx.now
+            row.evidence = {**(row.evidence or {}), "superseded_by": new_row.id}
+            self.record("update", "inbox_item", row.id, before, snapshot(row))
 
     def _conflicts_existing(self, ev: ImportedEvent) -> bool:
         """True if a fixed, timed imported event overlaps a fixed event or a work session.

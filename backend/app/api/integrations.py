@@ -34,6 +34,8 @@ class ConnectorOut(BaseModel):
 
 class ConnectorList(BaseModel):
     items: list[ConnectorOut]
+    # Where feed addresses are kept: os_keychain | memory (lost on exit) | unavailable.
+    secret_store: str = "unavailable"  # noqa: S105
 
 
 class FeedIn(BaseModel):
@@ -89,6 +91,8 @@ class FeedDeleteOut(BaseModel):
     source_items: int
     inbox_items: int
     kept_referenced: int
+    # False: the keychain refused; the secret is deleted at the next start.
+    secret_removed: bool = True
 
 
 def _svc(request: Request, ctx: CtxDep, settings: SettingsDep) -> FeedService:
@@ -111,7 +115,7 @@ def list_connectors(request: Request) -> ConnectorList:
                 capabilities=sorted(c.capabilities), fallback=c.fallback,
             )
         )  # fmt: skip
-    return ConnectorList(items=out)
+    return ConnectorList(items=out, secret_store=request.app.state.secrets.kind)
 
 
 @router.get("/feeds", response_model=FeedList)

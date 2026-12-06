@@ -909,6 +909,11 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "secret_store": {
+            "default": "unavailable",
+            "title": "Secret Store",
+            "type": "string"
           }
         },
         "required": [
@@ -1116,6 +1121,11 @@
             },
             "title": "Deleted Rows",
             "type": "object"
+          },
+          "secrets_not_removed": {
+            "default": 0,
+            "title": "Secrets Not Removed",
+            "type": "integer"
           }
         },
         "required": [
@@ -2180,6 +2190,11 @@
           "kept_referenced": {
             "title": "Kept Referenced",
             "type": "integer"
+          },
+          "secret_removed": {
+            "default": true,
+            "title": "Secret Removed",
+            "type": "boolean"
           },
           "source_items": {
             "title": "Source Items",

@@ -177,6 +177,7 @@ export interface ConflictPair {
 
 export interface ConnectorList {
   items: ConnectorOut[];
+  secret_store: string;
 }
 
 export interface ConnectorOut {
@@ -221,6 +222,7 @@ export interface DeleteAllOut {
   backups_kept: number;
   compaction: "complete" | "incomplete";
   deleted_rows: Record<string, number>;
+  secrets_not_removed: number;
 }
 
 export interface DocumentDetail {
@@ -386,6 +388,7 @@ export interface FeedAddOut {
 export interface FeedDeleteOut {
   inbox_items: number;
   kept_referenced: number;
+  secret_removed: boolean;
   source_items: number;
 }
 
