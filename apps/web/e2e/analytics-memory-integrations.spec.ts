@@ -35,20 +35,6 @@ test("memory: empty state, export and a disabled delete-all when there is nothin
   await expect(page.getByText("Memory exported.")).toBeVisible();
 });
 
-test("integrations: working adapters come from the API, every connector is honestly planned", async ({ page }) => {
-  await openScreen(page, "/integrations", "Integrations");
-  const adapters = page.getByTestId("adapter-card");
-  await expect(adapters.first()).toBeVisible();
-  const kinds = await adapters.evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")));
-  expect(kinds).toEqual(expect.arrayContaining(["pasted_text", "pdf", "ics", "docx"]));
-  for (const a of await adapters.all()) await expect(a).toContainText("Working");
-  const planned = page.getByTestId("planned-card");
-  await expect(planned).toHaveCount(12);
-  for (const p of await planned.all()) await expect(p).toContainText("Planned");
-  await expect(page.getByRole("button", { name: "Connect" })).toHaveCount(0);
-  await expect(page.getByRole("main").getByText("Not connected")).toHaveCount(0);
-});
-
 test("dashboard: the AI Inbox count is real", async ({ page, request }) => {
   await apiPost(request, "/imports/text", { kind: "manual", text: `Count line ${uid()} due 2032-01-01` });
   await openScreen(page, "/", "Dashboard");

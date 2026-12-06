@@ -214,6 +214,9 @@ function UploadCard({ maxBytes, extensions, onImported, onError }: { maxBytes: n
         <li>{t("documents.formats", { list: extensions.join(" ") })}</li>
         {maxBytes ? <li data-testid="max-size">{t("documents.maxSize", { size: formatBytes(maxBytes, i18n.language) })}</li> : null}
         <li>{t("documents.localOnly")}</li>
+        <li>{t("integrations.files.whatsapp")}</li>
+        <li>{t("integrations.files.telegram")}</li>
+        <li>{t("integrations.files.audio")}</li>
       </ul>
       <form className="space-y-3" onSubmit={(e) => void upload(e)}>
         <Field id="doc-file" label={t("documents.chooseFile")} {...(local ? { error: local } : {})}>

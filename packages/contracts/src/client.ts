@@ -11,6 +11,15 @@ import type {
   ChatBody,
   ConfirmIn,
   ConfirmOut,
+  ConnectorList,
+  FeedAddOut,
+  FeedDeleteOut,
+  FeedIn,
+  FeedList,
+  FeedOut,
+  FeedPatch,
+  ImportUrlIn,
+  RefreshOut,
   DeleteAllIn,
   DeleteAllOut,
   DocumentDetail,
@@ -268,12 +277,28 @@ export function createClient(options: ClientOptions = {}) {
       list: () => get<ImportJobList>("/imports", { limit: 50 }),
       get: (id: string) => get<ImportJobOut>(`/imports/${id}`),
       text: (body: ImportTextIn) => post<ImportJobOut>("/imports/text", body),
+      /** Fetch one https web page and import its readable text (proposals wait in the AI Inbox). */
+      url: (body: ImportUrlIn) => post<ImportJobOut>("/imports/url", body),
       /**
        * Upload a file as the raw request body (no multipart). The file name travels in the percent-encoded
        * `X-Filename` header. Uses XMLHttpRequest because `fetch` cannot report upload progress.
        */
       file: (file: Blob, filename: string, onProgress?: (fraction: number) => void, signal?: AbortSignal) =>
         uploadFile<ImportJobOut>(options.fetch, `${base}/imports/files`, file, filename, onProgress, signal),
+    },
+    integrations: {
+      list: () => get<ConnectorList>("/integrations"),
+      feeds: {
+        list: () => get<FeedList>("/integrations/feeds"),
+        add: (body: FeedIn, refresh = true) => post<FeedAddOut>("/integrations/feeds", body, { refresh }),
+        update: (id: string, body: FeedPatch) => patch<FeedOut>(`/integrations/feeds/${id}`, body),
+        refresh: (id: string, force = false) => post<RefreshOut>(`/integrations/feeds/${id}/refresh`, undefined, { force }),
+        /** Unsubscribe. `deleteImported` also removes everything imported from the feed; the caller must have asked the user. */
+        remove: (id: string, deleteImported = false) =>
+          request<FeedDeleteOut>("DELETE", `/integrations/feeds/${id}`, {
+            query: { delete_imported: deleteImported, confirm: deleteImported },
+          }),
+      },
     },
     documents: {
       list: (q: { q?: string } = {}) => get<DocumentList>("/documents", { limit: 100, ...q }),

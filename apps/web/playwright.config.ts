@@ -35,6 +35,8 @@ export default defineConfig({
         TM_DATA_DIR: dataDir,
         TM_PORT: apiPort,
         E2E_CONTROL_PORT: "8766",
+        // Feed addresses go to RAM, never to the developer's real keychain.
+        TM_SECRET_BACKEND: "memory",
         // The test web server runs on 5174 so it never collides with a developer server on 5173.
         TM_ALLOWED_ORIGINS: "http://127.0.0.1:5174",
         TM_ALLOWED_FORWARDED_HOSTS: "127.0.0.1:5174",
