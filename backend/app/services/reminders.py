@@ -72,6 +72,8 @@ class ReminderService(BaseService):
             return target.status in _DONE_TASK
         if isinstance(target, WorkSession):
             return target.status in _DONE_SESSION
+        if isinstance(target, CalendarEvent):
+            return target.status == "canceled"  # a canceled event stays silent; undo restores it
         return False
 
     def title_of(self, rem: Reminder) -> str | None:

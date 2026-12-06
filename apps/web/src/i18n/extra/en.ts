@@ -63,6 +63,11 @@ export const enExtra = {
     unreachable: "The local service could not be reached.",
     tool_limit: "ASTA reached its limit of actions for one message.",
   },
+  calendar: {
+    editEvent: "Edit event",
+    cancelEvent: "Cancel event",
+    undoCancel: "Undo cancel",
+  },
   dashboard: {
     "today": "Today",
     "todoToday": "What to do today",

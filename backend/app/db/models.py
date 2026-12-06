@@ -215,6 +215,9 @@ class CalendarEvent(Scoped, Base):
     location: Mapped[str | None] = mapped_column(String(300))
     recurrence_rule: Mapped[str | None] = mapped_column(String(500))
     is_fixed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="scheduled", server_default="scheduled"
+    )  # "scheduled" or "canceled" (kept, greyed out, no conflicts, no reminders)
     category: Mapped[str | None] = mapped_column(String(64))
     category_id: Mapped[str | None] = mapped_column(
         ForeignKey("categories.id", ondelete="SET NULL"), index=True

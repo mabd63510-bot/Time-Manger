@@ -30,9 +30,16 @@ def conflict_dict(i: Interval) -> dict[str, Any]:
 
 class ScheduleService(BaseService):
     def event_occurrences(
-        self, start: datetime, end: datetime, *, exclude_event: str | None = None
+        self,
+        start: datetime,
+        end: datetime,
+        *,
+        exclude_event: str | None = None,
+        include_canceled: bool = False,
     ) -> list[tuple[CalendarEvent, datetime, datetime]]:
         q = select(CalendarEvent).where(CalendarEvent.workspace_id == self.ctx.workspace_id)
+        if not include_canceled:
+            q = q.where(CalendarEvent.status != "canceled")
         if exclude_event:
             q = q.where(CalendarEvent.id != exclude_event)
         plain = q.where(

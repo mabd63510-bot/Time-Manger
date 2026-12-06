@@ -4,7 +4,8 @@ import { instantToWall, toFloating } from "./tz";
 export type ItemKind = CalendarItem["kind"];
 
 /** An item can be dragged/resized only if it is a work session or a flexible (non-fixed) timed event. */
-export function isMovable(item: Pick<CalendarItem, "kind" | "is_fixed" | "all_day">): boolean {
+export function isMovable(item: Pick<CalendarItem, "kind" | "is_fixed" | "all_day"> & { status?: string }): boolean {
+  if (item.status === "canceled") return false;
   if (item.kind === "work_session") return true;
   return item.kind === "event" && !item.is_fixed && !item.all_day;
 }

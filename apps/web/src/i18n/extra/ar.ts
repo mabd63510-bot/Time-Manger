@@ -62,6 +62,11 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
     unreachable: "تعذّر الوصول إلى الخدمة المحلية.",
     tool_limit: "بلغ ASTA حد الإجراءات للرسالة الواحدة.",
   },
+  calendar: {
+    editEvent: "تعديل الحدث",
+    cancelEvent: "إلغاء الحدث",
+    undoCancel: "التراجع عن الإلغاء",
+  },
   dashboard: {
     "today": "اليوم",
     "todoToday": "ما يجب فعله اليوم",

@@ -364,6 +364,7 @@ export interface EventOut {
   location: string | null;
   recurrence_rule: string | null;
   start_at: string;
+  status: "scheduled" | "canceled";
   timezone: string | null;
   title: string;
   updated_at: string;
@@ -380,6 +381,7 @@ export interface EventUpdate {
   location?: string | null;
   recurrence_rule?: string | null;
   start_at?: string | null;
+  status?: "scheduled" | "canceled" | null;
   timezone?: string | null;
   title?: string | null;
 }

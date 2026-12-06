@@ -62,6 +62,11 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
     unreachable: "לא ניתן להגיע לשירות המקומי.",
     tool_limit: "ASTA הגיעה למגבלת הפעולות להודעה אחת.",
   },
+  calendar: {
+    editEvent: "עריכת אירוע",
+    cancelEvent: "ביטול אירוע",
+    undoCancel: "בטל ביטול",
+  },
   dashboard: {
     "today": "היום",
     "todoToday": "מה לעשות היום",

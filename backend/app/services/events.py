@@ -40,7 +40,7 @@ class EventService(BaseService):
         return ScheduleService(self.ctx).event_occurrences(start, end)
 
     def _check(self, data: dict[str, Any], exclude: str | None, allow: bool) -> bool:
-        if data["all_day"] or not data["is_fixed"]:
+        if data["all_day"] or not data["is_fixed"] or data.get("status") == "canceled":
             return False
         sched = ScheduleService(self.ctx)
         cands = sched.event_candidates(
@@ -102,10 +102,12 @@ class EventService(BaseService):
                 "category",
                 "category_id",
                 "timezone",
+                "status",
             )  # fmt: skip
         }
         if merged["end_at"] <= merged["start_at"]:
             raise ValidationFailed("end_at must be after start_at")
+        merged["status"] = merged["status"] or "scheduled"
         merged["timezone"] = merged["timezone"] or self.user_zone().key
         get_zone(merged["timezone"])
         if merged["recurrence_rule"]:

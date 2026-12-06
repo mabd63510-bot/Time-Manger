@@ -264,6 +264,7 @@ class EventUpdate(In):
     category: Short | None = None
     category_id: str | None = Field(default=None, max_length=36)
     timezone: str | None = None
+    status: Literal["scheduled", "canceled"] | None = None
     allow_conflict: bool = False
 
     _chk_rule = field_validator("recurrence_rule")(_event_rule)
@@ -280,6 +281,7 @@ class EventOut(Out):
     location: str | None
     recurrence_rule: str | None
     is_fixed: bool
+    status: Literal["scheduled", "canceled"]
     category: str | None
     category_id: str | None
     timezone: str | None

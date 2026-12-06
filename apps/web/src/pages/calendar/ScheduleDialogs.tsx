@@ -1,4 +1,4 @@
-import { ApiError, api, type SessionOut, type TaskOut } from "@time-manger/contracts";
+import { ApiError, api, type EventOut, type SessionOut, type TaskOut } from "@time-manger/contracts";
 import { Button, Dialog, Input, Select } from "@time-manger/ui";
 import { Lock, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
@@ -223,30 +223,39 @@ export interface EventDialogProps {
   onCreated: () => void;
   /** Start/end instants (ISO) of the clicked calendar cell; `allDay` for day cells. */
   prefill?: { start: string; end: string; allDay?: boolean } | null;
+  /** An existing event to edit; the dialog then saves changes instead of creating. */
+  editing?: EventOut | null;
 }
 
 export function EventDialog(props: EventDialogProps) {
   const { t } = useTranslation();
   const { timeZone } = usePrefs();
   return (
-    <Dialog open={props.open} onClose={props.onClose} title={t("calendar.newEvent")} description={t("calendar.newEventText", { tz: timeZone })}>
+    <Dialog open={props.open} onClose={props.onClose} title={props.editing ? t("calendar.editEvent") : t("calendar.newEvent")} description={t("calendar.newEventText", { tz: timeZone })}>
       {props.open ? <EventForm {...props} /> : null}
     </Dialog>
   );
 }
 
-function EventForm({ onClose, onCreated, prefill }: EventDialogProps) {
+function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
   const { t } = useTranslation();
   const { timeZone } = usePrefs();
-  const [title, setTitle] = useState("");
-  const [start, setStart] = useState(() => (prefill ? zonedInput(prefill.start, timeZone) : nextHourInput(timeZone)));
-  const [end, setEnd] = useState(() =>
-    prefill ? zonedInput(prefill.end, timeZone) : addMinutesInput(nextHourInput(timeZone), 60, timeZone),
+  const [title, setTitle] = useState(editing?.title ?? "");
+  const [start, setStart] = useState(() =>
+    editing ? zonedInput(editing.start_at, timeZone) : prefill ? zonedInput(prefill.start, timeZone) : nextHourInput(timeZone),
   );
-  const [allDay, setAllDay] = useState(() => prefill?.allDay === true);
-  const [fixed, setFixed] = useState(true);
-  const [location, setLocation] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [end, setEnd] = useState(() =>
+    editing
+      ? // an all-day event ends at midnight of the next day; the form shows the last day itself
+        zonedInput(editing.all_day ? new Date(Date.parse(editing.end_at) - 86_400_000).toISOString() : editing.end_at, timeZone)
+      : prefill
+        ? zonedInput(prefill.end, timeZone)
+        : addMinutesInput(nextHourInput(timeZone), 60, timeZone),
+  );
+  const [allDay, setAllDay] = useState(() => (editing ? editing.all_day : prefill?.allDay === true));
+  const [fixed, setFixed] = useState(editing?.is_fixed ?? true);
+  const [location, setLocation] = useState(editing?.location ?? "");
+  const [categoryId, setCategoryId] = useState(editing?.category_id ?? "");
   const { categories } = useCategories();
   const [error, setError] = useState<string[]>([]);
   const [titleError, setTitleError] = useState<string | undefined>();
@@ -272,7 +281,7 @@ function EventForm({ onClose, onCreated, prefill }: EventDialogProps) {
     if (Date.parse(endIso) <= Date.parse(startIso)) return setError([t("calendar.form.errOrder")]);
     setBusy(true);
     try {
-      await api.events.create({
+      const body = {
         title: title.trim(),
         start_at: startIso,
         end_at: endIso,
@@ -281,7 +290,9 @@ function EventForm({ onClose, onCreated, prefill }: EventDialogProps) {
         location: location.trim() || null,
         ...(categoryId ? { category_id: categoryId } : {}),
         allow_conflict: allow,
-      });
+      };
+      if (editing) await api.events.update(editing.id, body);
+      else await api.events.create(body);
       onCreated();
     } catch (e) {
       const c = conflictsOf(e);

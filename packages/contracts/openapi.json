@@ -1965,6 +1965,14 @@
             "title": "Start At",
             "type": "string"
           },
+          "status": {
+            "enum": [
+              "scheduled",
+              "canceled"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
           "timezone": {
             "anyOf": [
               {
@@ -1996,6 +2004,7 @@
           "location",
           "recurrence_rule",
           "is_fixed",
+          "status",
           "category",
           "category_id",
           "timezone",
@@ -2119,6 +2128,21 @@
               }
             ],
             "title": "Start At"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "scheduled",
+                  "canceled"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
           },
           "timezone": {
             "anyOf": [

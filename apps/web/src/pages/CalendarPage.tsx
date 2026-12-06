@@ -7,7 +7,7 @@ import type { EventDropArg } from "@fullcalendar/core";
 import listPlugin from "@fullcalendar/list";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import { api, type CalendarItem, type SessionStatus } from "@time-manger/contracts";
+import { api, type CalendarItem, type EventOut, type SessionStatus } from "@time-manger/contracts";
 import { Button, Card, IconButton, Label, PageHeader, SegmentedControl, Select, Switch, statusIcons } from "@time-manger/ui";
 import { CalendarPlus, ChevronLeft, ChevronRight, Flag, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -59,6 +59,7 @@ export function CalendarPage() {
   const [pending, setPending] = useState<PendingConflict | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [editing, setEditing] = useState<EventOut | null>(null);
 
   const cal = useResource(
     () => (range ? api.calendar(range.start, range.end) : Promise.resolve(null)),
@@ -92,6 +93,45 @@ export function CalendarPage() {
     });
     setEventOpen(true);
     api$()?.unselect();
+  }
+
+  async function openEdit() {
+    if (!selected || selected.kind !== "event") return;
+    setError(null);
+    try {
+      setEditing(await api.events.get(selected.id));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  /** Cancel keeps the event (greyed out, no reminders); the same call with "scheduled" undoes it. */
+  async function setEventStatus(status: "canceled" | "scheduled") {
+    if (!selected || selected.kind !== "event") return;
+    const id = selected.id;
+    setError(null);
+    try {
+      await api.events.update(id, { status });
+      cal.reload();
+    } catch (e) {
+      const conflicts = conflictsOf(e);
+      if (conflicts) {
+        setPending({
+          conflicts,
+          apply: async () => {
+            try {
+              await api.events.update(id, { status, allow_conflict: true });
+              setPending(null);
+              cal.reload();
+            } catch (err) {
+              setPending(null);
+              setError(errorMessage(err));
+            }
+          },
+          cancel: () => setPending(null),
+        });
+      } else setError(errorMessage(e));
+    }
   }
 
   function onDatesSet(arg: DatesSetArg) {
@@ -380,6 +420,22 @@ export function CalendarPage() {
                     </Button>
                   ))
                 : null}
+              {selected.kind === "event" ? (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => void openEdit()}>
+                    {t("calendar.editEvent")}
+                  </Button>
+                  {selected.status === "canceled" ? (
+                    <Button size="sm" variant="secondary" onClick={() => void setEventStatus("scheduled")}>
+                      {t("calendar.undoCancel")}
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="secondary" onClick={() => void setEventStatus("canceled")}>
+                      {t("calendar.cancelEvent")}
+                    </Button>
+                  )}
+                </>
+              ) : null}
               {selected.kind !== "deadline" ? (
                 <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
                   {t("common.delete")}
@@ -472,6 +528,15 @@ export function CalendarPage() {
         onClose={() => setEventOpen(false)}
         onCreated={() => {
           setEventOpen(false);
+          cal.reload();
+        }}
+      />
+      <EventDialog
+        open={editing !== null}
+        editing={editing}
+        onClose={() => setEditing(null)}
+        onCreated={() => {
+          setEditing(null);
           cal.reload();
         }}
       />

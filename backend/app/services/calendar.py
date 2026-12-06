@@ -35,7 +35,8 @@ class CalendarService(BaseService):
         sched = ScheduleService(self.ctx)
         items: list[dict[str, Any]] = []
         intervals: list[Interval] = []
-        for ev, s, e in sched.event_occurrences(start, end):
+        for ev, s, e in sched.event_occurrences(start, end, include_canceled=True):
+            canceled = ev.status == "canceled"
             items.append(
                 {
                     "kind": "event",
@@ -44,14 +45,14 @@ class CalendarService(BaseService):
                     "start_at": s,
                     "end_at": e,
                     "all_day": ev.all_day,
-                    "status": "scheduled",
+                    "status": "canceled" if canceled else "scheduled",
                     "is_fixed": ev.is_fixed,
                     "task_id": None,
                     "priority": None,
                     "category": ev.category,
                 }  # fmt: skip
             )
-            if not ev.all_day:
+            if not ev.all_day and not canceled:
                 intervals.append(Interval(s, e, "event", ev.id, ev.title, ev.is_fixed))
         titles = {
             t.id: t

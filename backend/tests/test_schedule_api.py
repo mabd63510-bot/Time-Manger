@@ -183,3 +183,32 @@ def test_calendar_view_has_status_and_deadline_markers(client):
     assert ev["id"] in {pair["a"]["id"], pair["b"]["id"]}
     assert client.get(f"{P}/calendar", params={"start": "2026-06-10T00:00:00Z",
         "end": "2028-06-17T00:00:00Z"}).status_code == 422  # fmt: skip
+
+
+def test_cancel_and_restore_an_event(client):
+    ev = mk_event(client, "2026-06-15T10:00:00Z", "2026-06-15T11:00:00Z", title="Lecture")
+    assert ev["status"] == "scheduled"
+    client.post(
+        f"{P}/reminders",
+        json={"target_type": "event", "target_id": ev["id"], "offset_minutes": 10},
+    )
+    due = {"until": "2026-07-01T00:00:00Z"}
+    assert len(client.get(f"{P}/reminders/due", params=due).json()["items"]) == 1
+
+    r = client.patch(f"{P}/events/{ev['id']}", json={"status": "canceled"})
+    assert r.status_code == 200 and r.json()["status"] == "canceled"
+    window = {"start": "2026-06-15T00:00:00Z", "end": "2026-06-16T00:00:00Z"}
+    cal = client.get(f"{P}/calendar", params=window).json()
+    shown = [i for i in cal["items"] if i["kind"] == "event"]
+    assert [i["status"] for i in shown] == ["canceled"]  # kept, marked canceled
+    assert client.get(f"{P}/reminders/due", params=due).json()["items"] == []  # reminders stop
+    # a canceled event frees its time: no conflict for a new event in the same slot
+    other = mk_event(client, "2026-06-15T10:00:00Z", "2026-06-15T11:00:00Z", title="Other")
+    assert cal["conflicts"] == []
+    # undo is blocked only by a real conflict, and allowed when asked
+    r = client.patch(f"{P}/events/{ev['id']}", json={"status": "scheduled"})
+    assert r.status_code == 409
+    r = client.patch(f"{P}/events/{ev['id']}", json={"status": "scheduled", "allow_conflict": True})
+    assert r.status_code == 200 and r.json()["status"] == "scheduled"
+    assert other["status"] == "scheduled"
+    assert len(client.get(f"{P}/reminders/due", params=due).json()["items"]) == 1
