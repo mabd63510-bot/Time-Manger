@@ -949,8 +949,21 @@ class AnalyticsStreaks(BaseModel):
     as_of: date_type  # local day the current streak is measured at
 
 
+class DailyPoint(BaseModel):
+    day: date_type  # local day
+    planned_minutes: int  # work sessions that start that day, not canceled
+    actual_minutes: int  # of those, completed
+    tasks_completed: int
+
+
+class CategoryTime(BaseModel):
+    category: str | None  # None: tasks without a category
+    minutes: int  # completed work-session minutes
+    tasks_completed: int
+
+
 class AnalyticsSummary(BaseModel):
-    range: Literal["day", "week"]
+    range: Literal["day", "week", "month", "quarter"]
     date: date_type  # first local day of the window
     days: int
     start_at: UtcDt
@@ -962,4 +975,6 @@ class AnalyticsSummary(BaseModel):
     estimate_accuracy: EstimateAccuracy
     deadlines: AnalyticsDeadlines
     busiest_hours: BusiestHours
+    daily: list[DailyPoint]  # one entry per local day of the window
+    categories: list[CategoryTime]
     streaks: AnalyticsStreaks

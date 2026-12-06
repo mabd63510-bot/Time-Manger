@@ -71,6 +71,18 @@ integrations; he/ar translations are partial drafts needing native review; ASTA 
 **Known UI issues:** ASTA button can float over a status badge while scrolling (clear at page end);
 short calendar events clip their status text; English fallback strings show bidi punctuation issues in RTL.
 
+## Redesign v2 (owner request, plan in `docs/design/redesign-v2-lowfi.md`)
+
+| Step | Status |
+|---|---|
+| 1 Dashboard merged with analytics | Built: range switch (week, month, 3 months), 4 tiles, agenda, due soon, 4 charts with data tables, working Quick add; `/analytics` redirects to `/`; backend adds month/quarter windows, a daily series and a category breakdown |
+| 2 Edit calendar events | Not started |
+| 3 Simpler New task | Not started |
+| 4 Integrations and Memory into Settings | Not started |
+| 5 Settings sections | Not started |
+
+Step 1 differences from the wireframe: the focus heat map shows hours of the day only (no weekday rows); tiles and chart bars are not clickable yet.
+
 ## Open decisions (need owner input)
 
 | ID | Decision | Recommendation |

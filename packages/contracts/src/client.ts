@@ -270,7 +270,7 @@ export function createClient(options: ClientOptions = {}) {
       hardware: () => get<HardwareOut>("/system/hardware"),
     },
     analytics: {
-      summary: (range: "day" | "week", date?: string) => get<AnalyticsSummary>("/analytics/summary", { range, date }),
+      summary: (range: "day" | "week" | "month" | "quarter", date?: string) => get<AnalyticsSummary>("/analytics/summary", { range, date }),
     },
     imports: {
       adapters: () => get<AdaptersOut>("/imports/adapters"),

@@ -7,7 +7,6 @@ const screens = [
   { path: "/inbox", heading: "AI Inbox" },
   { path: "/documents", heading: "Documents" },
   { path: "/integrations", heading: "Integrations" },
-  { path: "/analytics", heading: "Analytics" },
   { path: "/memory", heading: "Personal memory" },
   { path: "/settings", heading: "Settings" },
 ] as const;

@@ -118,6 +118,20 @@
           "busiest_hours": {
             "$ref": "#/components/schemas/BusiestHours"
           },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryTime"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailyPoint"
+            },
+            "title": "Daily",
+            "type": "array"
+          },
           "date": {
             "format": "date",
             "title": "Date",
@@ -141,7 +155,9 @@
           "range": {
             "enum": [
               "day",
-              "week"
+              "week",
+              "month",
+              "quarter"
             ],
             "title": "Range",
             "type": "string"
@@ -182,6 +198,8 @@
           "estimate_accuracy",
           "deadlines",
           "busiest_hours",
+          "daily",
+          "categories",
           "streaks"
         ],
         "title": "AnalyticsSummary",
@@ -687,6 +705,36 @@
         "title": "CategoryOut",
         "type": "object"
       },
+      "CategoryTime": {
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "tasks_completed": {
+            "title": "Tasks Completed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "minutes",
+          "tasks_completed"
+        ],
+        "title": "CategoryTime",
+        "type": "object"
+      },
       "CategoryUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -1073,6 +1121,35 @@
           "count"
         ],
         "title": "CountItem",
+        "type": "object"
+      },
+      "DailyPoint": {
+        "properties": {
+          "actual_minutes": {
+            "title": "Actual Minutes",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "planned_minutes": {
+            "title": "Planned Minutes",
+            "type": "integer"
+          },
+          "tasks_completed": {
+            "title": "Tasks Completed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "planned_minutes",
+          "actual_minutes",
+          "tasks_completed"
+        ],
+        "title": "DailyPoint",
         "type": "object"
       },
       "DeleteAllIn": {
@@ -6074,7 +6151,7 @@
     },
     "/api/v1/analytics/summary": {
       "get": {
-        "description": "Task, time, estimate, deadline, hour and streak statistics for one local day or week.\n\nWindows use the time zone and week start from ``/preferences`` (a day with a DST change is 23\nor 25 hours long). Dates outside 1970-2199 are rejected.",
+        "description": "Task, time, estimate, deadline, hour, daily and streak statistics for one window.\n\nThe window is a local day, week, month or quarter (the month and the two before it).\nWindows use the time zone and week start from ``/preferences`` (a day with a DST change is 23\nor 25 hours long). Dates outside 1970-2199 are rejected.",
         "operationId": "summary_api_v1_analytics_summary_get",
         "parameters": [
           {
@@ -6085,7 +6162,9 @@
               "default": "day",
               "enum": [
                 "day",
-                "week"
+                "week",
+                "month",
+                "quarter"
               ],
               "title": "Range",
               "type": "string"

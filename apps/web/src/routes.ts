@@ -1,6 +1,5 @@
 import {
   CalendarDays,
-  ChartColumn,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -29,7 +28,6 @@ export const appRoutes: readonly AppRoute[] = [
   { path: "/notes", key: "notes", icon: StickyNote, main: true },
   { path: "/documents", key: "documents", icon: FileText, main: false },
   { path: "/integrations", key: "integrations", icon: Plug, main: false },
-  { path: "/analytics", key: "analytics", icon: ChartColumn, main: false },
   { path: "/memory", key: "memory", icon: Brain, main: false },
   { path: "/settings", key: "settings", icon: Settings, main: false },
 ];

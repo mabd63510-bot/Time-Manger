@@ -1,7 +1,6 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 import { FirstRunGate } from "./components/FirstRunGate";
 import { Shell } from "./components/Shell";
-import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
@@ -26,7 +25,7 @@ export function App() {
           <Route path="notes" element={<NotesPage />} />
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="integrations" element={<IntegrationsPage />} />
-          <Route path="analytics" element={<AnalyticsPage />} />
+          <Route path="analytics" element={<Navigate to="/" replace />} />
           <Route path="memory" element={<MemoryPage />} />
           <Route path="settings" element={<SettingsPage />} />
           <Route path="*" element={<DashboardPage />} />

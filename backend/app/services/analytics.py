@@ -82,6 +82,8 @@ class AnalyticsService(BaseService):
             "estimate_accuracy": self._accuracy(start, end),
             "deadlines": self._deadlines(start, end),
             "busiest_hours": self._hours(zone, start, end),
+            "daily": self._daily(zone, first, days, start, end),
+            "categories": self._categories(start, end),
             "streaks": self._streaks(zone, today, first, days, end),
         }
 
@@ -103,6 +105,75 @@ class AnalyticsService(BaseService):
             "missed_sessions": counts[SessionStatus.MISSED],
             "canceled_sessions": counts[SessionStatus.CANCELED],
         }
+
+    # ---- per local day series (bars and trend) -------------------------------------------
+    def _daily(
+        self, zone: Any, first: date, days: int, start: datetime, end: datetime
+    ) -> list[dict[str, Any]]:
+        ws = self.ctx.workspace_id
+        rows = {
+            first + timedelta(days=i): {"planned": 0, "actual": 0, "done": 0} for i in range(days)
+        }
+        for w in self.s.scalars(
+            select(WorkSession).where(
+                WorkSession.workspace_id == ws,
+                WorkSession.status != SessionStatus.CANCELED,
+                WorkSession.start_at >= start,
+                WorkSession.start_at < end,
+            )
+        ):
+            row = rows.get(w.start_at.astimezone(zone).date())
+            if row is not None:
+                row["planned"] += _minutes(w.start_at, w.end_at)
+                if w.status == SessionStatus.COMPLETED:
+                    row["actual"] += _minutes(w.start_at, w.end_at)
+        for done_at in self.s.scalars(
+            select(Task.completed_at).where(
+                Task.workspace_id == ws,
+                Task.status == TaskStatus.COMPLETED,
+                Task.completed_at >= start,
+                Task.completed_at < end,
+            )
+        ):
+            if done_at is not None:
+                row = rows.get(done_at.astimezone(zone).date())
+                if row is not None:
+                    row["done"] += 1
+        return [
+            {
+                "day": d, "planned_minutes": r["planned"], "actual_minutes": r["actual"],
+                "tasks_completed": r["done"],
+            }
+            for d, r in rows.items()
+        ]  # fmt: skip
+
+    # ---- completed time per category (ring) ----------------------------------------------
+    def _categories(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        ws = self.ctx.workspace_id
+        minutes: dict[str | None, int] = defaultdict(int)
+        for w, category in self.s.execute(
+            select(WorkSession, Task.category)
+            .join(Task, Task.id == WorkSession.task_id)
+            .where(
+                WorkSession.workspace_id == ws,
+                WorkSession.status == SessionStatus.COMPLETED,
+                WorkSession.start_at >= start,
+                WorkSession.start_at < end,
+            )
+        ):
+            minutes[category or None] += _minutes(w.start_at, w.end_at)
+        done: dict[str | None, int] = defaultdict(int)
+        for (category,) in self.s.execute(
+            select(Task.category).where(
+                Task.workspace_id == ws,
+                Task.status == TaskStatus.COMPLETED,
+                Task.completed_at >= start,
+                Task.completed_at < end,
+            )
+        ):
+            done[category or None] += 1
+        names = sorted(set(minutes) | set(done), key=lambda n: (n is None, (n or "").lower()))
+        return [{"category": n, "minutes": minutes[n], "tasks_completed": done[n]} for n in names]
 
     # ---- estimate vs actual, per category ------------------------------------------------
     def _accuracy(self, start: datetime, end: datetime) -> dict[str, Any]:

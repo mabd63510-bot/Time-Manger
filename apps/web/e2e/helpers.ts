@@ -9,7 +9,6 @@ export const screens = [
   { slug: "notes", path: "/notes", heading: "Notes" },
   { slug: "documents", path: "/documents", heading: "Documents" },
   { slug: "integrations", path: "/integrations", heading: "Integrations" },
-  { slug: "analytics", path: "/analytics", heading: "Analytics" },
   { slug: "memory", path: "/memory", heading: "Personal memory" },
   { slug: "settings", path: "/settings", heading: "Settings" },
 ] as const;

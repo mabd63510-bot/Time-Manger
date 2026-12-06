@@ -237,7 +237,7 @@ def test_a_missed_session_never_marks_the_deadline_missed(client, clock):
 
 
 def test_validation_and_auth(client, raw_client):
-    assert client.get(f"{P}/analytics/summary", params={"range": "month"}).status_code == 422
+    assert client.get(f"{P}/analytics/summary", params={"range": "year"}).status_code == 422
     assert client.get(f"{P}/analytics/summary", params={"date": "nope"}).status_code == 422
     assert client.get(f"{P}/analytics/summary", params={"date": "1900-01-01"}).status_code == 422
     assert raw_client.get(f"{P}/analytics/summary").status_code == 401
@@ -247,3 +247,50 @@ def test_summary_contains_no_free_text(client):
     mk_task(client, title="Secret title", category="Secret category")
     body = client.get(f"{P}/analytics/summary").text
     assert "Secret title" not in body
+
+
+# ---- month / quarter windows, daily series and categories (dashboard) --------------------
+def test_month_and_quarter_windows_are_calendar_months():
+    first, days, start, end = window(date(2026, 3, 27), "month", "monday", JLM)
+    assert (first, days) == (date(2026, 3, 1), 31)
+    assert (start, end) == (at("2026-02-28T22:00Z"), at("2026-03-31T21:00Z"))  # DST inside
+    first, days, _, _ = window(date(2026, 1, 15), "quarter", "monday", JLM)
+    assert (first, days) == (date(2025, 11, 1), 92)  # crosses the year: Nov, Dec, Jan
+    first, days, _, _ = window(date(2026, 3, 27), "quarter", "monday", JLM)
+    assert (first, days) == (date(2026, 1, 1), 90)
+    assert window(date(2024, 2, 10), "month", "monday", JLM)[1] == 29  # leap year
+
+
+def test_daily_series_and_categories_for_a_week(jerusalem, clock):
+    build_day(jerusalem, clock)
+    s = summary(jerusalem, range="week", date="2026-03-27")
+    daily = {d["day"]: d for d in s["daily"]}
+    assert len(s["daily"]) == 7 and list(daily)[0] == "2026-03-23"
+    assert daily["2026-03-27"] == {
+        "day": "2026-03-27", "planned_minutes": 135, "actual_minutes": 75, "tasks_completed": 2,
+    }  # fmt: skip
+    assert daily["2026-03-25"]["tasks_completed"] == 1
+    assert daily["2026-03-26"]["tasks_completed"] == 1
+    assert daily["2026-03-28"]["tasks_completed"] == 1  # G, 00:30 local
+    assert sum(d["tasks_completed"] for d in s["daily"]) == s["tasks"]["completed"]
+    assert s["categories"] == [
+        {"category": "Study", "minutes": 75, "tasks_completed": 1},
+        {"category": None, "minutes": 0, "tasks_completed": 4},
+    ]
+
+
+def test_month_and_quarter_summaries(jerusalem, clock):
+    build_day(jerusalem, clock)
+    m = summary(jerusalem, range="month", date="2026-03-10")
+    assert m["date"] == "2026-03-01" and m["days"] == 31 and len(m["daily"]) == 31
+    assert m["tasks"]["completed"] == 5
+    q = summary(jerusalem, range="quarter", date="2026-03-10")
+    assert q["date"] == "2026-01-01" and q["days"] == 90 and len(q["daily"]) == 90
+    assert q["tasks"]["completed"] == 5
+    assert sum(d["actual_minutes"] for d in q["daily"]) == q["time"]["actual_minutes"] == 75
+
+
+def test_empty_range_has_a_zero_filled_series(client):
+    s = summary(client, range="month", date="2026-02-10")
+    assert len(s["daily"]) == 28 and all(d["planned_minutes"] == 0 for d in s["daily"])
+    assert s["categories"] == []

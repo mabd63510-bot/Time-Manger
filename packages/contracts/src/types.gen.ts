@@ -28,12 +28,14 @@ export interface AnalyticsStreaks {
 
 export interface AnalyticsSummary {
   busiest_hours: BusiestHours;
+  categories: CategoryTime[];
+  daily: DailyPoint[];
   date: string;
   days: number;
   deadlines: AnalyticsDeadlines;
   end_at: string;
   estimate_accuracy: EstimateAccuracy;
-  range: "day" | "week";
+  range: "day" | "week" | "month" | "quarter";
   start_at: string;
   streaks: AnalyticsStreaks;
   tasks: AnalyticsTasks;
@@ -134,6 +136,12 @@ export interface CategoryOut {
   updated_at: string;
 }
 
+export interface CategoryTime {
+  category: string | null;
+  minutes: number;
+  tasks_completed: number;
+}
+
 export interface CategoryUpdate {
   color_token?: "category-1" | "category-2" | "category-3" | "category-4" | "category-5" | "category-6" | "category-7" | "category-8" | null;
   icon?: string | null;
@@ -210,6 +218,13 @@ export interface ConversationOut {
 export interface CountItem {
   count: number;
   name: string;
+}
+
+export interface DailyPoint {
+  actual_minutes: number;
+  day: string;
+  planned_minutes: number;
+  tasks_completed: number;
 }
 
 export interface DeleteAllIn {

@@ -15,14 +15,15 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 @router.get("/summary", response_model=AnalyticsSummary)
 def summary(
     ctx: CtxDep,
-    range_: Annotated[Literal["day", "week"], Query(alias="range")] = "day",
+    range_: Annotated[Literal["day", "week", "month", "quarter"], Query(alias="range")] = "day",
     day: Annotated[
         date | None,
         Query(alias="date", description="Any local date in the window (default: today)."),
     ] = None,
 ) -> AnalyticsSummary:
-    """Task, time, estimate, deadline, hour and streak statistics for one local day or week.
+    """Task, time, estimate, deadline, hour, daily and streak statistics for one window.
 
+    The window is a local day, week, month or quarter (the month and the two before it).
     Windows use the time zone and week start from ``/preferences`` (a day with a DST change is 23
     or 25 hours long). Dates outside 1970-2199 are rejected.
     """

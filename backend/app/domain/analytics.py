@@ -19,9 +19,16 @@ def local_midnight(day: date, zone: ZoneInfo) -> datetime:
 def window(
     day: date, rng: str, week_start: str, zone: ZoneInfo
 ) -> tuple[date, int, datetime, datetime]:
-    """(first local day, number of days, start UTC, end UTC) of the day or week around ``day``."""
+    """(first local day, number of days, start UTC, end UTC) of the day, week, month or quarter."""
     if rng == "day":
         first, days = day, 1
+    elif rng in ("month", "quarter"):
+        # calendar month of ``day``; a quarter is that month and the two before it
+        back = 2 if rng == "quarter" else 0
+        index = day.year * 12 + day.month - 1 - back
+        first = date(index // 12, index % 12 + 1, 1)
+        last = index + back + 1
+        days = (date(last // 12, last % 12 + 1, 1) - first).days
     else:
         offset = (day.weekday() - WEEKDAY_INDEX.get(week_start, 0)) % 7
         first, days = day - timedelta(days=offset), 7
