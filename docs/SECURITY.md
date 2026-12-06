@@ -107,6 +107,10 @@ unless the user chooses to keep it.
 
 End-to-end encryption with device keys, explicit pairing (QR code), no plaintext on any relay,
 forward secrecy, and revocation of lost devices. Protocol to be chosen in the sync phase.
+**Proposed design: ADR-0017** (Noise XXpsk3 pairing from a QR, Noise KK sessions, HPKE-sealed bundles and relay envelopes,
+X25519 device keys in Credential Manager / Android Keystore, deny-by-default sync registry, threat model in its section 8).
+It adds one exception to section 3: a default-off LAN sync socket on the desktop that speaks only Noise and never serves
+`/api/v1`. Needs `security-reviewer` review before implementation phase S1.
 
 ## 12. Development security (ASTA Studio)
 

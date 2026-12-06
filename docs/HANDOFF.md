@@ -1,51 +1,39 @@
 # Session handoff — Time Manger
 
 Read this first if you are a new Claude Code session continuing the work. Then read `CLAUDE.md`
-and `docs/PROGRESS.md`. Act as ASTA Studio (`.claude/agents/asta-studio.md`).
+and `docs/PROGRESS.md` (the truth about what is done). Act as ASTA Studio (`.claude/agents/asta-studio.md`).
 
-## Owner instructions in force (2026-12-04)
-- Owner is away (~8 h): **work without asking questions; save progress as commits** on the current
-  feature branch.
-- Still **do not** merge to `main`, push, install new external software or download AI models —
-  list these as "needs approval" in the final report.
-- When a decision is needed, take the documented recommendation and record it in `docs/PROGRESS.md`
-  (or an ADR).
-- The owner asked to check that every requirement in the Master Project Instructions fits:
-  see `docs/REQUIREMENTS_TRACEABILITY.md` (being written by the architect agent).
+## Owner instructions in force
+- The owner works away from the keyboard: **do not ask questions**; take the documented recommendation,
+  record it as "decided on the owner's behalf", and save progress as commits.
+- Bypass-permissions mode stays disabled (`.claude/settings.json`); never weaken it.
+- Never merge to `main`, push, or release without the owner's approval; list these as "needs approval".
 
 ## Branches
 - `main` — Phase 0 docs only.
-- `feature/phase-1-website` — Phase 1 website (verified, committed, awaiting merge approval).
-- `feature/phase-2-backend` — **current branch**, created from Phase 1.
+- `feature/phase-1-website` — Phase 1 (verified, awaiting merge approval).
+- `feature/phase-2-backend` — **current branch**: everything since (backend, ASTA, imports, integrations,
+  onboarding, desktop shell, Android spike).
 
-## Phase 2 status and remaining steps
-Goal (owner's Phase 2 brief): real persistence — FastAPI + Pydantic + SQLite + Alembic; models for
-profiles, tasks, time blocks, events, notes, documents, sources, inbox items, conversations,
-memories, preferences, audit logs, sync records; task CRUD + delete confirm + priorities, deadlines,
-completion, cancellation, recurrence, subtasks, estimates, history; deterministic transitions;
-calendar persistence with drag-and-drop, multiple sessions, conflicts, availability, timezones;
-notes create/edit/organize/search/delete; local-only security; tests incl. restarts, timezones,
-colors reflecting real states, works without AI. No AI features. Stop after calendar, tasks, notes work.
+## Run it
+See `README.md` (Getting started): `pnpm api` + `pnpm dev`; optional `TM_AI_PROVIDER=ollama`, `TM_STT_PROVIDER=whisper_cpp`.
+Windows build: `apps/desktop/README.md` (installer in `apps/desktop/src-tauri/target/release/bundle/nsis/`).
+Android: `apps/mobile/README.md` (debug APK; stub core only).
 
-1. [in progress] `backend/` built by backend-engineer (resumed after a stall). Verify with
-   `uv run ruff check .`, `uv run ruff format --check .`, `uv run pytest` in `backend/`, review code,
-   then commit `backend/`.
-   **Done:** backend committed (95782e7), 112 tests verified, live smoke test OK.
-   **Security review (2026-12-04): APPROVE WITH FIXES** — backend-engineer is applying: data dir moved
-   to `%LOCALAPPDATA%\TimeManger` with user-only ACL; proxy contract rewritten (proxy injects only
-   Authorization, forwards Origin unchanged, rejects foreign Host/Origin/Sec-Fetch-Site, xfwd +
-   backend X-Forwarded-Host check); recurrence overflow/DoS bounds; audit free-text redaction +
-   secure_delete; WebSocket rejection; no env remote-bind flag; hidden SQL params; session PATCH
-   limits; offset bounds. Verify with pytest, then commit.
-2. [in progress] frontend-engineer (told about the corrected proxy contract): Vite proxy `/api` → 127.0.0.1:8000 injecting the token from
-   `.data/session-token` + `X-Time-Manger-Client: web`; replace demo data for Tasks, Calendar, Notes,
-   Dashboard with the API; persistent drag-and-drop; delete confirmations; status colors from real
-   states; keep other screens demo-labeled. Tests + Playwright with backend running.
-3. [todo] qa-reviewer + security-reviewer reviews; fix findings.
-4. [todo] Fix gaps from the traceability audit that belong to Phases 1–2.
-5. [todo] Update `docs/PROGRESS.md`, `CHANGELOG.md`, launch instructions (backend + web); commit.
+## Security trackers
+`docs/security/*.md` — each finding with its status. Open: desktop #9, #10, #12 and the backend part of #1/#2;
+integrations #16; ADR-0016 and ADR-0015 need owner decisions.
+
+## What remains
+1. Merge approval and push (owner).
+2. Windows: signing certificate, updater key, install/uninstall test, backend stdin-token + data-dir lock,
+   chat streaming, WebView2 data cleanup, third-party notices.
+3. Android: build Android wheels for pydantic-core and lxml 6.2.1 (ADR-0016 D1) or switch to the thin client (B);
+   XHR upload path; Keystore secret store; release build; device tests.
+4. Sync (ADR-0017) implementation; OAuth connectors (need owner credentials); OCR engine decision.
+5. Native review of Hebrew and Arabic text; dark theme (no design exists); D-5 encryption at rest.
 
 ## Environment
-Node 26.14.0, pnpm 12.25.1, uv 0.13.12, Python 3.13.18 (uv-managed), Playwright Chromium installed.
-In PowerShell refresh PATH first:
+Node 26.14.0, pnpm 12.25.1, uv 0.13.12, Python 3.13.18 (uv-managed), Rust 1.100.1 (msvc), JDK 21, Android SDK,
+Playwright Chromium installed. In PowerShell refresh PATH first:
 `$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`

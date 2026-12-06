@@ -86,3 +86,27 @@ Each test closes a gap listed in `docs/REQUIREMENTS_TRACEABILITY.md` §3. None e
 | T-TR-13 | Snapshot of the production ASTA tool registry: no shell, file-system, generic network fetch, source-code or execute tool | R-108, R-215 | Pytest | 7 |
 | T-TR-14 | Push-to-talk and spoken replies make no network request outside 127.0.0.1 (request interception) | R-150, R-151, R-200 | Playwright | 10 |
 | T-TR-15 | Installer/build output contains no `.claude/`, `docs/research/`, `.data/` or development agent files | R-183, R-184 | Packaging script | 14–15 |
+
+## 9. Device sync tests (ADR-0017, Proposed; not implemented)
+
+Sync phases S0–S4 are defined in `docs/adr/0017-device-sync.md` section 9. All tests use synthetic data and in-process replicas.
+
+| ID | Test | Requirement / rule | Level | Sync phase |
+|---|---|---|---|---|
+| T-SY-01 | **Convergence property:** random op sequences on 3 replicas, delivered in random order with duplicates, delays and partitions, end in identical rows, field clocks, tombstones and conflict records | R-020 (4), R-211 | Pytest + Hypothesis | S0 |
+| T-SY-02 | Merge is idempotent and commutative (applying a change twice, or two changes in either order, gives the same state) | ADR-0017 §3 | Pytest + Hypothesis | S0 |
+| T-SY-03 | Invariants after every merge: fixed-event time fields never change without an open conflict record; a session status change never writes the task row; task status always one of the five states; `missed` equals the pure derivation | CLAUDE.md rules 5–7, ADR-0005, ADR-0009 | Pytest + Hypothesis | S0 |
+| T-SY-04 | No resurrection: an edit or a long-offline replica's change to a tombstoned or purged id never recreates the row | ADR-0017 §2 | Pytest + Hypothesis | S0 |
+| T-SY-05 | HLC: monotonic under backwards wall clock, ordering across nodes, rejection of ops more than 1 hour in the future | ADR-0017 §2 | Pytest | S0 |
+| T-SY-06 | Migration test: an existing database gains `sync_row_meta`, deterministic singleton ids and all-day local dates without data loss; downgrade path documented | Backend rule "every schema change ships with a migration test" | Pytest (migration) | S0 |
+| T-SY-07 | Language-neutral JSON merge vectors (extends T-TR-11) pass in Pytest and are published for any Kotlin/TypeScript client | R-023, ADR-0011 | Contract | S1 |
+| T-SY-08 | Envelope crypto: tampered ciphertext, wrong recipient, replayed sequence number, sequence gap (rollback) and revoked sender are all rejected | R-211, SECURITY §11 | Pytest | S1 |
+| T-SY-09 | Noise handshake: official test vectors; wrong PSK, expired or reused QR, unpinned static key and downgraded version fail | R-211 | Pytest | S2 |
+| T-SY-10 | Sync socket never routes to `/api/v1`, is closed while sync is off, refuses non-Noise bytes and enforces frame caps (fuzzed decoder) | SECURITY §3 | Pytest + fuzz | S2 |
+| T-SY-11 | Never-synced registry: no keychain secret, token, feed URL, embedding, AI metric, pending ASTA action or import job appears in any change, snapshot or bundle | CLAUDE.md rule 2, R-203 | Pytest | S1 |
+| T-SY-12 | Every mutating service function writes a change-log entry in the same transaction (registry scan plus rollback test) | ADR-0017 consequences | Pytest | S0 |
+| T-SY-13 | Mass-change guard pauses a batch deleting more than 200 rows or 20 % of a table and takes a backup before applying | ADR-0017 §3.11 | Pytest | S1 |
+| T-SY-14 | Revoke: revoked device's new changes rejected by all peers after the revocation propagates; delete-everywhere wipes data and keys on every reachable peer | R-209, SECURITY §11 | Pytest (multi-replica) | S2 |
+| T-SY-15 | End to end: desktop backend and Android app (emulator) pair by QR, sync a task, complete it on the phone offline and converge on reconnect; in fallback B the intent queue replays through the desktop API | R-020 (4) | Appium/Playwright + Pytest | S2 |
+| T-SY-16 | Document content transfer is content-addressed and verified by SHA-256; per-class opt-out stops conversations/memories from syncing | ADR-0017 §4 | Pytest | S3 |
+| T-SY-17 | Relay sees only ciphertext with rotating mailbox ids; deleted or reordered envelopes are detected | SECURITY §11 | Pytest | S4 |

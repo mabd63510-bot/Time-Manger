@@ -67,6 +67,7 @@ document and the code are listed in §16. Decisions are tracked in `docs/adr/`.
 │  │  ├─ memory/           Memory store, embeddings, retrieval
 │  │  ├─ voice/            STT/TTS adapters
 │  │  ├─ security/         Auth, audit, secrets (keyring), validation helpers
+│  │  ├─ sync/             Device sync (ADR-0017, designed only): HLC, change log, merge rules, transports
 │  │  └─ db/               SQLAlchemy models, Alembic migrations
 │  └─ tests/
 ├─ docs/                   This documentation and ADRs
@@ -87,6 +88,7 @@ document and the code are listed in §16. Decisions are tracked in `docs/adr/`.
 | Assistant | Turns language into tool calls | Only registered tools; validated args; confirmation tiers |
 | AI providers | Model I/O behind an interface | Swappable; metrics recorded for every call |
 | Ingestion | Bring data in; extract candidates | All output lands in AI Inbox or as raw items, never auto-applied silently |
+| Sync (planned, ADR-0017) | Replicate user data between paired devices | Applies remote changes only through services (validation, invariants, audit); never calls AI, never creates ASTA tool calls, never runs the scheduler |
 | Persistence | SQLite, files, keychain | Migrations for every schema change |
 
 **Works without AI:** the domain, scheduling (rules-based suggestions), ingestion parsers (iCal,
@@ -212,12 +214,12 @@ class AIProvider(Protocol):
 | Local web (Phase 1) | Python backend + Vite dev server; later the backend serves the built UI | Launcher for non-technical users |
 | Windows (Phase 15 spike built, ADR-0015) | `apps/desktop`: Tauri 2.13.0 shell serving the built web app over the custom scheme `tm` (`http://tm.localhost/`), backend as a PyInstaller one-dir sidecar on a random 127.0.0.1 port, Rust-side `/api/v1` proxy that injects the session token (the page never sees it), empty Tauri capabilities, strict CSP, unsigned NSIS per-user installer | Signing certificate and auto-update key (owner); backend token via env/stdin; streaming chat through the custom scheme; graceful shutdown; single-instance guard; Ollama/whisper detection. **Measured 2026-12-05:** installer 31.3 MiB (32,816,009 bytes); sidecar one-dir 64.1 MB in 734 files; shell exe 4.8 MB; PyInstaller build about 80 s; sidecar to healthy 3.6 s (first run), shell launch to healthy 2.3 s (warm); working set about 120 MB backend + 28 MB shell (WebView2 processes about 1 GB across 25 helper processes with the CDP smoke attached) |
 | Android (later) | Capacitor shell reusing the web UI; Kotlin plugins (share intent, notifications listener, LiteRT-LM) | **Where business logic runs on Android** (ADR-0011, open) |
-| Sync (later) | End-to-end encrypted, device-to-device or relay; change log based | Protocol choice (CRDT vs change log), relay hosting |
+| Sync (Phase 17, designed, not implemented; ADR-0017 Proposed) | End-to-end encrypted operation log with hybrid logical clocks and domain merge rules; LAN pairing by QR + Noise and an encrypted bundle file first, user-owned relay later; no mandatory cloud. See §17 | Owner acceptance of ADR-0017; Noise library review; vendor relay only if monetization is decided (PRD open question 3) |
 
-**Key open decision (ADR-0011):** Python cannot easily run on Android. Options: (A) port the domain
-core and scheduler to TypeScript shared by all clients, with Python only for AI and ingestion;
-(B) Android as a thin client that syncs with the desktop; (C) Kotlin re-implementation tested
-against shared contract tests. Must be decided before Phase 4 logic grows large.
+**ADR-0011 (Accepted, option D):** run the same Python core on Android through Chaquopy, with (B) a
+thin client syncing with the desktop as the fallback. ADR-0016 found D blocked by missing Android
+wheels (`pydantic-core`, patched `lxml`); the owner must choose D1 (build the wheels) or B. The sync
+design (§17) works for both.
 
 ## 13. Data storage locations
 
@@ -259,3 +261,28 @@ Observed in the code; each needs either a code change or an update of this docum
 | 6 | Domain rules are pure and portable (ADR-0011) | Domain rules are being written in Python in Phase 2 while ADR-0011 is undecided | Decide ADR-0011 now; until then keep `domain/` and `scheduling/` pure and add shared JSON test vectors (T-TR-11) |
 | 7 | UI holds no business rules (rules/frontend.md) | Demo UI encodes "only sessions are draggable" and week start by language | Replace with API data and `/preferences` in the Phase 2 frontend step |
 | 8 | Session token required on every request (SECURITY §3) | Implemented in the backend; the browser gets it through the Vite dev proxy only | Production launcher (Phase 14) must provide an equivalent that never exposes the token to page scripts |
+| 9 | Sync change log with HLC, field clocks and tombstones (§17, ADR-0017) | Unused `sync_records` stub (integer version, no field clocks); rows are hard-deleted; all-day events stored as UTC instants | Sync phase S0 replaces the stub with `sync_changes` + `sync_row_meta`, adds Recently deleted and local-date all-day events, with migration tests (T-SY-06) |
+
+## 17. Device sync (ADR-0017, Proposed; designed, not implemented)
+
+Summary of `docs/adr/0017-device-sync.md`; the ADR is authoritative.
+
+- **Model:** operation log (`sync_changes`, keyed by origin device and sequence) with hybrid logical clocks; per-field
+  last-writer-wins registers kept in a side table (`sync_row_meta`) so domain tables and API contracts do not change;
+  tombstones with a 30-day Recently deleted payload and id-only tombstones kept indefinitely; deterministic UUIDv5 ids for
+  singletons, imported items, inbox-approved objects and recurrence overrides. Instants in UTC plus IANA zone; all-day events as
+  local dates.
+- **Merge rules (pure `sync/merge.py`):** fixed-event time changes made concurrently converge but always raise a visible conflict
+  record with restore; sessions and deadlines are separate rows and a session never writes its task; task status uses
+  causal order, then `completed > canceled > in_progress > pending` for concurrent edits, and `missed` is always re-derived;
+  delete wins with restore; note bodies keep a conflict copy; taint flags merge by OR; a mass-change guard pauses large deletes.
+- **Never synced:** keychain secrets, tokens, feed URLs, device keys, model weights, embeddings, AI metrics, pending ASTA actions,
+  import jobs, OS permission state, logs, backups.
+- **Transport:** v1 is LAN direct (desktop-only listener, default off, Noise XXpsk3 pairing from a QR, Noise KK sessions) and an
+  HPKE-sealed bundle file (R-124); a user-owned relay comes later; a vendor relay only if the owner decides monetization.
+  Under ADR-0011 fallback B the phone keeps a read-only snapshot and an intent queue replayed through the desktop API.
+- **Keys:** X25519 device keys; Windows Credential Manager through `keyring`; Android Keystore-wrapped key through the
+  SecretStore plugin ADR-0016 already needs. Pairwise encryption, no group key; revocation is final; "delete all" offers
+  this device only or everywhere.
+- **Phases:** S0 data model (can start now), S1 bundle file, S2 LAN live sync, S3 files and optional data classes, S4 user-owned
+  relay. Tests T-SY-01 to T-SY-17 in `docs/TEST_PLAN.md` §9, centred on Hypothesis convergence properties.

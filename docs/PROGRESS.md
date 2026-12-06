@@ -2,7 +2,30 @@
 
 Only verified facts. No feature is reported as done unless it exists and was tested.
 
-## Current phase: 0 — Documentation and architecture
+## Current state (2026-12-06, branch `feature/phase-2-backend`; nothing merged to `main`, nothing pushed)
+
+| Phase | Status | Evidence |
+|---|---|---|
+| 0 Docs and architecture | Done | `docs/`, ADRs 0001-0017 |
+| 1 Website and design | Done | Phase 1 branch; design tokens with contrast tests |
+| 2 Backend, tasks, calendar, notes | Done | Backend pytest 744 passed / 2 skipped, ruff clean |
+| 3-5 Reminders, categories, suggestions, analytics | Done | Included in the backend suite and Playwright |
+| 6-9 Imports, AI Inbox, documents, ASTA, memory | Done | Parsers in a resource-limited child process; two security reviews, all findings fixed (`docs/security/`) |
+| 10 Voice | Done (opt-in) | whisper.cpp subprocess for input; OS voices for output (ADR-0013); needs `TM_STT_PROVIDER=whisper_cpp` |
+| 12 Integrations without owner credentials | Done | Calendar feeds, URL import, WhatsApp/Telegram exports, WAV audio; review #1-#15 fixed. OAuth sources (Google, Outlook, Notion, Moodle) NOT built (need owner credentials); OCR not available |
+| 14 Onboarding | Done | 6-step wizard; progress kept in browser storage; he/ar text is draft |
+| 15 Windows desktop | Built, unsigned | Tauri 2 shell + PyInstaller sidecar; `cargo test` 17 passed; release smoke test passed; installer not install-tested; review #9, #10, #12 open |
+| 16 Android | Spike only | Capacitor + Chaquopy shell runs with a stub core; the real backend does NOT run on Android (pydantic-core has no Android wheel, ADR-0016) |
+| 17 Sync | Designed, not implemented | ADR-0017 (Proposed) |
+
+Latest full verification: pnpm lint, typecheck and build pass; Vitest 221 (tokens 90, contracts 22, ui 7, web 102);
+Playwright main config 185 passed / 93 skipped / 0 failed, no-backend config 34 passed.
+Known gaps: AI chat streaming arrives in one piece in the desktop shell; installer unsigned;
+he/ar translations need a native review; D-5 encryption at rest not decided; WebView2 data on delete-all;
+third-party notices file for the installer; real TLS and Windows Credential Manager paths of the feed
+fetcher were only tested with fakes.
+
+## Phase 0 — Documentation and architecture (historical)
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -65,5 +88,7 @@ short calendar events clip their status text; English fallback strings show bidi
 
 ## Next step
 
-Phase 1 — Foundation (see `docs/ROADMAP.md`), after the owner approves the docs, `git init`
-and the installation of Node.js LTS, pnpm and uv.
+1. Owner: review and approve merging `feature/phase-1-website` and `feature/phase-2-backend` into `main`; approve pushing.
+2. Owner: code-signing certificate and updater key for the Windows installer; install-test the installer.
+3. Owner: approve a Linux/macOS or CI builder with Rust Android targets to build `pydantic-core` and `lxml 6.2.1` for Android (ADR-0016 option D1), otherwise fall back to the thin client.
+4. Implement sync per ADR-0017; OAuth connectors once credentials exist; native review of he/ar text.
