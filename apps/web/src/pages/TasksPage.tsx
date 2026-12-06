@@ -153,9 +153,11 @@ export function TasksPage() {
           setCreating(false);
           setEditing(null);
         }}
-        onSaved={() => {
-          setCreating(false);
-          setEditing(null);
+        onSaved={(_task, keepOpen) => {
+          if (!keepOpen) {
+            setCreating(false);
+            setEditing(null);
+          }
           changed();
         }}
       />

@@ -491,7 +491,20 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
     created: "أُنشئت {{count}} جلسات عمل.",
     conflictText: "أحد هذه الأوقات لم يعد فارغًا. أعد البحث.",
   },
-  tasks: { legacyCategory: "التسمية الحالية: {{name}}. اختر فئة لاستبدالها." },
+  tasks: {
+    legacyCategory: "التسمية الحالية: {{name}}. اختر فئة لاستبدالها.",
+    form: {
+      "moreOptions": "خيارات إضافية",
+      "whenDue": "متى موعد الإنجاز؟",
+      "saveAnother": "إضافة أخرى",
+      "chip": {
+        "today": "اليوم",
+        "tomorrow": "غدًا",
+        "nextWeek": "الأسبوع القادم",
+        "pick": "اختيار تاريخ"
+      }
+    },
+  },
   analytics: {
     intro: "إحصاءات من مهامك وجلساتك الفعلية، تُحسب على هذا الجهاز.",
     range: "النطاق",

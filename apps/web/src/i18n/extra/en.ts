@@ -521,6 +521,17 @@ export const enExtra = {
     conflictText: "One of these times is no longer free. Run the search again.",
   },
   tasks: {
+    form: {
+      "moreOptions": "More options",
+      "whenDue": "When is it due?",
+      "saveAnother": "Add another",
+      "chip": {
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "nextWeek": "Next week",
+        "pick": "Pick date"
+      }
+    },
     legacyCategory: "Current label: {{name}}. Choose a category to replace it.",
   },
   analytics: {

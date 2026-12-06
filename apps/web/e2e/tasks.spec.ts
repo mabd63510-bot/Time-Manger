@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { apiPost, openScreen, tokenBackground, uid } from "./helpers";
+import { apiGet, apiPost, openScreen, tokenBackground, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
@@ -31,6 +31,8 @@ test("create with priority, category, deadline, estimate and recurrence; edit ke
   await page.getByRole("button", { name: "New task" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(title);
+  await dialog.getByText("More options").click();
+  await dialog.getByRole("button", { name: "Pick date" }).click();
   await dialog.getByLabel("Priority").selectOption("urgent");
   await dialog.getByLabel("Category").selectOption({ label: category });
   await dialog.getByLabel("Deadline").fill("2031-05-01T10:00");
@@ -60,6 +62,8 @@ test("form validation shows errors and rejects COUNT in a custom rule", async ({
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByText("Enter a title.")).toBeVisible();
   await dialog.getByLabel("Title").fill(`Rule ${uid()}`);
+  await dialog.getByText("More options").click();
+  await dialog.getByRole("button", { name: "Pick date" }).click();
   await dialog.getByLabel("Deadline").fill("2031-05-01T10:00");
   await dialog.getByLabel("Repeat").selectOption("custom");
   await dialog.getByLabel("Recurrence rule").fill("FREQ=DAILY;COUNT=3");
@@ -184,4 +188,30 @@ test("deleting a task with subtasks asks what to do with them", async ({ page, r
   await expect(dialog).toContainText("has subtasks");
   await dialog.getByRole("button", { name: "Delete with subtasks" }).click();
   await expect(card(page, title)).toHaveCount(0);
+});
+
+test("new task is simple: one field, deadline chips, add another", async ({ page, request }) => {
+  const a = `Quick ${uid()}`;
+  const b = `Second ${uid()}`;
+  await openScreen(page, "/tasks", "Tasks");
+  await page.getByRole("button", { name: "New task" }).first().click();
+  const dialog = page.getByRole("dialog");
+  // only the title and the deadline chips are visible; the rest is folded away
+  await expect(dialog.getByLabel("Title")).toBeVisible();
+  for (const chip of ["Today", "Tomorrow", "Next week", "Pick date"]) await expect(dialog.getByRole("button", { name: chip })).toBeVisible();
+  await expect(dialog.getByLabel("Priority")).toBeHidden();
+  await dialog.getByLabel("Title").fill(a);
+  await dialog.getByRole("button", { name: "Tomorrow" }).click();
+  await expect(dialog.getByRole("button", { name: "Tomorrow" })).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Add another" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Title")).toHaveValue("");
+  await expect(card(page, a)).toBeVisible();
+  await dialog.getByLabel("Title").fill(b);
+  await dialog.getByLabel("Title").press("Enter"); // Enter saves
+  await expect(dialog).toBeHidden();
+  await expect(card(page, b)).toBeVisible();
+  const tasks = await apiGet<{ items: { title: string; deadline_at: string | null }[] }>(request, "/tasks?limit=500");
+  expect(tasks.items.find((t) => t.title === a)?.deadline_at).not.toBeNull();
+  expect(tasks.items.find((t) => t.title === b)?.deadline_at).toBeNull();
 });

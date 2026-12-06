@@ -27,6 +27,7 @@ test("categories: create, rename, recolor and delete in Settings; a task shows t
   const dialog = page.getByRole("dialog");
   const title = `Cat ${uid()}`;
   await dialog.getByLabel("Title").fill(title);
+  await dialog.getByText("More options").click();
   await dialog.getByLabel("Category").selectOption({ label: name });
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(card(page, title).getByTestId("category-badge")).toHaveText(name);

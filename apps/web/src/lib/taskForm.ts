@@ -1,5 +1,14 @@
 import type { Priority, TaskCreate, TaskKind, TaskOut } from "@time-manger/contracts";
-import { isoToLocalInput, localInputToIso } from "./tz";
+import { addDays, instantToWall, isoToLocalInput, localInputToIso, startOfDay, toLocalInput } from "./tz";
+
+export type DeadlineChip = "today" | "tomorrow" | "nextWeek";
+
+/** datetime-local value (end of the day, 23:59, in `tz`) for a deadline chip. Next week = seven days from today. */
+export function deadlineChipValue(chip: DeadlineChip, now: Date, tz: string): string {
+  const days = chip === "today" ? 0 : chip === "tomorrow" ? 1 : 7;
+  const day = instantToWall(addDays(startOfDay(now, tz), days, tz), tz);
+  return toLocalInput(new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 23, 59)));
+}
 
 export type RecurrencePreset = "none" | "daily" | "weekly" | "monthly" | "custom";
 

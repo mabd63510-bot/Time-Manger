@@ -491,7 +491,20 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
     created: "נוצרו {{count}} מפגשי עבודה.",
     conflictText: "אחד הזמנים האלה כבר אינו פנוי. הריצו את החיפוש שוב.",
   },
-  tasks: { legacyCategory: "תווית נוכחית: {{name}}. בחרו קטגוריה כדי להחליף אותה." },
+  tasks: {
+    legacyCategory: "תווית נוכחית: {{name}}. בחרו קטגוריה כדי להחליף אותה.",
+    form: {
+      "moreOptions": "אפשרויות נוספות",
+      "whenDue": "מתי צריך לסיים?",
+      "saveAnother": "הוספת עוד אחת",
+      "chip": {
+        "today": "היום",
+        "tomorrow": "מחר",
+        "nextWeek": "שבוע הבא",
+        "pick": "בחירת תאריך"
+      }
+    },
+  },
   analytics: {
     intro: "סטטיסטיקות מהמשימות והמפגשים האמיתיים שלכם, מחושבות במכשיר הזה.",
     range: "טווח",

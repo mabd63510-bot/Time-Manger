@@ -1,6 +1,6 @@
 import { ApiError, api, type TaskOut } from "@time-manger/contracts";
 import { Button, Dialog, Input, Select, Textarea } from "@time-manger/ui";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
 import { describedBy } from "../../lib/aria";
@@ -9,6 +9,8 @@ import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
 import {
   buildTaskPayload,
+  deadlineChipValue,
+  type DeadlineChip,
   emptyTaskForm,
   taskToForm,
   validateTaskForm,
@@ -27,8 +29,11 @@ export interface TaskDialogProps {
   /** Create as a subtask of this task. */
   parentId?: string | null;
   onClose: () => void;
-  onSaved: (task: TaskOut) => void;
+  /** `keepOpen` is true for "Save and add another": refresh the list but leave the dialog open. */
+  onSaved: (task: TaskOut, keepOpen?: boolean) => void;
 }
+
+const CHIPS: DeadlineChip[] = ["today", "tomorrow", "nextWeek"];
 
 export function TaskDialog(props: TaskDialogProps) {
   // The inner form remounts for every opening, so its state always starts from the task.
@@ -57,12 +62,16 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
   const [serverErrors, setServerErrors] = useState<string[]>([]);
   const [recurrenceServerError, setRecurrenceServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(() => !!task?.deadline_at);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const creating = !task;
+  const chipValue = (c: DeadlineChip) => deadlineChipValue(c, new Date(), timeZone);
 
   const set = <K extends keyof TaskFormValues>(k: K, v: TaskFormValues[K]) => setValues((x) => ({ ...x, [k]: v }));
   const err = (k: keyof FormErrors) => (errors[k] ? t(errors[k]!) : undefined);
   const { categories } = useCategories();
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent, again = false) {
     e.preventDefault();
     const found = validateTaskForm(values);
     setErrors(found);
@@ -77,7 +86,12 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
         : parentId
           ? await api.tasks.createSubtask(parentId, payload)
           : await api.tasks.create(payload);
-      onSaved(saved);
+      if (again) {
+        onSaved(saved, true);
+        setValues(emptyTaskForm);
+        setPicking(false);
+        titleRef.current?.focus();
+      } else onSaved(saved);
     } catch (ex) {
       if (ex instanceof ApiError && ex.code === "invalid_recurrence") setRecurrenceServerError(ex.message);
       else if (ex instanceof ApiError && ex.code === "validation_error") setServerErrors(validationMessages(ex));
@@ -92,6 +106,7 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
       <Field id="task-title" label={t("tasks.form.title")} error={err("title")}>
         <Input
           id="task-title"
+          ref={titleRef}
           dir="auto"
           autoFocus
           value={values.title}
@@ -100,6 +115,46 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
           onChange={(e) => set("title", e.target.value)}
         />
       </Field>
+      <div className="space-y-1">
+        <p id="task-chips-label" className="text-sm font-medium">
+          {t("tasks.form.whenDue")}
+        </p>
+        <div role="group" aria-labelledby="task-chips-label" className="flex flex-wrap gap-2">
+          {CHIPS.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={values.deadline === chipValue(c)}
+              className="h-9 rounded-full border border-strong px-3 text-sm text-ink hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              onClick={() => set("deadline", values.deadline === chipValue(c) ? "" : chipValue(c))}
+            >
+              {t(`tasks.form.chip.${c}`)}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={picking}
+            className="h-9 rounded-full border border-strong px-3 text-sm text-ink hover:bg-accent-soft aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            onClick={() => setPicking((p) => !p)}
+          >
+            {t("tasks.form.chip.pick")}
+          </button>
+        </div>
+      </div>
+      {picking ? (
+        <Field id="task-deadline" label={t("tasks.due")} error={err("deadline")} hint={t("tasks.form.deadlineHint", { tz: timeZone })}>
+          <Input
+            id="task-deadline"
+            type="datetime-local"
+            value={values.deadline}
+            aria-describedby={describedBy("task-deadline", err("deadline"), "x")}
+            onChange={(e) => set("deadline", e.target.value)}
+          />
+        </Field>
+      ) : null}
+      <details className="rounded-md border border-subtle p-3" open={!creating}>
+        <summary className="cursor-pointer text-sm font-medium">{t("tasks.form.moreOptions")}</summary>
+        <div className="mt-3 space-y-3">
       <Field id="task-desc" label={t("tasks.form.description")} error={err("description")}>
         <Textarea id="task-desc" dir="auto" value={values.description} onChange={(e) => set("description", e.target.value)} />
       </Field>
@@ -144,15 +199,6 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
           />
         </Field>
       </div>
-      <Field id="task-deadline" label={t("tasks.due")} error={err("deadline")} hint={t("tasks.form.deadlineHint", { tz: timeZone })}>
-        <Input
-          id="task-deadline"
-          type="datetime-local"
-          value={values.deadline}
-          aria-describedby={describedBy("task-deadline", err("deadline"), "x")}
-          onChange={(e) => set("deadline", e.target.value)}
-        />
-      </Field>
       <Field id="task-recurrence" label={t("tasks.form.recurrence")} error={err("recurrence") ?? recurrenceServerError ?? undefined}>
         <Select
           id="task-recurrence"
@@ -184,6 +230,8 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
           />
         </Field>
       ) : null}
+        </div>
+      </details>
       {serverErrors.length > 0 ? (
         <InlineError>
           {serverErrors.map((m) => (
@@ -197,6 +245,11 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
         <Button variant="secondary" onClick={onClose}>
           {t("common.cancel")}
         </Button>
+        {creating && !parentId ? (
+          <Button variant="secondary" disabled={busy} onClick={(e) => void submit(e, true)}>
+            {t("tasks.form.saveAnother")}
+          </Button>
+        ) : null}
         <Button type="submit" disabled={busy}>
           {t("common.save")}
         </Button>

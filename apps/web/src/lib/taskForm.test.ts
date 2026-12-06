@@ -1,6 +1,7 @@
 import {
   buildRrule,
   buildTaskPayload,
+  deadlineChipValue,
   checkRruleSyntax,
   detectPreset,
   emptyTaskForm,
@@ -90,5 +91,18 @@ describe("payload", () => {
     expect("category" in p).toBe(false);
     const none = buildTaskPayload({ ...ok, categoryId: "" }, "UTC");
     expect(none.category_id).toBeNull();
+  });
+});
+
+describe("deadlineChipValue", () => {
+  const now = new Date("2026-07-15T10:00:00Z"); // a Wednesday
+  it("ends the chosen day at 23:59 in the time zone", () => {
+    expect(deadlineChipValue("today", now, "UTC")).toBe("2026-07-15T23:59");
+    expect(deadlineChipValue("tomorrow", now, "UTC")).toBe("2026-07-16T23:59");
+    expect(deadlineChipValue("nextWeek", now, "UTC")).toBe("2026-07-22T23:59");
+  });
+  it("uses the local day, not the UTC day", () => {
+    const late = new Date("2026-07-15T22:30:00Z"); // 01:30 on the 16th in Jerusalem
+    expect(deadlineChipValue("today", late, "Asia/Jerusalem")).toBe("2026-07-16T23:59");
   });
 });
