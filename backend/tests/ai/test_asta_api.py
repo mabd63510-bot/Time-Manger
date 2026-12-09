@@ -204,7 +204,7 @@ def test_memory_metrics_and_data_management_cover_the_ai_tables(settings, clock)
     with make(settings, clock, reply("", remember), reply("Remembered.")) as c:
         chat(c, "remember that I study best in the evening")
         mem = c.get(f"{P}/ai/memories").json()
-        assert mem["total"] == 1 and mem["items"][0]["origin"] == "asta"
+        assert mem["total"] == 1 and mem["items"][0]["origin"] == "user"
         assert c.get(f"{P}/ai/memories/export").json()[0]["text"].startswith("I study")
         m = c.get(f"{P}/ai/metrics").json()
         assert m["summary"]["calls"] >= 1 and m["items"][0]["provider"] == "fake"

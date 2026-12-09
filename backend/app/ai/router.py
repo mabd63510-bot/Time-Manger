@@ -153,7 +153,12 @@ def build_ai(
                 "num_ctx": config.num_ctx,
                 "keep_alive": config.keep_alive,
             },
-            "missing_models": sorted(wanted - installed) if health.ok else [],
+            # Ollama lists an untagged model as "name:latest"; treat both spellings as installed.
+            "missing_models": sorted(
+                m for m in wanted if m not in installed and f"{m}:latest" not in installed
+            )
+            if health.ok
+            else [],
             "metrics": sink.summary() if hasattr(sink, "summary") else None,
         }
 

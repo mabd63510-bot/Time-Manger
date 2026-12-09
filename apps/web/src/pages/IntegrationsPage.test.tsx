@@ -59,12 +59,11 @@ describe("integrations page", () => {
     expect(within(ics).queryByRole("button", { name: "Connect" })).toBeNull();
   });
 
-  it("lists feeds by host and label only, with the AI Inbox note", async () => {
+  it("lists feeds by host and label only, by host and label", async () => {
     mount();
     const card = await screen.findByTestId("feed-card");
     expect(within(card).getByText("Course calendar")).toBeInTheDocument();
     expect(within(card).getByText("cal.example.org")).toBeInTheDocument();
-    expect(within(card).getByText(/New events wait in the AI Inbox/)).toBeInTheDocument();
   });
 
   it("validates the subscribe form locally and maps a refused address to friendly text", async () => {
@@ -105,7 +104,7 @@ describe("integrations page", () => {
     expect(await screen.findByTestId("feed-notice")).toHaveTextContent("Removed 2 imported documents and 5 proposals; kept 1");
   });
 
-  it("imports a web page and links to the AI Inbox; a refused address shows friendly text", async () => {
+  it("imports a web page; a refused address shows friendly text", async () => {
     const importUrl = vi.spyOn(api.imports, "url");
     importUrl.mockRejectedValueOnce(new ApiError(422, "url_blocked", "blocked"));
     importUrl.mockResolvedValueOnce({ id: "j", label: "Example page", items_created: 1, items_duplicate: 0, items_failed: 0 } as never);
@@ -125,7 +124,6 @@ describe("integrations page", () => {
     await user.click(screen.getByRole("button", { name: "Import page" }));
     const done = await screen.findByTestId("web-import-result");
     expect(done).toHaveTextContent("Imported “Example page”: 1 items created");
-    expect(within(done).getByRole("link", { name: "Review proposals in the AI Inbox" })).toHaveAttribute("href", "/inbox");
   });
 
   it("explains chat exports and audio, and says voice input is needed when it is off", async () => {

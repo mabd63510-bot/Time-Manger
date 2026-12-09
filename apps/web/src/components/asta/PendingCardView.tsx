@@ -17,7 +17,7 @@ const stateMeta = {
  * An action ASTA wants to perform. Nothing happens until the user confirms. Everything here is plain text:
  * the summary, targets and arguments come from the model and may derive from imported (untrusted) content.
  */
-export function PendingCardView({ card, onConfirm, onCancel }: { card: PendingCard; onConfirm: () => void; onCancel: () => void }) {
+export function PendingCardView({ card, onConfirm, onCancel, onEdit }: { card: PendingCard; onConfirm: () => void; onCancel: () => void; onEdit?: () => void }) {
   const { t } = useTranslation();
   const fmt = useFormat();
   const { action, state } = card;
@@ -91,12 +91,18 @@ export function PendingCardView({ card, onConfirm, onCancel }: { card: PendingCa
 
       {open ? (
         <>
+          <p className="font-medium">{t("asta.pending.ask")}</p>
           <p className="text-xs">{t("asta.pending.expires", { when: fmt.dayTime(action.expires_at) })}</p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" onClick={onConfirm}>
               {t("asta.pending.confirm")}
             </Button>
-            <Button size="sm" variant="secondary" onClick={onCancel}>
+            {onEdit ? (
+              <Button size="sm" variant="secondary" onClick={onEdit}>
+                {t("asta.pending.edit")}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="ghost" onClick={onCancel}>
               {t("asta.pending.cancel")}
             </Button>
           </div>

@@ -8,7 +8,9 @@ Bounded by ``max_steps`` model rounds and ``max_tool_calls`` tool calls per turn
 from __future__ import annotations
 
 import json
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from dataclasses import dataclass, field
@@ -29,7 +31,8 @@ from app.ai.providers import AIProvider
 from app.ai.tools import ToolExecutor, ToolOutcome
 from app.ai.types import AIError, ChatResult, ErrorKind, Message, ToolCall
 
-MAX_HISTORY = 12
+MAX_HISTORY = 14  # the last 7 exchanges (user + assistant)
+MAX_REMEMBERED_CONVERSATIONS = 200
 MAX_HISTORY_CHARS = 4000
 MAX_TEXT_CHARS = 24000  # cap on the assistant's text per turn
 MAX_TURN_SECONDS = 240.0  # wall-clock deadline for one chat turn
@@ -60,7 +63,8 @@ def _memory_texts(items: list[Any]) -> tuple[list[str], bool]:
             text, origin = getattr(it, "text", None), getattr(it, "origin", None)
         if text:
             texts.append(str(text))
-        if origin not in (None, "user"):  # anything the user did not type taints (fix 1)
+        # "asta" memories were written in clean turns (a tainted turn writes "imported").
+        if origin not in (None, "user", "asta"):
             imported = True
     return texts, imported
 
@@ -96,6 +100,25 @@ class Orchestrator:
         self.max_turn_seconds = max_turn_seconds
         self.max_text_chars = max_text_chars
         self.monotonic = monotonic
+        # Server-side short-term memory: the last exchanges of each conversation, so ASTA keeps
+        # the thread ("create it", "make it 8:30 instead"). Kept in this process only.
+        self._threads: OrderedDict[str, list[tuple[str, str]]] = OrderedDict()
+        self._threads_lock = threading.Lock()
+
+    def thread(self, cid: str) -> list[tuple[str, str]]:
+        with self._threads_lock:
+            return list(self._threads.get(cid, []))
+
+    def _remember_exchange(self, cid: str, user: str, assistant: str) -> None:
+        with self._threads_lock:
+            items = self._threads.pop(cid, [])
+            items += [
+                ("user", user[:MAX_HISTORY_CHARS]),
+                ("assistant", assistant[:MAX_HISTORY_CHARS]),
+            ]
+            self._threads[cid] = items[-MAX_HISTORY:]
+            while len(self._threads) > MAX_REMEMBERED_CONVERSATIONS:
+                self._threads.popitem(last=False)
 
     def _budget_tokens(self, system: str, user_message: str) -> int:
         """Prompt tokens left for history and data (conservative, ~3 chars per token)."""
@@ -120,6 +143,9 @@ class Orchestrator:
             items = self.executor.services.memory.search(
                 turn.message, k=self.memory_k, token_budget=self.memory_token_budget
             )
+            if not items:  # nothing matched: still give the latest memories so ASTA "remembers"
+                lister = getattr(self.executor.services.memory, "list", None)
+                items = lister(limit=self.memory_k) if callable(lister) else []
             texts, mem_imported = _memory_texts(list(items))
             tainted = tainted or mem_imported
             if texts:
@@ -161,6 +187,8 @@ class Orchestrator:
     def run(self, turn: ChatTurn) -> Iterator[dict[str, Any]]:
         convo = self.conversations.open(turn.conversation_id, has_client_history=bool(turn.history))
         cid = convo.id
+        if not turn.history and convo.known:
+            turn.history = self.thread(cid)  # the server keeps the thread; the client need not
         messages, tainted = self.build_messages(turn, base_tainted=convo.tainted)
         if tainted and not convo.tainted:
             self.conversations.mark_tainted(cid)
@@ -175,6 +203,7 @@ class Orchestrator:
         tools_stopped = False
         calls_made = 0
         pending_ids: list[str] = []
+        proposed: list[str] = []
         text_out: list[str] = []
         text_len = 0
         truncated = False
@@ -243,6 +272,7 @@ class Orchestrator:
                     }
                     if outcome.pending is not None:
                         pending_ids.append(outcome.pending.id)
+                        proposed.append(outcome.pending.summary)
                         yield {"type": "pending_confirmation", "pending": outcome.pending.public()}
                     room = ctx_limit - used - TOOL_RESULT_OVERHEAD_TOKENS
                     if tools_stopped or room * 3 < MIN_TOOL_RESULT_CHARS:
@@ -269,6 +299,11 @@ class Orchestrator:
             note = "I prepared the change. Please confirm it to apply it."
             yield {"type": "delta", "text": note}
             content = note
+        self._remember_exchange(
+            cid,
+            turn.message,
+            content + "".join(f"\n[Proposed, waiting for the user: {s}]" for s in proposed),
+        )
         yield {
             "type": "done",
             "content": content,

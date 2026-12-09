@@ -2,14 +2,9 @@ import { expect, type APIRequestContext, type Page, type TestInfo } from "@playw
 import path from "node:path";
 
 export const screens = [
-  { slug: "dashboard", path: "/", heading: "Dashboard" },
+  { slug: "dashboard", path: "/", heading: "Home" },
   { slug: "calendar", path: "/calendar", heading: "Calendar" },
   { slug: "tasks", path: "/tasks", heading: "Tasks" },
-  { slug: "inbox", path: "/inbox", heading: "AI Inbox" },
-  { slug: "notes", path: "/notes", heading: "Notes" },
-  { slug: "documents", path: "/documents", heading: "Documents" },
-  { slug: "integrations", path: "/integrations", heading: "Integrations" },
-  { slug: "memory", path: "/memory", heading: "Personal memory" },
   { slug: "settings", path: "/settings", heading: "Settings" },
 ] as const;
 
@@ -37,6 +32,8 @@ export async function openScreen(page: Page, route: string, heading: string): Pr
   await page.goto(route);
   await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  // The page-enter animation moves the page for ~0.35s; wait so clicks land on settled elements.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
 }
 
 // ---- data helpers: talk to the API through the dev proxy (it injects the token) -------------

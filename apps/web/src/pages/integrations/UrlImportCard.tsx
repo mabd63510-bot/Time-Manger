@@ -65,9 +65,6 @@ export function UrlImportCard() {
               {t("integrations.web.done", { label: job.label, created: job.items_created, duplicates: job.items_duplicate, failed: job.items_failed })}
             </p>
             <p className="flex flex-wrap gap-x-4">
-              <Link to="/inbox" className="font-medium text-accent underline">
-                {t("integrations.web.reviewInbox")}
-              </Link>
               <Link to="/documents" className="font-medium text-accent underline">
                 {t("integrations.openDocuments")}
               </Link>

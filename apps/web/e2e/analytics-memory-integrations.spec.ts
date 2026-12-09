@@ -6,7 +6,7 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the
 test("dashboard: real numbers, charts with text alternatives and data tables, range switch, quick add, old address redirects", async ({ page, request }) => {
   const done = await apiPost<{ id: string }>(request, "/tasks", { title: `Done ${uid()}`, estimated_minutes: 30 });
   await apiPost(request, `/tasks/${done.id}/transition`, { to: "completed" });
-  await openScreen(page, "/analytics", "Dashboard"); // the old Analytics address lands on the dashboard
+  await openScreen(page, "/analytics", "Home"); // the old Analytics address lands on the dashboard
   await expect(page).toHaveURL(/\/$/);
   const stats = page.getByTestId("dashboard-stats");
   await expect(stats.getByText("Tasks completed", { exact: true })).toBeVisible();
@@ -31,17 +31,11 @@ test("dashboard: real numbers, charts with text alternatives and data tables, ra
 });
 
 test("memory: empty state, export and a disabled delete-all when there is nothing to delete", async ({ page }) => {
-  await openScreen(page, "/memory", "Personal memory");
+  await openScreen(page, "/memory", "Settings");
   await expect(page.getByText("No memory yet")).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete all memory" })).toBeDisabled();
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON" }).click();
   expect((await download).suggestedFilename()).toMatch(/^time-manger-memory-\d{4}-\d{2}-\d{2}\.json$/);
   await expect(page.getByText("Memory exported.")).toBeVisible();
-});
-
-test("dashboard: the AI Inbox count is real", async ({ page, request }) => {
-  await apiPost(request, "/imports/text", { kind: "manual", text: `Count line ${uid()} due 2032-01-01` });
-  await openScreen(page, "/", "Dashboard");
-  await expect(page.getByRole("link", { name: /AI Inbox: [1-9]\d* waiting/ })).toBeVisible();
 });

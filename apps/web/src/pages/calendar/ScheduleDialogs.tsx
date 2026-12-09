@@ -4,11 +4,13 @@ import { Lock, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
+import { RemindersEditor } from "../../components/RemindersEditor";
 import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
 import { conflictsOf, type ConflictInfo } from "../../lib/conflicts";
+import { buildRule, parseRule, weekdayOf, WEEKDAYS, type RepeatFreq, type Weekday } from "../../lib/eventRepeat";
 import { localInputToIso, parseLocalInput } from "../../lib/tz";
 
 export function ConflictList({ conflicts }: { conflicts: ConflictInfo[] }) {
@@ -225,6 +227,10 @@ export interface EventDialogProps {
   prefill?: { start: string; end: string; allDay?: boolean } | null;
   /** An existing event to edit; the dialog then saves changes instead of creating. */
   editing?: EventOut | null;
+  /** Edit mode only: the event is canceled (shows "Undo cancel" instead of "Cancel event"). */
+  canceled?: boolean;
+  onToggleCancel?: () => void;
+  onDelete?: () => void;
 }
 
 export function EventDialog(props: EventDialogProps) {
@@ -237,7 +243,7 @@ export function EventDialog(props: EventDialogProps) {
   );
 }
 
-function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
+function EventForm({ onClose, onCreated, prefill, editing, canceled, onToggleCancel, onDelete }: EventDialogProps) {
   const { t } = useTranslation();
   const { timeZone } = usePrefs();
   const [title, setTitle] = useState(editing?.title ?? "");
@@ -261,6 +267,19 @@ function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
   const [titleError, setTitleError] = useState<string | undefined>();
   const [conflicts, setConflicts] = useState<ConflictInfo[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const initialRepeat = parseRule(editing?.recurrence_rule, timeZone);
+  const [freq, setFreq] = useState<RepeatFreq>(initialRepeat.freq);
+  const [days, setDays] = useState<Weekday[]>(initialRepeat.days);
+  const [until, setUntil] = useState(initialRepeat.until);
+  const { i18n } = useTranslation();
+  const dayName = (d: Weekday) =>
+    new Intl.DateTimeFormat(i18n.language === "he" ? "he-IL" : i18n.language, { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2026, 0, 5 + WEEKDAYS.indexOf(d))));
+  const shownDays = days;
+  const toggleDay = (d: Weekday) => setDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d]);
+  const changeFreq = (f: RepeatFreq) => {
+    setFreq(f);
+    if (f === "weekly" && days.length === 0) setDays([weekdayOf(start)]); // start with the chosen day
+  };
 
   async function submit(allow: boolean) {
     setError([]);
@@ -288,6 +307,7 @@ function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
         all_day: allDay,
         is_fixed: fixed,
         location: location.trim() || null,
+        recurrence_rule: buildRule({ freq, days, until }, start, timeZone),
         ...(categoryId ? { category_id: categoryId } : {}),
         allow_conflict: allow,
       };
@@ -338,6 +358,34 @@ function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
             <Input id="ev-end" type={dateType} value={val(end)} onChange={(e) => setVal(setEnd)(e.target.value)} />
           </Field>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field id="ev-repeat" label={t("calendar.repeat.label")}>
+            <Select id="ev-repeat" value={freq} onChange={(e) => changeFreq(e.target.value as RepeatFreq)}>
+              {(["none", "daily", "weekly", "monthly", "yearly"] as const).map((f) => (
+                <option key={f} value={f}>
+                  {t(`calendar.repeat.${f}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {freq !== "none" ? (
+            <Field id="ev-until" label={t("calendar.repeat.until")} hint={t("calendar.repeat.untilHint")}>
+              <Input id="ev-until" type="date" value={until} min={start.slice(0, 10)} onChange={(e) => setUntil(e.target.value)} />
+            </Field>
+          ) : null}
+        </div>
+        {freq === "weekly" ? (
+          <fieldset>
+            <legend className="mb-1 text-sm font-medium">{t("calendar.repeat.on")}</legend>
+            <div className="flex flex-wrap gap-1.5" data-testid="repeat-days">
+              {WEEKDAYS.map((d) => (
+                <Button key={d} type="button" size="sm" variant={shownDays.includes(d) ? "primary" : "secondary"} aria-pressed={shownDays.includes(d)} onClick={() => toggleDay(d)}>
+                  {dayName(d)}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
         <Field id="ev-location" label={t("calendar.form.location")}>
           <Input id="ev-location" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} />
         </Field>
@@ -353,7 +401,22 @@ function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
         </Field>
         {error.length > 0 ? <InlineError>{error.join(" ")}</InlineError> : null}
         {conflicts ? <ConflictList conflicts={conflicts} /> : null}
+        {editing && canceled ? (
+          <p role="status" className="rounded-md border border-subtle bg-canvas p-2 text-sm font-medium">
+            {t("calendar.canceledNote")}
+          </p>
+        ) : null}
         <div className="flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+          {editing ? (
+            <div className="me-auto flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={onToggleCancel}>
+                {canceled ? t("calendar.undoCancel") : t("calendar.cancelEvent")}
+              </Button>
+              <Button variant="ghost" onClick={onDelete}>
+                {t("common.delete")}
+              </Button>
+            </div>
+          ) : null}
           <Button variant="secondary" onClick={onClose}>
             {t("common.cancel")}
           </Button>
@@ -368,6 +431,11 @@ function EventForm({ onClose, onCreated, prefill, editing }: EventDialogProps) {
           )}
         </div>
       </form>
+      {editing ? (
+        <div className="mt-4 border-t border-subtle pt-4">
+          <RemindersEditor targetType="event" targetId={editing.id} />
+        </div>
+      ) : null}
     </>
   );
 }

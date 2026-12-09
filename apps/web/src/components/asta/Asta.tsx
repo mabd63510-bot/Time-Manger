@@ -360,7 +360,7 @@ export function Asta() {
                 <p>{ready ? t("asta.introReady") : t("asta.introOff")}</p>
               </div>
             ) : null}
-            {chat.messages.map((m) =>
+            {chat.messages.map((m, i) =>
               m.role === "user" ? (
                 <div key={m.id} className="ms-auto max-w-[85%] rounded-lg bg-accent-soft p-3 text-sm" data-testid="asta-user-message">
                   <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold">
@@ -376,7 +376,19 @@ export function Asta() {
                   </p>
                 </div>
               ) : (
-                <AstaBubble key={m.id} m={m} onDecide={(c, a) => void decide(c, a)} />
+                <AstaBubble
+                  key={m.id}
+                  m={m}
+                  onDecide={(c, a) => void decide(c, a)}
+                  onEdit={(c) => {
+                    // Put the request back in the box to correct it; the proposal is withdrawn.
+                    const asked = [...chat.messages.slice(0, i)].reverse().find((x) => x.role === "user");
+                    void decide(c, "cancel");
+                    setDraft(asked?.text ?? "");
+                    setDraftIsVoice(false);
+                    inputRef.current?.focus();
+                  }}
+                />
               ),
             )}
           </div>
@@ -590,7 +602,7 @@ function VoiceButton(props: {
   );
 }
 
-function AstaBubble({ m, onDecide }: { m: AstaMessage; onDecide: (c: PendingCard, a: "confirm" | "cancel") => void }) {
+function AstaBubble({ m, onDecide, onEdit }: { m: AstaMessage; onDecide: (c: PendingCard, a: "confirm" | "cancel") => void; onEdit: (c: PendingCard) => void }) {
   const { t } = useTranslation();
   return (
     <div className="max-w-[92%] space-y-2 rounded-lg border border-strong bg-surface p-3 text-sm" data-testid="asta-message">
@@ -623,7 +635,7 @@ function AstaBubble({ m, onDecide }: { m: AstaMessage; onDecide: (c: PendingCard
         </ul>
       ) : null}
       {m.pending.map((c) => (
-        <PendingCardView key={c.action.id} card={c} onConfirm={() => onDecide(c, "confirm")} onCancel={() => onDecide(c, "cancel")} />
+        <PendingCardView key={c.action.id} card={c} onConfirm={() => onDecide(c, "confirm")} onCancel={() => onDecide(c, "cancel")} onEdit={() => onEdit(c)} />
       ))}
       {m.tainted ? (
         <p className="flex items-start gap-1.5 text-xs" role="note">

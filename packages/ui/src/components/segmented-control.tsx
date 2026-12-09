@@ -28,7 +28,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="group"
       aria-label={rest["aria-label"]}
-      className={cn("inline-flex rounded-md border border-strong bg-surface p-0.5", className)}
+      className={cn("inline-flex rounded-full border border-strong bg-surface p-0.5", className)}
     >
       {options.map((o) => {
         const active = o.value === value;
@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cn(
-              "min-h-8 min-w-9 rounded-sm px-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60",
+              "min-h-8 min-w-9 rounded-full px-3 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60",
               active ? "bg-accent text-on-accent" : "text-ink hover:bg-accent-soft",
               focusRing,
             )}

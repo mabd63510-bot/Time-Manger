@@ -8,7 +8,7 @@ const note = (page: Page, title: string) => page.locator('[data-testid="note-car
 test("create, search, pin, edit and delete a note", async ({ page }) => {
   const tag = uid();
   const title = `Note ${tag}`;
-  await openScreen(page, "/notes", "Notes");
+  await openScreen(page, "/", "Home");
   await page.getByRole("button", { name: "New note" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(title);
@@ -67,7 +67,7 @@ test("create, search, pin, edit and delete a note", async ({ page }) => {
 
 test("Hebrew note text is searchable", async ({ page }) => {
   const tag = uid();
-  await openScreen(page, "/notes", "Notes");
+  await openScreen(page, "/", "Home");
   await page.getByRole("button", { name: "New note" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(`עברית ${tag}`);

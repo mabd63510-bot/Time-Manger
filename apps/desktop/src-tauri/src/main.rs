@@ -93,6 +93,9 @@ fn main() {
                 .min_inner_size(900.0, 600.0)
                 // Pages may only navigate inside the app; links to other sites do nothing.
                 .on_navigation(allowed_navigation)
+                // Windows: the native file-drop handler swallows HTML5 drag and drop (task board,
+                // calendar). Turn it off; file uploads use the page's own inputs.
+                .disable_drag_drop_handler()
                 .build();
             if let Err(e) = window {
                 backend.stop(); // do not leave the sidecar running when the shell cannot start

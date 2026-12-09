@@ -62,7 +62,7 @@ export function Shell() {
       {/* Desktop navigation rail (logical properties: flips in RTL). */}
       <nav
         aria-label={t("nav.main")}
-        className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col gap-1 border-e border-subtle bg-surface p-3 md:flex"
+        className="sticky top-3 m-3 me-0 hidden h-[calc(100vh-1.5rem)] w-60 shrink-0 flex-col gap-1 rounded-lg border border-subtle bg-surface p-3 shadow-soft md:flex"
       >
         <p className="px-3 py-3 text-lg font-semibold text-ink">{t("app.name")}</p>
         {appRoutes.map((r) => (
@@ -73,8 +73,8 @@ export function Shell() {
             className={({ isActive }) =>
               cn(
                 linkBase,
-                "h-10 border-s-4 px-3 text-sm hover:bg-accent-soft",
-                isActive ? "border-accent bg-accent-soft font-semibold" : "border-transparent",
+                "h-10 rounded-full px-4 text-sm",
+                isActive ? "bg-accent font-semibold text-on-accent" : "hover:bg-accent-soft",
                 focusRing,
               )
             }
@@ -98,7 +98,7 @@ export function Shell() {
         </header>
 
         <main id="main" tabIndex={-1} className="flex-1 px-4 pt-4 pb-40 outline-none md:px-8 md:pb-28">
-          <div className="mx-auto w-full max-w-6xl">
+          <div key={pathname} className="tm-page-enter mx-auto w-full max-w-6xl">
             <Outlet />
           </div>
         </main>

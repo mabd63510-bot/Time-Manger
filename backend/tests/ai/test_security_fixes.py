@@ -68,7 +68,7 @@ def test_fix1_remember_origin_follows_provenance_not_the_model():
     ex = ToolExecutor(build_default_registry(), s, InMemoryPendingStore())
     ok = ex.run(ToolCall("remember", {"text": "I like mornings"}), tainted=False)
     assert ok.status == "executed"
-    assert s.memory.store.list()[0].origin == "asta"  # never claimed as typed by the user
+    assert s.memory.store.list()[0].origin == "user"  # an untainted turn: the user asked for it
 
 
 def test_fix1_red_team_remember_confirm_then_clean_turn_still_needs_confirmation():
@@ -178,7 +178,7 @@ def test_fix3_event_and_session_summaries_show_start_and_end():
         ("schedule_work_session", {"task_id": TASK_ID, **a}),
         ("move_work_session", {"session_id": SESSION_ID, **a}),
     ):
-        text = _run(name, args).summary
+        text = _run(name, args, tainted=name == "create_event").summary
         assert "09:00:00" in text and "11:30:00" in text, name
     move = _run("move_work_session", {"session_id": SESSION_ID, **a})
     assert "2026-03-05T09:00:00Z" in move.summary  # where it is now

@@ -8,7 +8,7 @@ test("delete all my data with the typed phrase, keeping the backups when asked",
   await apiPost(request, "/tasks", { title: `Doomed ${uid()}` });
   await apiPost(request, "/data/backups", {});
   await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Data" }).click();
+  await page.getByRole("tab", { name: "Data and privacy" }).click();
   await page.getByRole("button", { name: "Delete all my data…" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Keep my backups" }).check();

@@ -131,7 +131,7 @@ describe("ASTA panel", () => {
     expect(within(card).getByTestId("pending-imported-warning")).toHaveTextContent("imported content");
     expect(within(card).getByText("It changes your data.")).toBeInTheDocument();
 
-    await user.click(within(card).getByRole("button", { name: "Confirm" }));
+    await user.click(within(card).getByRole("button", { name: "Yes, do it" }));
     await waitFor(() => expect(card).toHaveAttribute("data-state", "executed"));
     expect(confirm).toHaveBeenCalledWith("p1", "conv-1");
   });
@@ -163,7 +163,7 @@ describe("ASTA panel", () => {
     await user.type(screen.getByLabelText("Message ASTA"), "x");
     await user.click(screen.getByRole("button", { name: "Send" }));
     const card = await screen.findByTestId("pending-card");
-    await user.click(within(card).getByRole("button", { name: "Confirm" }));
+    await user.click(within(card).getByRole("button", { name: "Yes, do it" }));
     await waitFor(() => expect(card).toHaveAttribute("data-state", "failed"));
     expect(card).toHaveTextContent("expired or was already handled");
   });

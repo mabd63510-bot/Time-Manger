@@ -2,15 +2,15 @@
    Reference: docs/DESIGN_SYSTEM.md. Keep in sync with colorTokens in index.ts (tests enforce it). */
 :root {
   /* Approved neutrals and accent */
-  --tm-color-bg-canvas: #f8f6f0;
+  --tm-color-bg-canvas: #f4eee4;
   --tm-color-bg-surface: #ffffff;
-  --tm-color-border-subtle: #e5e1d8; /* decorative only, 1.30:1 */
-  --tm-color-accent: #315faa;
+  --tm-color-border-subtle: #e6dccd; /* decorative only, 1.30:1 */
+  --tm-color-accent: #2b66c9;
   --tm-color-accent-soft: #e7effb;
   --tm-color-text-primary: #26364a;
   --tm-color-text-secondary: #697586; /* owner value kept (D-2). Normal text ONLY on white surfaces (4.33:1 on beige); on beige use for large text (>= 18.66px bold / 24px) or use text-primary */
   --tm-color-text-on-accent: #ffffff;
-  --tm-color-focus: #315faa;
+  --tm-color-focus: #2b66c9;
 
   /* PROPOSED: control border, 3:1 on surface and canvas */
   --tm-color-border-strong: #8a8270;
@@ -26,7 +26,7 @@
   --tm-status-missed-bg: #fce7e7;
   --tm-status-canceled-fg: #a82a35;
   --tm-status-canceled-bg: #f6eded; /* PROPOSED bg */
-  --tm-status-event-fg: #315faa;
+  --tm-status-event-fg: #2b66c9;
   --tm-status-event-bg: #e7effb;
 
   /* ---- Phase 2 semantic tokens (light theme only; no dark theme is defined yet) ----
@@ -130,9 +130,9 @@
   --tm-font-sans: "Inter", "Noto Sans Hebrew", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
 
   /* Radius (PROPOSED) */
-  --tm-radius-sm: 6px;
-  --tm-radius-md: 10px;
-  --tm-radius-lg: 14px;
+  --tm-radius-sm: 10px;
+  --tm-radius-md: 16px;
+  --tm-radius-lg: 22px;
 
   /* Elevation (PROPOSED): soft warm shadow */
   --tm-shadow-soft: 0 1px 2px rgb(38 54 74 / 0.06), 0 4px 12px rgb(38 54 74 / 0.06);

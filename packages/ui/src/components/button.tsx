@@ -4,7 +4,7 @@ import { cn, focusRing } from "../lib/cn";
 
 const buttonVariants = cva(
   [
-    "inline-flex items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap",
+    "inline-flex items-center justify-center gap-2 rounded-full font-medium whitespace-nowrap",
     "transition-colors motion-reduce:transition-none",
     "disabled:cursor-not-allowed disabled:opacity-60",
     focusRing,

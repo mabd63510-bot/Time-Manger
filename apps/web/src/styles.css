@@ -110,3 +110,50 @@
 .tm-calendar .fc-day-other .fc-daygrid-day-top {
   opacity: 1;
 }
+
+/* Page enter: one soft blue-white shimmer sweeps across the page when it opens (no loop).
+   Reduced motion: the global rule above shortens it to nothing. */
+.tm-page-enter {
+  position: relative;
+  overflow-x: clip;
+  animation: tm-page-rise 0.35s ease-out; /* no fill: afterwards no transform, so fixed children are unaffected */
+}
+.tm-page-enter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  border-radius: var(--tm-radius-lg);
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    color-mix(in srgb, var(--tm-color-bg-surface) 85%, transparent) 47%,
+    color-mix(in srgb, var(--tm-color-accent-soft) 80%, transparent) 53%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  animation: tm-page-sweep 1.3s ease-out 0.1s 1 forwards;
+}
+[dir="rtl"] .tm-page-enter::after {
+  transform: translateX(120%);
+  animation-name: tm-page-sweep-rtl;
+}
+@keyframes tm-page-sweep {
+  to {
+    transform: translateX(120%);
+    visibility: hidden;
+  }
+}
+@keyframes tm-page-sweep-rtl {
+  to {
+    transform: translateX(-120%);
+    visibility: hidden;
+  }
+}
+@keyframes tm-page-rise {
+  from {
+    opacity: 0.6;
+    transform: translateY(6px);
+  }
+}

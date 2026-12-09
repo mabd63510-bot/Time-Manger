@@ -64,6 +64,7 @@ def test_tier_assignments():
         "update_task",
         "set_task_status",
         "create_event",
+        "delete_event",
         "schedule_work_session",
         "move_work_session",
         "bulk_move_deadlines",
@@ -206,3 +207,16 @@ def test_tool_json_schemas_are_valid_objects():
     for d in build_default_registry().definitions():
         assert d.parameters["type"] == "object"
         assert d.parameters.get("additionalProperties") is False
+
+
+def test_weekly_repeat_on_several_days_until_the_end_of_the_month():
+    from app.ai.tools import CreateEventArgs, rrule_for
+
+    a = CreateEventArgs(
+        title="Gym",
+        start_at="2026-12-07T20:30:00+02:00",
+        repeat="weekly",
+        repeat_days=["MO", "TU", "MO"],
+        repeat_until="2026-12-31T23:59:00+02:00",
+    )
+    assert rrule_for(a) == "FREQ=WEEKLY;BYDAY=MO,TU;UNTIL=20261231T215900Z"

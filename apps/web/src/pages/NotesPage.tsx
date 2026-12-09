@@ -11,7 +11,8 @@ function parseTags(text: string): string[] {
   return [...new Set(text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))];
 }
 
-export function NotesPage() {
+/** Notes. Shown as a section of the Home page (the separate Notes page was merged into Home). */
+export function NotesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const fmt = useFormat();
   const [query, setQuery] = useState("");
@@ -63,16 +64,31 @@ export function NotesPage() {
 
   const filtered = search !== "" || folder !== "" || tag !== "";
   return (
-    <div className="space-y-4">
-      <PageHeader
-        description={t("notes.intro")}
-        actions={
+    <section className="space-y-4" aria-labelledby={embedded ? "notes-h" : undefined} data-testid="notes-section">
+      {embedded ? (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="notes-h" className="text-lg font-semibold">
+              {t("nav.notes")}
+            </h2>
+            <p className="text-sm">{t("notes.intro")}</p>
+          </div>
           <Button onClick={() => setEditing("new")}>
             <Plus aria-hidden="true" className="size-4" />
             {t("notes.new")}
           </Button>
-        }
-      />
+        </div>
+      ) : (
+        <PageHeader
+          description={t("notes.intro")}
+          actions={
+            <Button onClick={() => setEditing("new")}>
+              <Plus aria-hidden="true" className="size-4" />
+              {t("notes.new")}
+            </Button>
+          }
+        />
+      )}
 
       <Card>
         <form className="grid gap-3 md:grid-cols-3" role="search" aria-label={t("notes.search")} onSubmit={(e) => e.preventDefault()}>
@@ -179,7 +195,7 @@ export function NotesPage() {
         onCancel={() => setDeleting(null)}
         onConfirm={remove}
       />
-    </div>
+    </section>
   );
 }
 

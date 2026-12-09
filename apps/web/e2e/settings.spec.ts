@@ -22,7 +22,6 @@ test("preferences persist after reload and drive the calendar", async ({ page, r
 
     // Week start and slot size come from the preferences, not from the UI language.
     await openScreen(page, "/calendar", "Calendar");
-    await expect(page.getByRole("group", { name: "Time slot size" }).getByRole("button", { name: "15 min", exact: true })).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Month" }).click();
     await expect(page.locator(".fc-col-header-cell").first()).toHaveClass(/fc-day-sun/);
     expect(await getPrefs(request)).toMatchObject({ timezone: "Asia/Tokyo", week_start: "sunday", default_slot_minutes: 15 });

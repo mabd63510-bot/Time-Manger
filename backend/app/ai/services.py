@@ -31,6 +31,7 @@ class TasksPort(Protocol):
         priority: str,
         kind: str,
         category: str | None,
+        recurrence_rule: str | None = None,
     ) -> dict[str, Any]: ...
 
     def update_task(self, task_id: str, changes: dict[str, Any]) -> dict[str, Any]: ...
@@ -69,6 +70,12 @@ class SessionsPort(Protocol):
 class EventsPort(Protocol):
     def list_calendar(self, *, start: datetime, end: datetime) -> dict[str, Any]: ...
 
+    def find_events(self, *, query: str, limit: int) -> list[dict[str, Any]]: ...
+
+    def get_event(self, event_id: str) -> dict[str, Any]: ...
+
+    def delete_event(self, event_id: str) -> dict[str, Any]: ...
+
     def create_event(
         self,
         *,
@@ -77,6 +84,7 @@ class EventsPort(Protocol):
         end_at: datetime,
         location: str | None,
         is_fixed: bool,
+        recurrence_rule: str | None = None,
     ) -> dict[str, Any]: ...
 
 

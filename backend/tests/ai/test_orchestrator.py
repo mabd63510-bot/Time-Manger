@@ -165,3 +165,30 @@ def test_system_prompt_is_multilingual_and_states_rules():
     assert "ASTA" in SYSTEM_PROMPT and "עברית" in SYSTEM_PROMPT and "العربية" in SYSTEM_PROMPT
     assert "Never invent deadlines" in SYSTEM_PROMPT
     json.dumps(SYSTEM_PROMPT)
+
+
+def test_server_keeps_the_last_seven_exchanges_of_a_conversation():
+    orch, prov, _ = setup(*[reply(f"answer {i}") for i in range(9)])
+    cid = None
+    for i in range(9):
+        done = events(orch, ChatTurn(f"question {i}", conversation_id=cid))[-1]
+        cid = done["conversation_id"]
+    last = [m.content for m in prov.requests[-1]["messages"]]
+    assert "question 7" in last and "answer 7" in last  # the thread reaches the model
+    assert "question 0" not in last  # only the 7 previous exchanges are kept
+    assert "question 1" in last
+    assert len(orch.thread(cid)) == 14
+
+
+def test_a_proposal_is_remembered_in_the_thread():
+    call = ToolCall(
+        "create_event",
+        {"title": "Gym", "start_at": "2026-12-07T20:30:00+02:00", "duration_minutes": 90},
+    )
+    orch, prov, _ = setup(reply("", call), reply("Prepared."), reply("ok"))
+    first = events(orch, ChatTurn("gym monday 20:30"))
+    assert any(e["type"] == "pending_confirmation" for e in first)
+    cid = first[-1]["conversation_id"]
+    events(orch, ChatTurn("create it", conversation_id=cid))
+    text = "\n".join(m.content for m in prov.requests[-1]["messages"])
+    assert "Proposed, waiting for the user" in text and '"Gym"' in text

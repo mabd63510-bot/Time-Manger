@@ -7,8 +7,7 @@ const card = (page: import("@playwright/test").Page, title: string) => page.loca
 
 test("categories: create, rename, recolor and delete in Settings; a task shows the name with an icon", async ({ page }) => {
   const name = `Lab ${uid()}`;
-  await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Categories" }).click();
+  await openScreen(page, "/settings?section=general", "Settings");
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("radio", { name: /Color 2/ }).check({ force: true });
   await page.getByRole("button", { name: "Add category" }).click();
@@ -33,8 +32,7 @@ test("categories: create, rename, recolor and delete in Settings; a task shows t
   await expect(card(page, title).getByTestId("category-badge")).toHaveText(name);
 
   // Rename: the task shows the new name.
-  await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Categories" }).click();
+  await openScreen(page, "/settings?section=general", "Settings");
   await page.locator('[data-testid="category-row"]', { hasText: name }).getByRole("button", { name: `Edit: ${name}` }).click();
   await page.getByRole("dialog").getByLabel("Name").fill(`${name} II`);
   await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
@@ -42,8 +40,7 @@ test("categories: create, rename, recolor and delete in Settings; a task shows t
   await expect(card(page, title).getByTestId("category-badge")).toHaveText(`${name} II`);
 
   // Delete with confirmation: the task stays, uncategorized.
-  await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Categories" }).click();
+  await openScreen(page, "/settings?section=general", "Settings");
   await page.locator('[data-testid="category-row"]', { hasText: name }).getByRole("button", { name: `Delete: ${name} II` }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.locator('[data-testid="category-row"]', { hasText: name })).toHaveCount(0);

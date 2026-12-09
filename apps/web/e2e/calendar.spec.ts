@@ -1,5 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
-import { apiGet, apiPost, getPrefs, localInput, openScreen, selectByText, todayAtUtc, tokenBackground, uid } from "./helpers";
+﻿import { test, expect, type Page } from "@playwright/test";
+import { apiGet, apiPost, getPrefs, localInput, openScreen, todayAtUtc, tokenBackground, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
@@ -103,39 +103,6 @@ test("overlap with a fixed event shows the conflict; Schedule anyway saves, the 
   expect(new Date(after.end_at).toISOString()).toBe(fixedEnd.toISOString());
 });
 
-test("keyboard move persists through the API; a conflict offers revert and the fixed event stays", async ({ page, request }) => {
-  const taskTitle = `Kbd ${uid()}`;
-  const task = await newTask(request, taskTitle);
-  const start = todayAtUtc(15);
-  const s = await apiPost<Session>(request, "/work-sessions", { task_id: task.id, start_at: start.toISOString(), end_at: todayAtUtc(16).toISOString() });
-  const fixedTitle = `Wall ${uid()}`;
-  const fixed = await apiPost<EventRow>(request, "/events", { title: fixedTitle, start_at: todayAtUtc(17).toISOString(), end_at: todayAtUtc(18).toISOString(), is_fixed: true });
-  const startMs = async () => Date.parse((await apiGet<Session>(request, `/work-sessions/${s.id}`)).start_at);
-
-  await openScreen(page, "/calendar", "Calendar");
-  await selectByText(page.getByLabel("Move an item"), taskTitle);
-  const later = page.getByRole("button", { name: "30 min later" });
-  await later.click();
-  await expect.poll(startMs).toBe(start.getTime() + 30 * 60000);
-  await later.click(); // 16:00-17:00 ends exactly where the fixed event starts: no overlap
-  await expect.poll(startMs).toBe(start.getTime() + 60 * 60000);
-
-  await later.click(); // 16:30-17:30 overlaps the fixed event -> conflict dialog, same flow as drag and drop
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Schedule conflict");
-  await expect(dialog).toContainText(fixedTitle);
-  await dialog.getByRole("button", { name: "Revert" }).click();
-  await expect(dialog).toBeHidden();
-  expect(await startMs()).toBe(start.getTime() + 60 * 60000);
-
-  await later.click();
-  await dialog.getByRole("button", { name: "Schedule anyway" }).click();
-  await expect.poll(startMs).toBe(start.getTime() + 90 * 60000);
-  const fixedAfter = await apiGet<EventRow>(request, `/events/${fixed.id}`);
-  expect(Date.parse(fixedAfter.start_at)).toBe(todayAtUtc(17).getTime());
-  expect(Date.parse(fixedAfter.end_at)).toBe(todayAtUtc(18).getTime());
-});
-
 test("dragging a work session persists the new time", async ({ page, request }) => {
   const taskTitle = `Drag ${uid()}`;
   const task = await newTask(request, taskTitle);
@@ -156,52 +123,31 @@ test("dragging a work session persists the new time", async ({ page, request }) 
   await expect.poll(async () => Date.parse((await apiGet<Session>(request, `/work-sessions/${s.id}`)).start_at), { timeout: 10_000 }).toBeGreaterThan(start.getTime());
 });
 
-test("create a flexible event; the keyboard buttons move it and it is saved", async ({ page, request }) => {
-  const title = `Flex ${uid()}`;
-  const startOf = async () => {
-    const cal = await apiGet<{ items: { title: string; start_at: string }[] }>(
-      request,
-      `/calendar?start=${encodeURIComponent(new Date(Date.now() - 86400000).toISOString())}&end=${encodeURIComponent(new Date(Date.now() + 8 * 86400000).toISOString())}`,
-    );
-    return Date.parse(cal.items.find((i) => i.title === title)?.start_at ?? "");
-  };
+test("month view: click a day, make a weekly event on Monday and Tuesday at 20:30 until the end of the month", async ({ page, request }) => {
+  const title = `Gym ${uid()}`;
   await openScreen(page, "/calendar", "Calendar");
-  await page.getByRole("button", { name: "New event" }).click();
+  await expect(page.getByLabel("Move an item")).toHaveCount(0); // the move toolbar was removed
+  await page.getByRole("button", { name: "Month", exact: true }).click();
+  await page.locator(".fc-daygrid-day:not(.fc-day-other)").nth(3).locator(".fc-daygrid-day-frame").click({ position: { x: 20, y: 60 } });
   const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
   await dialog.getByLabel("Title").fill(title);
-  await dialog.getByLabel(/Fixed/).uncheck();
+  const start = await dialog.getByLabel("Start").inputValue();
+  expect(start).toMatch(/T\d{2}:\d{2}$/); // a timed event, not all day
+  const day = start.slice(0, 10);
+  await dialog.getByLabel("Start").fill(`${day}T20:30`);
+  await dialog.getByLabel("End").fill(`${day}T22:00`);
+  await dialog.getByLabel("Repeats").selectOption("weekly");
+  const days = dialog.getByTestId("repeat-days");
+  for (const b of await days.getByRole("button", { pressed: true }).all()) await b.click();
+  await days.getByRole("button", { name: "Mon" }).click();
+  await days.getByRole("button", { name: "Tue" }).click();
+  const [y, m] = day.split("-").map(Number);
+  const last = new Date(Date.UTC(y ?? 2026, m ?? 1, 0)).toISOString().slice(0, 10);
+  await dialog.getByLabel("Until").fill(last);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
-  await expect(item(page, "event", title)).toBeVisible();
-  const before = await startOf();
-  await selectByText(page.getByLabel("Move an item"), title);
-  await page.getByRole("button", { name: "30 min later" }).click();
-  await expect.poll(startOf).toBe(before + 30 * 60000);
-});
-
-test("find free time lists slots; an impossible request shows the report", async ({ page }) => {
-  await openScreen(page, "/calendar", "Calendar");
-  await page.getByLabel("Duration (minutes)").fill("30");
-  await page.getByRole("button", { name: "Find free time" }).last().click();
-  await expect(page.getByTestId("free-slot").first()).toBeVisible();
-
-  await page.getByLabel("Duration (minutes)").fill("1440");
-  await page.getByRole("button", { name: "Find free time" }).last().click();
-  const report = page.getByTestId("impossible-report");
-  await expect(report).toBeVisible();
-  await expect(report).toContainText("Longest free block");
-  await expect(report).toContainText("Short by");
-});
-
-test("a free slot can be turned into a work session", async ({ page, request }) => {
-  const title = `Slot task ${uid()}`;
-  await newTask(request, title);
-  await openScreen(page, "/calendar", "Calendar");
-  await page.getByLabel("Duration (minutes)").fill("30");
-  await page.getByRole("button", { name: "Find free time" }).last().click();
-  await page.getByRole("button", { name: "Plan a session here" }).first().click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Task").selectOption({ label: title });
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden();
+  const events = await apiGet<{ items: { title: string; recurrence_rule: string | null }[] }>(request, "/events?limit=500");
+  const saved = events.items.find((e) => e.title === title);
+  expect(saved?.recurrence_rule).toMatch(/^FREQ=WEEKLY;BYDAY=MO,TU;UNTIL=\d{8}T\d{6}Z$/);
 });

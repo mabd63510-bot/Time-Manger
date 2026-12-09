@@ -180,7 +180,7 @@ def test_finding3_summaries_show_all_stored_fields():
                 "is_fixed": False,
             },
         ),
-        tainted=False,
+        tainted=True,
     ).pending.summary
     assert "Hall B" in event and "flexible" in event
     fixed = ex.run(
@@ -188,7 +188,7 @@ def test_finding3_summaries_show_all_stored_fields():
             "create_event",
             {"title": "Exam", "start_at": "2026-07-02T10:00:00Z", "end_at": "2026-07-02T12:00:00Z"},
         ),
-        tainted=False,
+        tainted=True,
     ).pending.summary
     assert "fixed" in fixed
 

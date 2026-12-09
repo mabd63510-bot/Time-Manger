@@ -8,7 +8,7 @@ import listPlugin from "@fullcalendar/list";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { api, type CalendarItem, type EventOut, type SessionStatus } from "@time-manger/contracts";
-import { Button, Card, IconButton, Label, PageHeader, SegmentedControl, Select, Switch, statusIcons } from "@time-manger/ui";
+import { Button, Card, Dialog, IconButton, PageHeader, SegmentedControl, statusIcons } from "@time-manger/ui";
 import { CalendarPlus, ChevronLeft, ChevronRight, Flag, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,10 +19,9 @@ import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
 import { intlLocale, isLocale, localeDir } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
-import { isMovable, SESSION_ACTIONS, slotRange, toFcEvents, type FcEventInput } from "../lib/calendarModel";
+import { SESSION_ACTIONS, slotRange, toFcEvents, type FcEventInput } from "../lib/calendarModel";
 import { calendarStatusClass, statusLabelKey, toStatusKey } from "../lib/status";
 import { instantToWall, wallToInstant } from "../lib/tz";
-import { FindTimePanel } from "./calendar/FindTimePanel";
 import { ConflictDialog, EventDialog, SessionDialog } from "./calendar/ScheduleDialogs";
 import { conflictsOf, type ConflictInfo } from "../lib/conflicts";
 
@@ -46,9 +45,8 @@ export function CalendarPage() {
   const [view, setView] = useState<View>(() =>
     window.matchMedia("(max-width: 767px)").matches ? "timeGridDay" : "timeGridWeek",
   );
-  const [slotChoice, setSlotChoice] = useState<Slot | null>(null);
-  const slot: Slot = slotChoice ?? prefs?.default_slot_minutes ?? 30;
-  const [drag, setDrag] = useState(true);
+  const slot: Slot = prefs?.default_slot_minutes ?? 30;
+  const drag = true; // drag and resize are always on; the pop-up edits exact times
   const [title, setTitle] = useState("");
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
   const [selectedKey, setSelectedKey] = useState("");
@@ -60,6 +58,7 @@ export function CalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editing, setEditing] = useState<EventOut | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
 
   const cal = useResource(
     () => (range ? api.calendar(range.start, range.end) : Promise.resolve(null)),
@@ -68,17 +67,22 @@ export function CalendarPage() {
   const items = useMemo(() => cal.data?.items ?? [], [cal.data]);
   const fcEvents = useMemo(() => toFcEvents(items, timeZone, drag), [items, timeZone, drag]);
   const hours = useMemo(() => slotRange(items, timeZone, prefs), [items, timeZone, prefs]);
-  const movable = useMemo(() => items.filter(isMovable), [items]);
   const selected = items.find((i) => `${i.kind}:${i.id}` === selectedKey) ?? null;
-  const timeView = view === "timeGridDay" || view === "timeGridWeek";
   const api$ = () => calRef.current?.getApi();
   const getNow = useCallback(() => instantToWall(new Date(), timeZone), [timeZone]);
 
   /** Clicking (or dragging over) empty calendar cells opens the new-event dialog at that time. */
   function onSelectSlot(arg: DateSelectArg) {
-    const startWall = arg.start;
+    let startWall = arg.start;
     let endWall = arg.end;
-    if (arg.allDay) {
+    let allDay = arg.allDay;
+    if (arg.allDay && view === "dayGridMonth" && arg.end.getTime() - arg.start.getTime() <= 86_400_000) {
+      // One day clicked in the month view: a timed event (1 hour at the start of the work day).
+      const [h = 9, m = 0] = (prefs?.work_start ?? "09:00").split(":").map(Number);
+      startWall = new Date(arg.start.getTime() + (h * 60 + m) * 60_000);
+      endWall = new Date(startWall.getTime() + 60 * 60_000);
+      allDay = false;
+    } else if (arg.allDay) {
       // FullCalendar's all-day end is exclusive; the dialog's all-day end is the last day (inclusive).
       endWall = new Date(arg.end.getTime() - 86_400_000);
       if (endWall < startWall) endWall = startWall;
@@ -89,17 +93,23 @@ export function CalendarPage() {
     setEventPrefill({
       start: wallToInstant(startWall, timeZone).toISOString(),
       end: wallToInstant(endWall, timeZone).toISOString(),
-      allDay: arg.allDay,
+      allDay,
     });
     setEventOpen(true);
     api$()?.unselect();
   }
 
-  async function openEdit() {
-    if (!selected || selected.kind !== "event") return;
+  function closePopup() {
+    setPopupOpen(false);
+    setEditing(null);
+    setSelectedKey("");
+  }
+
+  async function openEdit(id: string | undefined = selected?.kind === "event" ? selected.id : undefined) {
+    if (!id) return;
     setError(null);
     try {
-      setEditing(await api.events.get(selected.id));
+      setEditing(await api.events.get(id));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -107,8 +117,11 @@ export function CalendarPage() {
 
   /** Cancel keeps the event (greyed out, no reminders); the same call with "scheduled" undoes it. */
   async function setEventStatus(status: "canceled" | "scheduled") {
-    if (!selected || selected.kind !== "event") return;
-    const id = selected.id;
+    if (selected?.kind === "event") await setEventStatusFor(selected.id, status);
+  }
+
+  async function setEventStatusFor(id: string | undefined, status: "canceled" | "scheduled") {
+    if (!id) return;
     setError(null);
     try {
       await api.events.update(id, { status });
@@ -209,15 +222,6 @@ export function CalendarPage() {
     );
   }
 
-  /** Keyboard alternative: same PATCH and conflict flow as drag and drop. */
-  function keyboardMove(startMin: number, endMin: number) {
-    if (!selected || !isMovable(selected)) return;
-    const s = new Date(Date.parse(selected.start_at) + startMin * 60000);
-    const e = new Date(Date.parse(selected.end_at) + endMin * 60000);
-    if (e.getTime() <= s.getTime()) return;
-    void persistMove(selected, s.toISOString(), e.toISOString(), () => cal.reload());
-  }
-
   async function transition(to: SessionStatus) {
     if (!selected) return;
     setError(null);
@@ -235,10 +239,11 @@ export function CalendarPage() {
       if (selected.kind === "work_session") await api.sessions.remove(selected.id);
       else if (selected.kind === "event") await api.events.remove(selected.id);
       setDeleteOpen(false);
-      setSelectedKey("");
+      closePopup();
       cal.reload();
     } catch (e) {
       setDeleteOpen(false);
+      closePopup();
       setError(errorMessage(e));
     }
   }
@@ -276,6 +281,67 @@ export function CalendarPage() {
     arg.el.dataset["status"] = p.status;
     arg.el.dataset["kind"] = p.kind;
   }
+
+  const itemPanel = selected ? (
+      <div data-testid="selected-item" className="flex flex-wrap items-center gap-3 rounded-md border border-subtle bg-canvas p-3 text-sm">
+        <div className="min-w-0">
+          <p className="font-semibold" dir="auto">
+            {selected.title}
+          </p>
+          <p className="text-ink-muted">
+            {fmt.day(selected.start_at)} · {fmt.timeRange(selected.start_at, selected.end_at)}
+          </p>
+        </div>
+        <AppStatusBadge status={toStatusKey(selected.status)} labelKey={statusLabelKey(selected.status)} />
+        <div className="ms-auto flex flex-wrap gap-2">
+          {selected.kind === "work_session"
+            ? SESSION_ACTIONS[selected.status as SessionStatus]?.map((to) => (
+                <Button key={to} size="sm" variant="secondary" onClick={() => void transition(to)}>
+                  {t(
+                    to === "in_progress"
+                      ? "tasks.action.start"
+                      : to === "completed"
+                        ? "tasks.action.complete"
+                        : to === "canceled"
+                          ? "tasks.action.cancel"
+                          : selected.status === "in_progress"
+                            ? "tasks.action.pause"
+                            : "tasks.action.reopen",
+                  )}
+                </Button>
+              ))
+            : null}
+          {selected.kind === "event" ? (
+            <>
+              <Button size="sm" variant="secondary" onClick={() => void openEdit()}>
+                {t("calendar.editEvent")}
+              </Button>
+              {selected.status === "canceled" ? (
+                <Button size="sm" variant="secondary" onClick={() => void setEventStatus("scheduled")}>
+                  {t("calendar.undoCancel")}
+                </Button>
+              ) : (
+                <Button size="sm" variant="secondary" onClick={() => void setEventStatus("canceled")}>
+                  {t("calendar.cancelEvent")}
+                </Button>
+              )}
+            </>
+          ) : null}
+          {selected.kind !== "deadline" ? (
+            <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
+              {t("common.delete")}
+            </Button>
+          ) : null}
+        </div>
+        <div className="basis-full">
+          <RemindersEditor
+            key={`${selected.kind}:${selected.id}`}
+            targetType={selected.kind === "work_session" ? "work_session" : selected.kind === "deadline" ? "deadline" : "event"}
+            targetId={selected.kind === "deadline" ? (selected.task_id ?? selected.id) : selected.id}
+          />
+        </div>
+      </div>
+  ) : null;
 
   return (
     <div className="space-y-4">
@@ -343,114 +409,12 @@ export function CalendarPage() {
                 { value: "listWeek", label: t("calendar.list") },
               ]}
             />
-            <SegmentedControl<`${Slot}`>
-              aria-label={t("calendar.slotSize")}
-              value={`${slot}`}
-              onChange={(v) => setSlotChoice(Number(v) as Slot)}
-              options={(["15", "30", "60"] as const).map((s) => ({
-                value: s,
-                label: t("calendar.minutes", { n: s }),
-                disabled: !timeView,
-              }))}
-            />
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-6 text-sm">
-          <div className="flex items-center gap-2">
-            <Switch id="drag-toggle" checked={drag} onCheckedChange={setDrag} />
-            <Label htmlFor="drag-toggle">{t("calendar.drag")}</Label>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Label htmlFor="move-item">{t("calendar.moveItem")}</Label>
-            <Select id="move-item" className="w-56" value={selected && isMovable(selected) ? selectedKey : ""} onChange={(e) => setSelectedKey(e.target.value)}>
-              <option value="">{t("calendar.chooseItem")}</option>
-              {movable.map((s) => (
-                <option key={`${s.kind}:${s.id}`} value={`${s.kind}:${s.id}`}>
-                  {s.title} · {fmt.day(s.start_at)} {fmt.time(s.start_at)}
-                </option>
-              ))}
-            </Select>
-            <Button variant="secondary" size="sm" disabled={!selected || !isMovable(selected)} onClick={() => keyboardMove(-30, -30)}>
-              {t("calendar.earlier")}
-            </Button>
-            <Button variant="secondary" size="sm" disabled={!selected || !isMovable(selected)} onClick={() => keyboardMove(30, 30)}>
-              {t("calendar.later")}
-            </Button>
-            <Button variant="secondary" size="sm" disabled={!selected || !isMovable(selected)} onClick={() => keyboardMove(0, -15)}>
-              {t("calendar.shorter")}
-            </Button>
-            <Button variant="secondary" size="sm" disabled={!selected || !isMovable(selected)} onClick={() => keyboardMove(0, 15)}>
-              {t("calendar.longer")}
-            </Button>
-          </div>
-        </div>
-        <p className="text-xs text-ink-muted">
-          {t("calendar.fixedNote")} {t("calendar.tzNote", { tz: timeZone })}
-        </p>
 
         {error ? <InlineError>{error}</InlineError> : null}
 
-        {selected ? (
-          <div data-testid="selected-item" className="flex flex-wrap items-center gap-3 rounded-md border border-subtle bg-canvas p-3 text-sm">
-            <div className="min-w-0">
-              <p className="font-semibold" dir="auto">
-                {selected.title}
-              </p>
-              <p className="text-ink-muted">
-                {fmt.day(selected.start_at)} · {fmt.timeRange(selected.start_at, selected.end_at)}
-              </p>
-            </div>
-            <AppStatusBadge status={toStatusKey(selected.status)} labelKey={statusLabelKey(selected.status)} />
-            <div className="ms-auto flex flex-wrap gap-2">
-              {selected.kind === "work_session"
-                ? SESSION_ACTIONS[selected.status as SessionStatus]?.map((to) => (
-                    <Button key={to} size="sm" variant="secondary" onClick={() => void transition(to)}>
-                      {t(
-                        to === "in_progress"
-                          ? "tasks.action.start"
-                          : to === "completed"
-                            ? "tasks.action.complete"
-                            : to === "canceled"
-                              ? "tasks.action.cancel"
-                              : selected.status === "in_progress"
-                                ? "tasks.action.pause"
-                                : "tasks.action.reopen",
-                      )}
-                    </Button>
-                  ))
-                : null}
-              {selected.kind === "event" ? (
-                <>
-                  <Button size="sm" variant="secondary" onClick={() => void openEdit()}>
-                    {t("calendar.editEvent")}
-                  </Button>
-                  {selected.status === "canceled" ? (
-                    <Button size="sm" variant="secondary" onClick={() => void setEventStatus("scheduled")}>
-                      {t("calendar.undoCancel")}
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="secondary" onClick={() => void setEventStatus("canceled")}>
-                      {t("calendar.cancelEvent")}
-                    </Button>
-                  )}
-                </>
-              ) : null}
-              {selected.kind !== "deadline" ? (
-                <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
-                  {t("common.delete")}
-                </Button>
-              ) : null}
-            </div>
-            <div className="basis-full">
-              <RemindersEditor
-                key={`${selected.kind}:${selected.id}`}
-                targetType={selected.kind === "work_session" ? "work_session" : selected.kind === "deadline" ? "deadline" : "event"}
-                targetId={selected.kind === "deadline" ? (selected.task_id ?? selected.id) : selected.id}
-              />
-            </div>
-          </div>
-        ) : null}
+        {selected && !popupOpen ? itemPanel : null}
 
         {cal.error ? <ErrorState error={cal.error} onRetry={cal.reload} /> : null}
         {!cal.error && cal.data && items.length === 0 ? <p className="text-sm text-ink-muted">{t("calendar.empty")}</p> : null}
@@ -497,6 +461,8 @@ export function CalendarPage() {
             eventClick={(arg) => {
               const p = arg.event.extendedProps as FcEventInput["extendedProps"];
               setSelectedKey(`${p.kind}:${p.rawId}`);
+              setPopupOpen(true); // a pop-up window opens for the clicked item
+              if (p.kind === "event") void openEdit(p.rawId);
             }}
             eventDrop={onDropOrResize}
             eventResize={onDropOrResize}
@@ -504,14 +470,6 @@ export function CalendarPage() {
           />
         </div>
       </Card>
-
-      <FindTimePanel
-        slot={slot}
-        onUse={(s) => {
-          setPrefill(s);
-          setSessionOpen(true);
-        }}
-      />
 
       <SessionDialog
         open={sessionOpen}
@@ -534,12 +492,25 @@ export function CalendarPage() {
       <EventDialog
         open={editing !== null}
         editing={editing}
-        onClose={() => setEditing(null)}
+        canceled={selected?.status === "canceled"}
+        onClose={closePopup}
         onCreated={() => {
-          setEditing(null);
+          closePopup();
           cal.reload();
         }}
+        onToggleCancel={() => {
+          const undo = selected?.status === "canceled";
+          closePopup();
+          void setEventStatusFor(editing?.id, undo ? "scheduled" : "canceled");
+        }}
+        onDelete={() => {
+          setEditing(null);
+          setDeleteOpen(true);
+        }}
       />
+      <Dialog open={popupOpen && selected !== null && selected.kind !== "event"} onClose={closePopup} title={selected?.title ?? ""}>
+        {popupOpen && selected && selected.kind !== "event" ? itemPanel : null}
+      </Dialog>
       <ConflictDialog
         conflicts={pending?.conflicts ?? null}
         onAnyway={() => pending?.apply()}
@@ -550,7 +521,10 @@ export function CalendarPage() {
         title={t("calendar.deleteTitle")}
         description={selected ? t("calendar.deleteText", { title: selected.title }) : ""}
         confirmLabel={t("common.delete")}
-        onCancel={() => setDeleteOpen(false)}
+        onCancel={() => {
+          setDeleteOpen(false);
+          closePopup();
+        }}
         onConfirm={removeSelected}
       />
     </div>

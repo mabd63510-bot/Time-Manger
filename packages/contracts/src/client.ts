@@ -432,7 +432,12 @@ function uploadFile<T>(
       }
     };
     signal?.addEventListener("abort", () => xhr.abort());
-    xhr.send(file);
+    // Send the bytes, not the Blob: the Windows desktop shell (WebView2 custom scheme) drops
+    // Blob/File request bodies, so the backend would get an empty upload.
+    file.arrayBuffer().then(
+      (bytes) => xhr.send(bytes),
+      () => reject(new ApiError(0, "file_unreadable", "The file could not be read.")),
+    );
   });
 }
 

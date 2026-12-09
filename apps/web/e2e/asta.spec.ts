@@ -3,7 +3,7 @@ import { openScreen, screenshotPath } from "./helpers";
 
 // The e2e backend runs with TM_AI_PROVIDER=none: ASTA must say so and never invent an answer.
 test("ASTA opens via keyboard, says AI is off, offers no fake answers, Escape returns focus", async ({ page }, info) => {
-  await openScreen(page, "/", "Dashboard");
+  await openScreen(page, "/", "Home");
   const button = page.getByRole("button", { name: "Open ASTA assistant" });
 
   // Reach the button with the real Tab key.
@@ -36,7 +36,7 @@ test("ASTA panel never sends a chat request while AI is off and links to AI sett
   page.on("request", (r) => {
     if (r.url().includes("/ai/chat")) chats.push(r.url());
   });
-  await openScreen(page, "/", "Dashboard");
+  await openScreen(page, "/", "Home");
   await page.getByRole("button", { name: "Open ASTA assistant" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Message ASTA").focus({ timeout: 1000 }).catch(() => undefined);

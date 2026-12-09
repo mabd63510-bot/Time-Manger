@@ -6,7 +6,7 @@ export const he = {
     main: "ניווט ראשי",
     mainMobile: "ניווט ראשי (נייד)",
     more: "עוד",
-    dashboard: "לוח בקרה",
+    dashboard: "בית",
     calendar: "יומן",
     tasks: "משימות",
     inbox: "תיבת AI",

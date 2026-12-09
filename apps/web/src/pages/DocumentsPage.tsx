@@ -3,18 +3,16 @@ import { Button, Card, CardTitle, Dialog, EmptyState, Input, PageHeader, Select,
 import { Ban, CircleAlert, CircleCheck, FileText, LoaderCircle, Search, Trash2, TriangleAlert, Upload, type LucideIcon } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { ConfirmDialog, ErrorState, Field, InlineError } from "../components/common";
-import { ExtractControl } from "../components/ExtractControl";
 import { useResource, type Resource } from "../data/useResource";
 import { useFormat } from "../i18n/useFormat";
-import { apiErrorText } from "../lib/apiError";
+import { apiErrorText, isApiCode } from "../lib/apiError";
 import { extensionOf, formatBytes } from "../lib/format";
 import { importClass, untrustedBox } from "../lib/tokens-pending";
 
 const jobIcons: Record<ImportJobOut["status"], LucideIcon> = { processing: LoaderCircle, completed: CircleCheck, partial: TriangleAlert, failed: Ban };
 
-export function DocumentsPage() {
+export function DocumentsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t, i18n } = useTranslation();
   const adapters = useResource(() => api.imports.adapters(), []);
   const jobs = useResource(() => api.imports.list(), []);
@@ -62,7 +60,7 @@ export function DocumentsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader description={t("documents.intro")} />
+      {embedded ? <p className="text-sm">{t("documents.intro")}</p> : <PageHeader description={t("documents.intro")} />}
 
       <div aria-live="polite">{notice ? <p className="rounded-md border border-subtle bg-surface p-2 text-sm" data-testid="doc-notice">{notice}</p> : null}</div>
       {error ? <InlineError>{error}</InlineError> : null}
@@ -197,7 +195,7 @@ function UploadCard({ maxBytes, extensions, onImported, onError }: { maxBytes: n
       if (input.current) input.current.value = "";
       onImported(job);
     } catch (ex) {
-      onError(apiErrorText(t, ex));
+      onError(isApiCode(ex, "empty_input", "file_unreadable") ? t("documents.fileEmpty") : apiErrorText(t, ex));
     } finally {
       setProgress(null);
     }
@@ -304,7 +302,6 @@ function PasteCard({ onImported, onError }: { onImported: (j: ImportJobOut) => v
 function JobsCard({ jobs }: { jobs: Resource<ImportJobList> }) {
   const { t } = useTranslation();
   const fmt = useFormat();
-  const [open, setOpen] = useState<string | null>(null);
   return (
     <Card className="space-y-3">
       <CardTitle>{t("documents.jobs")}</CardTitle>
@@ -314,7 +311,6 @@ function JobsCard({ jobs }: { jobs: Resource<ImportJobList> }) {
         {(jobs.data?.items ?? []).map((j) => {
           const Icon = jobIcons[j.status];
           const warnings = Object.entries(j.warnings);
-          const canExtract = j.status === "completed" || j.status === "partial";
           return (
             <li key={j.id} data-testid="import-job" data-status={j.status} className="space-y-2 rounded-md border border-subtle bg-surface p-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -345,19 +341,6 @@ function JobsCard({ jobs }: { jobs: Resource<ImportJobList> }) {
                     </li>
                   ))}
                 </ul>
-              ) : null}
-              {canExtract ? (
-                <div>
-                  <Button size="sm" variant="ghost" aria-expanded={open === j.id} onClick={() => setOpen(open === j.id ? null : j.id)}>
-                    {t("inbox.extract.button")}…
-                  </Button>
-                  {open === j.id ? <ExtractControl jobId={j.id} /> : null}
-                </div>
-              ) : null}
-              {canExtract && j.items_created > 0 ? (
-                <Link to="/inbox" className="text-xs font-medium text-accent underline">
-                  {t("documents.reviewInbox")}
-                </Link>
               ) : null}
             </li>
           );

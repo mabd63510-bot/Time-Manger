@@ -4,10 +4,6 @@ import { AXE_TAGS, LANGS, apiPost, openScreen, setLang, uid } from "./helpers";
 
 // axe on every Phase 2 screen in en, he and ar (0 violations of any impact, stricter than serious/critical).
 const screens = [
-  { path: "/inbox", heading: "AI Inbox" },
-  { path: "/documents", heading: "Documents" },
-  { path: "/integrations", heading: "Integrations" },
-  { path: "/memory", heading: "Personal memory" },
   { path: "/settings", heading: "Settings" },
 ] as const;
 
@@ -44,7 +40,7 @@ for (const lang of LANGS) {
     await page.goto("/settings");
     const tabs = page.getByRole("tablist").getByRole("tab");
     const count = await tabs.count();
-    expect(count).toBe(5);
+    expect(count).toBe(7);
     for (let i = 0; i < count; i++) {
       await tabs.nth(i).click();
       await page.waitForTimeout(300);
@@ -58,20 +54,14 @@ for (const lang of LANGS) {
   });
 }
 
-test("axe: inbox edit dialog, documents text dialog and reminder bell dialog (en)", async ({ page }) => {
+test("axe: documents text dialog and reminder bell dialog (en)", async ({ page }) => {
   // Self-contained: upload a file whose text yields a document and one inbox proposal.
-  await openScreen(page, "/documents", "Documents");
+  await openScreen(page, "/settings?section=documents", "Settings");
   await page.getByLabel("File", { exact: true }).setInputFiles({ name: `essay-${uid()}.txt`, mimeType: "text/plain", buffer: Buffer.from(`Essay draft ${uid()} due 2031-05-05
 Notes.`) });
   await page.getByRole("button", { name: "Upload and import" }).click();
   await expect(page.getByTestId("doc-notice")).toContainText("Imported");
-  await openScreen(page, "/inbox", "AI Inbox");
-  await page.getByRole("button", { name: "Edit" }).first().click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await axe(page);
-  await page.keyboard.press("Escape");
-
-  await openScreen(page, "/documents", "Documents");
+  await openScreen(page, "/settings?section=documents", "Settings");
   await page.getByRole("button", { name: "View text" }).first().click();
   await expect(page.getByRole("dialog")).toContainText("Essay draft");
   await axe(page);

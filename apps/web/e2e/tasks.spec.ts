@@ -116,7 +116,7 @@ test("all five statuses come from the API with text and icon", async ({ page, re
   await apiPost(request, `/tasks/${inProgress.id}/transition`, { to: "in_progress" });
   await apiPost(request, `/tasks/${done.id}/transition`, { to: "completed" });
   await apiPost(request, `/tasks/${canceled.id}/transition`, { to: "canceled" });
-  await apiPost(request, "/tasks", { title: `S-missed ${tag}`, deadline_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+  await apiPost(request, "/tasks", { title: `S-missed ${tag}`, deadline_at: new Date(Date.now() - 60_000).toISOString() }); // missed today: shown under Canceled
   expect(pending.id).toBeTruthy();
 
   await openScreen(page, "/tasks", "Tasks");
@@ -134,15 +134,43 @@ test("all five statuses come from the API with text and icon", async ({ page, re
   }
 });
 
-test("filters narrow the list by status", async ({ page, request }) => {
+test("the board has To do, Done and Canceled columns; finishing a task moves it", async ({ page, request }) => {
   const tag = uid();
   await apiPost(request, "/tasks", { title: `F-open ${tag}` });
   const t2 = await apiPost<{ id: string }>(request, "/tasks", { title: `F-done ${tag}` });
   await apiPost(request, `/tasks/${t2.id}/transition`, { to: "completed" });
+  const t3 = await apiPost<{ id: string }>(request, "/tasks", { title: `F-cancel ${tag}` });
+  await apiPost(request, `/tasks/${t3.id}/transition`, { to: "canceled" });
   await openScreen(page, "/tasks", "Tasks");
-  await page.getByLabel("Status").selectOption("completed");
-  await expect(card(page, `F-done ${tag}`)).toBeVisible();
-  await expect(card(page, `F-open ${tag}`)).toHaveCount(0);
+  const col = (name: string) => page.getByTestId(`col-${name}`);
+  await expect(col("todo").getByRole("heading", { name: /To do/ })).toBeVisible();
+  await expect(card(page, `F-open ${tag}`)).toHaveCount(1);
+  await expect(col("todo").locator('[data-testid="task-card"]', { hasText: `F-open ${tag}` })).toBeVisible();
+  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-done ${tag}` })).toBeVisible();
+  await expect(col("canceled").locator('[data-testid="task-card"]', { hasText: `F-cancel ${tag}` })).toBeVisible();
+
+  // Completing from To do moves the card to Done.
+  await col("todo").locator('[data-testid="task-card"]', { hasText: `F-open ${tag}` }).getByRole("button", { name: "Complete" }).click();
+  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-open ${tag}` })).toBeVisible();
+
+  // Dragging a card to another column changes its status.
+  const dragTitle = `F-drag ${tag}`;
+  await apiPost(request, "/tasks", { title: dragTitle });
+  await page.reload();
+  const dragged = col("todo").getByTestId("board-item").filter({ hasText: dragTitle });
+  await dragged.dragTo(col("canceled"));
+  await expect(col("canceled").locator('[data-testid="task-card"]', { hasText: dragTitle })).toBeVisible();
+  await expect(page.getByText(`${dragTitle} moved to Canceled.`)).toBeVisible();
+  // Canceled -> Done reopens and completes it.
+  await page.reload();
+  await col("canceled").getByTestId("board-item").filter({ hasText: dragTitle }).getByRole("heading").dragTo(col("done").getByRole("heading").first());
+  await expect(col("done").locator('[data-testid="task-card"]', { hasText: dragTitle })).toBeVisible();
+
+  // Done and Canceled are per day: yesterday's columns do not show today's work.
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-done ${tag}` })).toHaveCount(0);
+  await page.getByRole("button", { name: "Today", exact: true }).click();
+  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-done ${tag}` })).toBeVisible();
 });
 
 test("subtasks can be added and completed", async ({ page }) => {

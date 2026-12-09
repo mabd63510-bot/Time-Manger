@@ -82,23 +82,23 @@ export const markerMeta = {
 
 /** Raw hex values (tests only). Must match tokens.css. */
 export const colorTokens = {
-  canvas: "#F8F6F0",
+  canvas: "#F4EEE4",
   surface: "#FFFFFF",
-  borderSubtle: "#E5E1D8",
+  borderSubtle: "#E6DCCD",
   borderStrong: "#8A8270", // proposed
-  accent: "#315FAA",
+  accent: "#2B66C9",
   accentSoft: "#E7EFFB",
   textPrimary: "#26364A",
   textSecondary: "#697586",
   textOnAccent: "#FFFFFF",
-  focus: "#315FAA",
+  focus: "#2B66C9",
   status: {
     completed: { fg: "#21683E", bg: "#E3F3E7" },
     pending: { fg: "#795600", bg: "#FFF2CB" },
     in_progress: { fg: "#795600", bg: "#FFE7A3" }, // bg proposed
     missed: { fg: "#A82A35", bg: "#FCE7E7" },
     canceled: { fg: "#A82A35", bg: "#F6EDED" }, // bg proposed
-    event: { fg: "#315FAA", bg: "#E7EFFB" },
+    event: { fg: "#2B66C9", bg: "#E7EFFB" },
   },
 } as const;
 

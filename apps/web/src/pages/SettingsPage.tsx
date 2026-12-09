@@ -1,18 +1,27 @@
 import type { PreferencesOut, PreferencesUpdate } from "@time-manger/contracts";
 import { Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
-import { CalendarClock, Palette, Rocket, ShieldCheck } from "lucide-react";
-import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { api } from "@time-manger/contracts";
+import { Brain, CalendarClock, Info, Palette, Rocket, Search, ShieldCheck } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Field, InlineError } from "../components/common";
 import { usePrefs } from "../data/prefs";
-import { errorMessage } from "../data/useResource";
+import { errorMessage, useResource } from "../data/useResource";
 import { isLocale, locales, setLocale, type Locale } from "../i18n";
 import { isValidTimeZone } from "../lib/tz";
 import { AiSettings } from "./settings/AiSettings";
 import { AuditSettings } from "./settings/AuditSettings";
 import { CategoriesSettings } from "./settings/CategoriesSettings";
 import { DataSettings } from "./settings/DataSettings";
+import { DocumentsPage } from "./DocumentsPage";
+import { IntegrationsPage } from "./IntegrationsPage";
+import { MemoryPage } from "./MemoryPage";
+import pkg from "../../package.json";
+
+const SETTINGS_SECTIONS = ["profile", "general", "connections", "documents", "ai", "data", "about"] as const;
+type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+const isSection = (v: string | null): v is SettingsSection => !!v && (SETTINGS_SECTIONS as readonly string[]).includes(v);
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
@@ -28,17 +37,70 @@ export function SettingsPage() {
   const { t, i18n } = useTranslation();
   const { prefs, error, reload, update } = usePrefs();
   const current: Locale = isLocale(i18n.language) ? i18n.language : "en";
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("section");
+  const section: SettingsSection = isSection(asked) ? asked : "profile";
+  const go = (s: SettingsSection) => setParams({ section: s }, { replace: true });
+  const [query, setQuery] = useState("");
+  const memories = useResource(() => api.ai.memories(), []);
+
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return SETTINGS_SECTIONS.filter((s) => `${t(`settings.sec.${s}`)} ${t(`settings.keywords.${s}`)}`.toLowerCase().includes(q));
+  }, [query, t]);
+
   return (
     <div className="space-y-4">
       <PageHeader description={t("settings.intro")} />
-      <Tabs defaultValue="general">
+      <div className="space-y-2">
+        <div className="relative max-w-md">
+          <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-ink-muted" />
+          <Input type="search" aria-label={t("settings.search")} placeholder={t("settings.search")} className="ps-9" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
+        {query.trim() ? (
+          <ul aria-label={t("settings.searchResults")} className="flex flex-wrap gap-2">
+            {matches.length === 0 ? <li className="text-sm">{t("settings.searchNone")}</li> : null}
+            {matches.map((s) => (
+              <li key={s}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    go(s);
+                    setQuery("");
+                  }}
+                >
+                  {t(`settings.sec.${s}`)}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <Tabs value={section} onValueChange={(v) => isSection(v) && go(v)}>
         <TabsList aria-label={t("settings.sections")} className="flex-wrap">
-          <TabsTrigger value="general">{t("settings.tabGeneral")}</TabsTrigger>
-          <TabsTrigger value="categories">{t("settings.tabCategories")}</TabsTrigger>
-          <TabsTrigger value="ai">{t("settings.tabAi")}</TabsTrigger>
-          <TabsTrigger value="data">{t("settings.tabData")}</TabsTrigger>
-          <TabsTrigger value="audit">{t("settings.tabAudit")}</TabsTrigger>
+          {SETTINGS_SECTIONS.map((s) => (
+            <TabsTrigger key={s} value={s}>
+              {t(`settings.sec.${s}`)}
+            </TabsTrigger>
+          ))}
         </TabsList>
+
+        <TabsContent value="profile" className="space-y-4">
+          {error ? <ErrorState error={error} onRetry={reload} /> : null}
+          {prefs ? <PreferencesForm prefs={prefs} /> : null}
+          <Card className="space-y-2">
+            <CardTitle className="flex items-center gap-2">
+              <Brain aria-hidden="true" className="size-5" />
+              {t("settings.astaKnows")}
+            </CardTitle>
+            <p className="text-sm">{t("settings.astaKnowsText", { count: memories.data?.total ?? 0 })}</p>
+            <Button variant="secondary" onClick={() => go("ai")}>
+              {t("settings.openMemory")}
+            </Button>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="general" className="space-y-4">
           <Card className="space-y-3">
@@ -56,9 +118,6 @@ export function SettingsPage() {
             />
           </Card>
 
-          {error ? <ErrorState error={error} onRetry={reload} /> : null}
-          {prefs ? <PreferencesForm prefs={prefs} /> : null}
-
           <Card className="space-y-2">
             <CardTitle className="flex items-center gap-2">
               <Palette aria-hidden="true" className="size-5" />
@@ -67,8 +126,24 @@ export function SettingsPage() {
             <p className="text-sm">{t("settings.themeText")}</p>
           </Card>
 
+          <CategoriesSettings />
           <SetupGuideCard />
+        </TabsContent>
 
+        <TabsContent value="connections">
+          <IntegrationsPage />
+        </TabsContent>
+
+        <TabsContent value="documents">
+          <DocumentsPage embedded />
+        </TabsContent>
+
+        <TabsContent value="ai" className="space-y-6">
+          <AiSettings />
+          <MemoryPage />
+        </TabsContent>
+
+        <TabsContent value="data" className="space-y-6">
           <Card className="space-y-2">
             <CardTitle className="flex items-center gap-2">
               <ShieldCheck aria-hidden="true" className="size-5" />
@@ -80,19 +155,19 @@ export function SettingsPage() {
               <li>{t("settings.privacy3")}</li>
             </ul>
           </Card>
+          <DataSettings />
+          <AuditSettings />
         </TabsContent>
 
-        <TabsContent value="categories">
-          <CategoriesSettings />
-        </TabsContent>
-        <TabsContent value="ai">
-          <AiSettings />
-        </TabsContent>
-        <TabsContent value="data">
-          <DataSettings />
-        </TabsContent>
-        <TabsContent value="audit">
-          <AuditSettings />
+        <TabsContent value="about">
+          <Card className="space-y-2">
+            <CardTitle className="flex items-center gap-2">
+              <Info aria-hidden="true" className="size-5" />
+              {t("settings.aboutTitle")}
+            </CardTitle>
+            <p className="text-sm">{t("settings.aboutVersion", { version: pkg.version })}</p>
+            <p className="text-sm">{t("settings.aboutText")}</p>
+          </Card>
         </TabsContent>
       </Tabs>
     </div>

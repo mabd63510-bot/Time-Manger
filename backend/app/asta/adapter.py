@@ -1,4 +1,4 @@
-"""``AstaServices`` over the application services (ASTA tools never touch the database directly).
+﻿"""``AstaServices`` over the application services (ASTA tools never touch the database directly).
 
 Every call opens its own short session with ``actor = asta``, so the services' own audit entries
 and task history are attributed to ASTA and every change reuses the normal validation, conflict
@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.ai.memory import MemoryItem, SqliteMemoryStore
@@ -146,6 +146,7 @@ class TasksAdapter(_Port):
         priority: str,
         kind: str,
         category: str | None,
+        recurrence_rule: str | None = None,
     ) -> dict[str, Any]:
         with self.ctx() as c:
             t = TaskService(c).create(
@@ -156,6 +157,7 @@ class TasksAdapter(_Port):
                     "priority": priority,
                     "kind": kind,
                     "category": category,
+                    "recurrence_rule": recurrence_rule,
                 }
             )
             return _task(t)
@@ -271,6 +273,7 @@ class EventsAdapter(_Port):
         end_at: datetime,
         location: str | None,
         is_fixed: bool,
+        recurrence_rule: str | None = None,
     ) -> dict[str, Any]:
         with self.ctx() as c:
             ev = EventService(c).create(
@@ -281,9 +284,47 @@ class EventsAdapter(_Port):
                     "location": location,
                     "is_fixed": is_fixed,
                     "all_day": False,
+                    "recurrence_rule": recurrence_rule,
                 }
             )  # no allow_conflict: a clash returns schedule_conflict to the user, never overridden
             return {"id": ev.id, "start_at": _iso(ev.start_at), "end_at": _iso(ev.end_at)}
+
+    @staticmethod
+    def _event(ev: CalendarEvent) -> dict[str, Any]:
+        return {
+            "id": ev.id,
+            "title": _untrusted(ev.title, "event title") if ev.source_item_id else ev.title,
+            "start_at": _iso(ev.start_at),
+            "end_at": _iso(ev.end_at),
+            "repeats": ev.recurrence_rule,
+            "status": ev.status,
+        }
+
+    def find_events(self, *, query: str, limit: int) -> list[dict[str, Any]]:
+        # Any word of the query matches ("dentist appointment" finds "Dentist").
+        words = [w for w in query.replace("%", "").replace("_", "").split() if len(w) >= 2][:8]
+        if not words:
+            return []
+        with self.ctx() as c:
+            rows = c.s.scalars(
+                select(CalendarEvent)
+                .where(
+                    CalendarEvent.workspace_id == c.workspace_id,
+                    or_(*[CalendarEvent.title.ilike(f"%{w}%") for w in words]),
+                )
+                .order_by(CalendarEvent.start_at)
+                .limit(min(limit, 20))
+            ).all()
+            return [self._event(ev) for ev in rows]
+
+    def get_event(self, event_id: str) -> dict[str, Any]:
+        with self.ctx() as c:
+            return self._event(EventService(c).get(event_id))
+
+    def delete_event(self, event_id: str) -> dict[str, Any]:
+        with self.ctx() as c:
+            EventService(c).delete(event_id)
+            return {"deleted": event_id}
 
 
 class NotesAdapter(_Port):

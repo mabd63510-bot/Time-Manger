@@ -87,11 +87,50 @@ class GetNoteArgs(Args):
 
 
 class SearchMemoryArgs(Args):
-    query: str = Field(min_length=1, max_length=300)
+    query: str = Field(default="", max_length=300)  # empty = the most recent memories
     limit: int = Field(default=5, ge=1, le=20)
 
 
-class CreateTaskArgs(Args):
+Repeat = Literal["daily", "weekly", "monthly", "yearly"]
+
+
+class RepeatMixin(Args):
+    """A repeating item: every day/week/month/year (every N with repeat_every)."""
+
+    repeat: Repeat | None = None
+    repeat_every: int = Field(default=1, ge=1, le=365)
+    repeat_until: AwareDatetime | None = None  # last day it may repeat; empty = no end
+    # Weekly only: the weekdays it happens on, for example ["MO", "TU"]. Empty = the start day.
+    repeat_days: list[Literal["MO", "TU", "WE", "TH", "FR", "SA", "SU"]] = Field(
+        default_factory=list, max_length=7
+    )
+
+
+def rrule_for(a: RepeatMixin) -> str | None:
+    if a.repeat is None:
+        return None
+    parts = [f"FREQ={a.repeat.upper()}"]
+    if a.repeat_every > 1:
+        parts.append(f"INTERVAL={a.repeat_every}")
+    if a.repeat == "weekly" and a.repeat_days:
+        parts.append("BYDAY=" + ",".join(dict.fromkeys(a.repeat_days)))
+    if a.repeat_until is not None:
+        parts.append("UNTIL=" + a.repeat_until.astimezone(UTC).strftime("%Y%m%dT%H%M%SZ"))
+    return ";".join(parts)
+
+
+def _repeat_text(a: RepeatMixin) -> str:
+    if a.repeat is None:
+        return ""
+    every = {"daily": "day", "weekly": "week", "monthly": "month", "yearly": "year"}[a.repeat]
+    when = f"every {every}" if a.repeat_every == 1 else f"every {a.repeat_every} {every}s"
+    until = f" until {a.repeat_until.date().isoformat()}" if a.repeat_until else ""
+    weekly = a.repeat == "weekly" and a.repeat_days
+    days = f" on {', '.join(dict.fromkeys(a.repeat_days))}" if weekly else ""
+    return f", repeats {when}{days}{until}"
+
+
+class CreateTaskArgs(RepeatMixin):
     title: str = Title
     description: str | None = Field(default=None, max_length=4000)
     deadline_at: AwareDatetime | None = None
@@ -131,10 +170,11 @@ class DeleteTaskArgs(Args):
     task_id: uuid.UUID
 
 
-class CreateEventArgs(Args):
+class CreateEventArgs(RepeatMixin):
     title: str = Title
     start_at: AwareDatetime
-    end_at: AwareDatetime
+    end_at: AwareDatetime | None = None  # default: start + duration_minutes
+    duration_minutes: int = Field(default=60, ge=5, le=1440)
     location: str | None = Field(default=None, max_length=200)
     is_fixed: bool = True
 
@@ -158,6 +198,15 @@ class BulkMoveDeadlinesArgs(Args):
 
 class ForgetMemoryArgs(Args):
     memory_id: str = Field(min_length=1, max_length=64)
+
+
+class FindEventsArgs(Args):
+    query: str = Field(min_length=1, max_length=200)  # words from the title
+    limit: int = Field(default=10, ge=1, le=20)
+
+
+class DeleteEventArgs(Args):
+    event_id: uuid.UUID
 
 
 class DeleteNoteArgs(Args):
@@ -700,6 +749,16 @@ def _describe_delete_task(s: AstaServices, a: DeleteTaskArgs) -> tuple[str, list
     )
 
 
+def _describe_delete_event(s: AstaServices, a: DeleteEventArgs) -> tuple[str, list[str]]:
+    cur = _get(s.events, "get_event", str(a.event_id))
+    when = f" on {cur.get('start_at')}" if cur.get("start_at") else ""
+    repeats = " (all its repeats)" if cur.get("repeats") else ""
+    return (
+        f"Delete event {_q(cur.get('title') or 'unknown event')}{when}{repeats}",
+        [str(cur.get("title"))],
+    )
+
+
 def _describe_delete_note(s: AstaServices, a: DeleteNoteArgs) -> tuple[str, list[str]]:
     cur = _get(s.notes, "get_note", str(a.note_id))
     return f"Delete note {_q(cur.get('title') or 'unknown note')}", [str(cur.get("title"))]
@@ -745,6 +804,15 @@ def _describe_forget(s: AstaServices, a: ForgetMemoryArgs) -> tuple[str, list[st
 
 
 # --- handlers (each calls exactly one service port method) ------------------------------------
+def _event_end(a: CreateEventArgs) -> datetime:
+    return a.end_at or a.start_at + timedelta(minutes=a.duration_minutes)
+
+
+def _recent_memories(s: AstaServices, n: int) -> list[Any]:
+    lister = getattr(s.memory, "list", None)
+    return list(lister(limit=n)) if callable(lister) else []
+
+
 def build_default_registry() -> ToolRegistry:
     r = ToolRegistry()
     R, L, I = RiskTier.READ, RiskTier.LOW, RiskTier.IMPORTANT  # noqa: E741
@@ -770,6 +838,17 @@ def build_default_registry() -> ToolRegistry:
             R,
             lambda s, a: s.events.list_calendar(start=a.start, end=a.end),
             lambda a: "Read calendar",
+            returns_untrusted=True,
+        )
+    )
+    r.register(
+        Tool(
+            "find_events",
+            "Find calendar events by words in their title (to get the id to delete or change).",
+            FindEventsArgs,
+            R,
+            lambda s, a: s.events.find_events(query=a.query, limit=a.limit),
+            lambda a: "Find events",
             returns_untrusted=True,
         )
     )
@@ -810,10 +889,13 @@ def build_default_registry() -> ToolRegistry:
     r.register(
         Tool(
             "search_memory",
-            "Search what ASTA remembers about the user (preferences, patterns).",
+            "Search what ASTA remembers about the user. Empty query lists the latest memories.",
             SearchMemoryArgs,
             R,
-            lambda s, a: s.memory.search(a.query, k=a.limit, token_budget=800),
+            lambda s, a: s.memory.search(
+                a.query or "me preferences habits goals", k=a.limit, token_budget=800
+            )
+            or _recent_memories(s, a.limit),
             lambda a: "Search memory",
             returns_untrusted=True,
         )
@@ -822,7 +904,9 @@ def build_default_registry() -> ToolRegistry:
     r.register(
         Tool(
             "create_task",
-            "Create a task or assignment. Only set deadline_at if the user stated a date.",
+            "Create a task or assignment. Only set deadline_at if the user stated a date. "
+            "For a task that repeats (every week, month, year) set repeat and deadline_at "
+            "(the first due date).",
             CreateTaskArgs,
             L,
             lambda s, a: s.tasks.create_task(
@@ -832,9 +916,10 @@ def build_default_registry() -> ToolRegistry:
                 priority=a.priority,
                 kind=a.kind,
                 category=a.category,
+                recurrence_rule=rrule_for(a),
             ),
             lambda a: (
-                f"Create {a.kind} {_q(a.title)}"
+                f"Create {a.kind} {_q(a.title)}"+ _repeat_text(a)
                 + (f" due {a.deadline_at.isoformat()}" if a.deadline_at else "")
                 + f", priority {a.priority}"
                 + (f", category {_q(a.category, 60)}" if a.category else "")
@@ -873,7 +958,7 @@ def build_default_registry() -> ToolRegistry:
                 kind=a.kind,
                 text=a.text,
                 source="asta_chat",
-                origin="imported" if c.tainted else "asta",
+                origin="imported" if c.tainted else "user",  # typed by the user this turn
             ),
             lambda a: f"Remember: {a.text}",
             contextual=True,
@@ -918,18 +1003,24 @@ def build_default_registry() -> ToolRegistry:
     r.register(
         Tool(
             "create_event",
-            "Create a calendar event.",
+            "Create a calendar event. Repeating events: set repeat. Example: every Monday and "
+            "Tuesday this month at 20:30 -> start_at = the first of those days at 20:30, "
+            "repeat=\"weekly\", repeat_days=[\"MO\",\"TU\"], "
+            "repeat_until = the last day of the month.",
             CreateEventArgs,
             I,
             lambda s, a: s.events.create_event(
                 title=a.title,
                 start_at=a.start_at,
-                end_at=a.end_at,
+                end_at=_event_end(a),
                 location=a.location,
                 is_fixed=a.is_fixed,
+                recurrence_rule=rrule_for(a),
             ),
             lambda a: (
-                f"Create event {_q(a.title)}: {a.start_at.isoformat()} to {a.end_at.isoformat()}"
+                f"Create event {_q(a.title)}: {a.start_at.isoformat()} to "
+                f"{_event_end(a).isoformat()}"
+                + _repeat_text(a)
                 + (f" at {_q(a.location, 200)}" if a.location else "")
                 + (", fixed (cannot be moved by scheduling)" if a.is_fixed else ", flexible")
             ),
@@ -986,6 +1077,17 @@ def build_default_registry() -> ToolRegistry:
             lambda s, a: {"deleted": s.memory.delete(a.memory_id)},
             lambda a: f"Forget memory {a.memory_id}",
             describe=_describe_forget,
+        )
+    )
+    r.register(
+        Tool(
+            "delete_event",
+            "Delete a calendar event (with all its repeats). Use find_events first to get the id.",
+            DeleteEventArgs,
+            I,
+            lambda s, a: s.events.delete_event(str(a.event_id)),
+            lambda a: f"Delete event {a.event_id}",
+            describe=_describe_delete_event,
         )
     )
     r.register(

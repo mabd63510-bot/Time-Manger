@@ -1,12 +1,12 @@
 import { api, type AnalyticsSummary } from "@time-manger/contracts";
-import { Button, Card, CardTitle, Input, Label, PageHeader, SegmentedControl, StatCard } from "@time-manger/ui";
-import { CalendarCheck, CircleCheck, Clock, Inbox, TriangleAlert } from "lucide-react";
+import { Button, Card, CardTitle, Input, Label, SegmentedControl, StatCard } from "@time-manger/ui";
+import { CalendarCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { AppStatusBadge } from "../components/AppStatusBadge";
 import { ChartCard, DataTable, Swatch } from "../components/charts";
 import { ErrorState, InlineError } from "../components/common";
+import { NotesPage } from "./NotesPage";
 import { usePrefs } from "../data/prefs";
 import { useResource } from "../data/useResource";
 import { useFormat } from "../i18n/useFormat";
@@ -35,38 +35,36 @@ export function DashboardPage() {
 
   const summary = useResource(() => api.analytics.summary(range), [range, timeZone, prefs?.week_start]);
   const tasks = useResource(() => api.tasks.list(), []);
-  const inbox = useResource(() => api.inbox.list({ status: "pending_review" }), []);
   const today = useResource(() => api.calendar(dayRanges.dayStart, dayRanges.dayEnd), [dayRanges.dayStart]);
 
-  const error = summary.error ?? tasks.error ?? today.error ?? inbox.error;
+  const error = summary.error ?? tasks.error ?? today.error;
   const retry = () => {
     summary.reload();
     tasks.reload();
     today.reload();
-    inbox.reload();
   };
 
   const s = summary.data;
-  const inboxCount = inbox.data?.total ?? 0;
-  const horizon = Date.parse(dayRanges.weekEnd);
   const dayEnd = Date.parse(dayRanges.dayEnd);
   const open = (tasks.data?.items ?? []).filter((x) => !x.parent_task_id && x.status !== "completed" && x.status !== "canceled");
   const todo = open
     .filter((x) => x.deadline_at && Date.parse(x.deadline_at) < dayEnd)
     .sort((a, b) => (a.deadline_at ?? "").localeCompare(b.deadline_at ?? ""));
-  const due = open
-    .filter((x) => x.deadline_at && Date.parse(x.deadline_at) >= dayEnd && Date.parse(x.deadline_at) < horizon)
-    .sort((a, b) => (a.deadline_at ?? "").localeCompare(b.deadline_at ?? ""))
-    .slice(0, 8);
   const agenda = [...(today.data?.items ?? [])].sort((a, b) => a.start_at.localeCompare(b.start_at));
 
-  const onTime = s ? s.deadlines.met + s.deadlines.completed_late + s.deadlines.missed : 0;
-  const rate = s && onTime > 0 ? Math.round((s.deadlines.met / onTime) * 100) : null;
   const rangeLabel = t(`dashboard.range.${range}`);
 
   return (
     <div className="space-y-6">
-      <PageHeader description={t("dashboard.intro")} />
+      <section aria-labelledby="hero-h" className="rounded-lg bg-accent px-5 py-4 text-on-accent shadow-soft" data-testid="home-hero">
+        <p className="text-sm">{fmt.long(new Date())}</p>
+        <h2 id="hero-h" className="mt-1 text-xl font-semibold">
+          {t(`dashboard.hero.${partOfDay(timeZone)}`)}
+        </h2>
+        <p className="mt-1 text-sm">
+          {tasks.data ? t("dashboard.hero.todo", { count: todo.length }) : t("dashboard.intro")} · {today.data ? t("dashboard.hero.agenda", { count: agenda.length }) : ""}
+        </p>
+      </section>
 
       {error ? <ErrorState error={error} onRetry={retry} /> : null}
 
@@ -81,13 +79,6 @@ export function DashboardPage() {
             { value: "quarter", label: t("dashboard.range.quarter") },
           ]}
         />
-        <Link
-          to="/inbox"
-          className="inline-flex h-10 items-center gap-2 rounded-full border border-strong px-4 text-sm font-medium text-ink hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-        >
-          <Inbox aria-hidden="true" className="size-4" />
-          {t("dashboard.inboxPill", { count: inbox.data ? inboxCount : 0 })}
-        </Link>
       </div>
 
       <section aria-labelledby="today-h" className="space-y-3">
@@ -142,38 +133,11 @@ export function DashboardPage() {
         <h2 id="stats-h" className="text-lg font-semibold">
           {rangeLabel}
         </h2>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="dashboard-stats">
+        <div className="grid grid-cols-2 gap-3" data-testid="dashboard-stats">
           <StatCard label={t("dashboard.statDone")} value={s ? fmt.num(s.tasks.completed) : "…"} icon={<CalendarCheck className="size-5" />} />
-          <StatCard label={t("dashboard.statFocus")} value={s ? t("dashboard.hours", { n: fmt.num(s.time.actual_minutes / 60) }) : "…"} icon={<Clock className="size-5" />} />
           <StatCard label={t("dashboard.statMissed")} value={s ? fmt.num(s.time.missed_sessions) : "…"} hint={t("dashboard.statMissedHint")} icon={<TriangleAlert className="size-5" />} />
-          <StatCard
-            label={t("dashboard.statOnTime")}
-            value={s ? (rate === null ? "—" : `${fmt.num(rate)}%`) : "…"}
-            hint={rate === null && s ? t("dashboard.statOnTimeNone") : t("dashboard.statOnTimeHint")}
-            icon={<CircleCheck className="size-5" />}
-          />
         </div>
       </section>
-
-      <Card>
-          <CardTitle>{t("dashboard.due")}</CardTitle>
-          {tasks.data && due.length === 0 ? <p className="mt-3 text-sm">{t("dashboard.dueEmpty")}</p> : null}
-          <ul className="mt-3 divide-y divide-subtle" aria-label={t("dashboard.due")}>
-            {due.map((x) => (
-              <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium" dir="auto">
-                    {x.title}
-                  </p>
-                  <p className="text-xs text-ink-muted">
-                    {t("tasks.due")}: {x.deadline_at ? fmt.dayTime(x.deadline_at) : t("tasks.noDeadline")}
-                  </p>
-                </div>
-                <AppStatusBadge status={toStatusKey(x.status)} />
-              </li>
-            ))}
-          </ul>
-      </Card>
 
       <QuickAdd onAdded={() => { tasks.reload(); summary.reload(); }} />
 
@@ -182,9 +146,17 @@ export function DashboardPage() {
           {t("common.loading")}
         </p>
       ) : null}
+      <NotesPage embedded />
+
       {s ? <Charts s={s} /> : null}
     </div>
   );
+}
+
+/** Morning, afternoon or evening in the user's time zone. */
+function partOfDay(timeZone: string): "morning" | "afternoon" | "evening" {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone }).format(new Date()));
+  return h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
 }
 
 function QuickAdd({ onAdded }: { onAdded: () => void }) {

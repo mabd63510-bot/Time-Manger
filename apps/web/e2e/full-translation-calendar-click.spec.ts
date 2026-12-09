@@ -9,7 +9,7 @@ for (const [label, code] of [
   ["עברית", "he"],
 ] as const) {
   test(`dashboard is fully translated in ${code}`, async ({ page }, info) => {
-    await openScreen(page, "/", "Dashboard");
+    await openScreen(page, "/", "Home");
     await page.getByRole("banner").getByRole("button", { name: label }).click();
     await expect(page.locator("html")).toHaveAttribute("lang", code);
     const main = page.getByRole("main");
@@ -40,7 +40,7 @@ test("calendar time slots are taller than the FullCalendar default", async ({ pa
   expect(h).toBeGreaterThanOrEqual(40);
 });
 
-test("an existing event can be edited, canceled with undo, and deleted", async ({ page, request }) => {
+test("clicking an event opens a pop-up to edit it, cancel it with undo, or delete it", async ({ page, request }) => {
   const name = `Edit me ${uid()}`;
   const ev = await apiPost<{ id: string }>(request, "/events", {
     title: name,
@@ -49,13 +49,16 @@ test("an existing event can be edited, canceled with undo, and deleted", async (
     is_fixed: false,
   });
   await openScreen(page, "/calendar", "Calendar");
-  await page.locator(".fc-event", { hasText: name }).first().click();
-  const panel = page.getByTestId("selected-item");
-  await expect(panel).toContainText(name);
+  const open = async (title: string) => {
+    await page.locator(".fc-event", { hasText: title }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Title")).toHaveValue(title);
+    return dialog;
+  };
 
-  // edit the title
-  await panel.getByRole("button", { name: "Edit event" }).click();
-  const dialog = page.getByRole("dialog");
+  // edit the title in the pop-up
+  let dialog = await open(name);
   const renamed = `${name} v2`;
   await dialog.getByLabel("Title").fill(renamed);
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -63,14 +66,18 @@ test("an existing event can be edited, canceled with undo, and deleted", async (
   await expect.poll(async () => (await apiGet<{ title: string }>(request, `/events/${ev.id}`)).title).toBe(renamed);
 
   // cancel keeps the event with a canceled status, undo restores it
-  await page.locator(".fc-event", { hasText: renamed }).first().click();
-  await page.getByTestId("selected-item").getByRole("button", { name: "Cancel event" }).click();
+  dialog = await open(renamed);
+  await dialog.getByRole("button", { name: "Cancel event" }).click();
+  await expect(dialog).toBeHidden();
   await expect.poll(async () => (await apiGet<{ status: string }>(request, `/events/${ev.id}`)).status).toBe("canceled");
-  await page.getByTestId("selected-item").getByRole("button", { name: "Undo cancel" }).click();
+  dialog = await open(renamed);
+  await expect(dialog).toContainText("This event is canceled");
+  await dialog.getByRole("button", { name: "Undo cancel" }).click();
   await expect.poll(async () => (await apiGet<{ status: string }>(request, `/events/${ev.id}`)).status).toBe("scheduled");
 
   // delete asks first
-  await page.getByTestId("selected-item").getByRole("button", { name: "Delete" }).click();
+  dialog = await open(renamed);
+  await dialog.getByRole("button", { name: "Delete" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.locator(".fc-event", { hasText: renamed })).toHaveCount(0);
 });

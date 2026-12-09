@@ -3,7 +3,6 @@ import { Badge, Button, Card, CardTitle, Input, Select } from "@time-manger/ui";
 import { CalendarSync, CircleAlert, CircleCheck, Pause, Play, RefreshCw, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
 import { ConfirmDialog, ErrorState, Field, InlineError } from "../../components/common";
 import { useResource } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
@@ -260,12 +259,6 @@ function FeedCard({
                 : t("integrations.feeds.result", { created: result.items_created, duplicates: result.items_duplicate, failed: result.items_failed })}
         </p>
       ) : null}
-      <p className="text-xs text-ink-muted">
-        {t("integrations.feeds.inboxNote")}{" "}
-        <Link to="/inbox" className="font-medium text-accent underline">
-          {t("integrations.feeds.openInbox")}
-        </Link>
-      </p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => void refresh()}>
           <RefreshCw aria-hidden="true" className="size-4" />

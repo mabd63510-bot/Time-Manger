@@ -3,7 +3,7 @@ import { openScreen, screens } from "./helpers";
 
 // G-04 / T-TR-01: the ASTA button keeps its physical bottom-right position in every language.
 test("ASTA button sits at the physical bottom-right in en, he and ar", async ({ page }) => {
-  await openScreen(page, "/", "Dashboard");
+  await openScreen(page, "/", "Home");
   const button = page.locator("aside > button").first();
   const viewport = page.viewportSize()!;
   const boxes: { x: number; y: number }[] = [];
@@ -62,7 +62,7 @@ test("mobile panel is modal: aria-modal, focus trap, Escape, focus returns", asy
 
 test("desktop side panel stays non-modal", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "side panel is desktop only");
-  await openScreen(page, "/", "Dashboard");
+  await openScreen(page, "/", "Home");
   await page.getByRole("button", { name: "Open ASTA assistant" }).click();
   await expect(page.getByRole("dialog")).toHaveAttribute("aria-modal", "false");
 });

@@ -71,6 +71,9 @@ pub fn sidecar_env(port: u16, data_dir: &Path) -> Vec<(&'static str, String)> {
         // The page's origin is tm.localhost; the Rust proxy announces it as the forwarded host.
         ("TM_ALLOWED_ORIGINS", crate::ORIGIN.into()),
         ("TM_ALLOWED_FORWARDED_HOSTS", "tm.localhost".into()),
+        // Local assistant: loopback-only Ollama and local whisper.cpp speech-to-text.
+        ("TM_AI_PROVIDER", "ollama".into()),
+        ("TM_STT_PROVIDER", "whisper_cpp".into()),
         ("PYTHONUNBUFFERED", "1".into()),
     ]
 }

@@ -5,20 +5,20 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the
 
 test("settings > AI and voice shows the real read-only status and the env-based configuration note", async ({ page }) => {
   await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "AI and voice" }).click();
+  await page.getByRole("tab", { name: "AI and memory" }).click();
   const state = page.getByTestId("ai-settings-state");
   await expect(state).toHaveAttribute("data-availability", "off");
   await expect(state).toContainText("AI is off");
   await expect(page.getByText("TM_AI_PROVIDER")).toBeVisible();
   await expect(page.getByText("Speech-to-text", { exact: true })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("combobox")).toHaveCount(0); // read-only: nothing to change here
+  await expect(state.getByRole("combobox")).toHaveCount(0); // read-only: nothing to change here
 });
 
 test("settings > Data: export downloads a zip, a backup can be created and restored after a confirmation", async ({ page, request }) => {
   const title = `Backup ${uid()}`;
   await apiPost(request, "/tasks", { title });
   await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Data" }).click();
+  await page.getByRole("tab", { name: "Data and privacy" }).click();
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export data (zip)" }).click();
@@ -50,7 +50,7 @@ test("settings > Data: export downloads a zip, a backup can be created and resto
 
 test("settings > Data: delete-all needs the exact phrase and offers the backups choice (not executed here)", async ({ page }) => {
   await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Data" }).click();
+  await page.getByRole("tab", { name: "Data and privacy" }).click();
   await page.getByRole("button", { name: "Delete all my data…" }).click();
   const dialog = page.getByRole("dialog");
   const confirm = dialog.getByRole("button", { name: "Delete everything" });
@@ -68,8 +68,7 @@ test("settings > Data: delete-all needs the exact phrase and offers the backups 
 test("settings > Audit log lists changes and filters by entity, actor and action", async ({ page, request }) => {
   const title = `Audited ${uid()}`;
   await apiPost(request, "/tasks", { title });
-  await openScreen(page, "/settings", "Settings");
-  await page.getByRole("tab", { name: "Audit log" }).click();
+  await openScreen(page, "/settings?section=data", "Settings");
   const table = page.getByTestId("audit-table");
   await expect(table).toBeVisible();
   await expect(table).toContainText("task.create");

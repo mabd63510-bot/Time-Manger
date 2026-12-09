@@ -15,7 +15,7 @@ async function axeClean(page: Page) {
 }
 
 test("integrations: sources come from the API with status text and permissions; login sources cannot connect", async ({ page }) => {
-  await openScreen(page, "/integrations", "Integrations");
+  await openScreen(page, "/settings?section=connections", "Settings");
   const cards = page.getByTestId("source-card");
   await expect(cards.first()).toBeVisible();
   const ids = await cards.evaluateAll((els) => els.map((e) => e.getAttribute("data-id")));
@@ -37,7 +37,7 @@ test("integrations: sources come from the API with status text and permissions; 
 });
 
 test("integrations: feed form validation and refused addresses show friendly errors", async ({ page }) => {
-  await openScreen(page, "/integrations", "Integrations");
+  await openScreen(page, "/settings?section=connections", "Settings");
   const url = page.getByLabel("Feed address");
   await page.getByRole("button", { name: "Subscribe", exact: true }).click();
   await expect(page.getByText("Enter an address that starts with https:// or webcal://.")).toBeVisible();
@@ -66,11 +66,10 @@ test("integrations: list a stored feed (host and label only), pause, and unsubsc
     data: { url: `https://calendar.example.invalid/${secret}/cal.ics`, label, interval_minutes: 60 },
     headers: { "X-Time-Manger-Client": "web" },
   }).then(async (r) => expect(r.ok(), await r.text()).toBeTruthy());
-  await openScreen(page, "/integrations", "Integrations");
+  await openScreen(page, "/settings?section=connections", "Settings");
   const card = page.getByTestId("feed-card").filter({ hasText: label });
   await expect(card).toBeVisible();
   await expect(card).toContainText("calendar.example.invalid");
-  await expect(card).toContainText("New events wait in the AI Inbox");
   await expect(page.getByRole("main")).not.toContainText(secret);
   await expect(card.getByText("Active")).toBeVisible();
 
@@ -98,7 +97,7 @@ test("integrations: list a stored feed (host and label only), pause, and unsubsc
 test("integrations: a feed that cannot be read shows a mapped error and refresh result (no network)", async ({ page, request }) => {
   const label = `Offline ${uid()}`;
   await apiPost(request, "/integrations/feeds?refresh=false", { url: `https://calendar.example.invalid/${uid()}.ics`, label });
-  await openScreen(page, "/integrations", "Integrations");
+  await openScreen(page, "/settings?section=connections", "Settings");
   const card = page.getByTestId("feed-card").filter({ hasText: label });
   await card.getByRole("button", { name: "Refresh now" }).click();
   await expect(card.getByTestId("feed-result")).toBeVisible();
@@ -112,7 +111,7 @@ test("integrations: a feed that cannot be read shows a mapped error and refresh 
 test("integrations: Hebrew RTL layout, axe clean, no horizontal overflow", async ({ page, request }) => {
   const label = `RTL ${uid()}`;
   await apiPost(request, "/integrations/feeds?refresh=false", { url: `https://calendar.example.invalid/${uid()}.ics`, label });
-  await openScreen(page, "/integrations", "Integrations");
+  await openScreen(page, "/settings?section=connections", "Settings");
   await setLang(page, "he");
   await expect(page.getByTestId("feed-card").filter({ hasText: label })).toBeVisible();
   await expect(page.locator('[data-testid="source-card"][data-id="google_calendar"]').getByTestId("source-status")).toHaveText("דורש התחברות שלכם");
@@ -125,7 +124,7 @@ test("integrations: Hebrew RTL layout, axe clean, no horizontal overflow", async
 });
 
 test("integrations: English page is axe clean", async ({ page }) => {
-  await openScreen(page, "/integrations", "Integrations");
+  await openScreen(page, "/settings?section=connections", "Settings");
   await expect(page.getByTestId("source-card").first()).toBeVisible();
   await axeClean(page);
 });

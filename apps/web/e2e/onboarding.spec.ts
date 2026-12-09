@@ -100,7 +100,7 @@ test("a new install is sent to onboarding; the full flow in English", async ({ p
   await expect(page.getByRole("heading", { level: 1, name: "You are ready" })).toBeVisible();
   await axe(page);
   await page.getByRole("button", { name: "Open the dashboard" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 
   // Saved through the API, and not shown again on the next visit.
   expect(await apiGet(request, "/preferences")).toMatchObject({ timezone: "Asia/Tokyo", week_start: "sunday", work_start: "08:00" });
@@ -113,11 +113,11 @@ test("skip is remembered and setup can be re-opened from Settings", async ({ pag
   await page.goto("/");
   await expect(page).toHaveURL(/\/onboarding$/);
   await page.getByRole("button", { name: "Skip setup" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
 
-  await page.goto("/settings");
+  await page.goto("/settings?section=general");
   await page.getByRole("button", { name: "Run setup again" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Welcome to Time Manger" })).toBeVisible();
 });

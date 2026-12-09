@@ -8,7 +8,7 @@ export const en = {
     main: "Main navigation",
     mainMobile: "Main navigation (mobile)",
     more: "More",
-    dashboard: "Dashboard",
+    dashboard: "Home",
     calendar: "Calendar",
     tasks: "Tasks",
     inbox: "AI Inbox",

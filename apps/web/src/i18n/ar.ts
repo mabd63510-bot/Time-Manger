@@ -6,7 +6,7 @@ export const ar = {
     main: "التنقل الرئيسي",
     mainMobile: "التنقل الرئيسي (الجوال)",
     more: "المزيد",
-    dashboard: "لوحة التحكم",
+    dashboard: "الرئيسية",
     calendar: "التقويم",
     tasks: "المهام",
     inbox: "صندوق الذكاء الاصطناعي",
