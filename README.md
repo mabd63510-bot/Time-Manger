@@ -39,6 +39,24 @@ you organize your time with **ASTA**, a private, on-device personal assistant.
 3. Android app.
 4. Secure sync between your devices.
 
+## Open the Windows desktop app (development build)
+
+The latest build is not installed; it runs from the build folder. Open it by double-clicking
+
+```
+D:\Time Manger\apps\desktop\src-tauri\target\release\time-manger-desktop.exe
+```
+
+or from PowerShell:
+
+```powershell
+& "D:\Time Manger\apps\desktop\src-tauri\target\release\time-manger-desktop.exe"
+```
+
+Close the app before rebuilding it (Windows cannot replace a running exe). To rebuild after
+changes, from `apps/desktop`: `pnpm build:web`, then `pnpm build:sidecar` (only when the backend
+changed), then `pnpm tauri build --no-bundle`. Your data stays in `%LOCALAPPDATA%\TimeManger`.
+
 ## Documentation
 
 | Document | Purpose |

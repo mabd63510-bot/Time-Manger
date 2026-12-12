@@ -126,6 +126,67 @@ laptop (the phone's Python core is still a stub, ADR-0016).
 **Follow-ups found (not fixed, outside the phone scope):** rule-based extraction drops the time ("due … at 12:00" becomes
 a 23:59 deadline); the same deadline from a document can be added twice (as an event from the event finder and as a task from the review list).
 
+## Desktop and website: glass look, ASTA and full QA pass (2026-12-12, local commits, not pushed)
+
+**How to open the updated app:** double-click
+`D:\Time Manger\apps\desktop\src-tauri\target\release\time-manger-desktop.exe` (rebuilt 13:11 on
+2026-12-12 with the backend sidecar). It uses your normal data in `%LOCALAPPDATA%\TimeManger`. Rebuild steps are in
+README.md ("Open the Windows desktop app").
+
+**Commits:** `01e8cbb` ASTA fixes; `b778a41` daily check-in and event finder; `4ee1c00` glass look on desktop and
+web; `10b6f89` new browser tests; plus this docs commit. The phone session's own commits (`60929a1`, `2533fde`,
+`b3dbbfc`, `e1e3184`) sit just before them.
+
+**What changed for you**
+- The phone's clear-glass look (design A) now applies on desktop and web too: frosted side menu with a soft blue
+  selected pill, see-through cards, frosted ASTA side sheet, thick-glass pop-ups. RTL and colour contrast checks pass.
+  Before/after pictures in English and Hebrew (home, calendar, tasks, settings, documents, a dialog, ASTA):
+  `docs/design/glass-desktop/`.
+- Calendar items no longer say "Event · Event".
+
+**ASTA, tested end to end on the real local model (qwen3.5 4B) with scratch data, never your data**
+- Result: 49/49 chat checks (memory 25, actions 11, prompt injection in documents 3, en/he/ar 3, bad input 7) and
+  9/9 extra checks (extraction into the review list, voice transcription with whisper.cpp, broken audio). Memory
+  survives a backend restart. With the AI off, every AI feature says so clearly and tasks, calendar and the quick
+  reader keep working.
+- Bugs found and fixed (with automated tests in `backend/tests/ai/test_memory_guards.py`):
+  1. ASTA read times out in UTC ("Dentist 13:00–14:00 UTC" for a 15:00 appointment). Now it uses your time zone.
+  2. It saved a bank-card PIN as a memory. Passwords, PINs, card numbers and similar are now refused (en/he/ar).
+  3. It saved "today it is raining" as a lasting memory. Facts only about today or right now are refused; ASTA offers
+     a task or note instead.
+  4. "My sister's name is Noa" was kept next to "... is Maya". A newer fact about the same thing now replaces the
+     older one (text from imported documents never replaces yours).
+  5. "Forget that I'm allergic to peanuts" could fail because ASTA had to guess a memory id. It can now forget by
+     words; the confirmation card shows the exact memory before anything is deleted.
+  6. Two memory features silently did nothing in the running app (list and update were missing from the adapter).
+  7. AI extraction proposed each task twice (once as the full sentence from the quick reader, once as ASTA's short
+     title). Now it is proposed once.
+
+**Every screen and documents (browser tests, new in `apps/web/e2e/`)**
+- Every supported file type is uploaded, viewed, found by a word only it contains and deleted: .txt .md .pdf .docx
+  .xlsx .pptx. `.ics` events arrive; WhatsApp and Telegram exports go to the To review list; a voice note without
+  speech-to-text gets a clear message.
+- Calendar Day/Week/Month/List and Previous/Next/Today; task day navigation and priority/category filters; Settings
+  search and every tab.
+- A button sweep presses every button that does not change data on all 10 screens/tabs: no crash, no console error.
+  Buttons that delete, export, import or send are covered by their own tests instead.
+
+**Test results (2026-12-12):** backend pytest 812 passed / 2 skipped, ruff clean; web Vitest 125 passed; typecheck
+and ESLint clean; Playwright main config 154 passed / 89 skipped / 5 failed on the first full run. The 5 were fixed:
+3 were caused by my new sweep test leaving events behind (it now cleans up), 2 were phone-size tests that expected the
+old phone calendar grid (the phone session switched phones to List view on purpose; the tests now choose Day). After
+the fixes the affected files pass (36 tests). No-backend config 38 passed.
+
+**Still not working or not checked**
+- A deadline in a document can appear twice in the To review list when ASTA files it as an event and the quick
+  reader as a task (different kinds are not merged).
+- One .xlsx upload failed once with "The file could not be read" during a run and passed on every retry; the cause
+  was not found (the reader and sandbox work on that file in isolation). Watch for it.
+- Rule-based extraction drops the time of day (noted by the phone session too).
+- Not every button's full effect is checked automatically; the sweep proves they don't break, the screen tests prove
+  the main ones do their job. ASTA's answers are from a small model and can vary between runs.
+- Dark mode: none exists yet (D-13).
+
 ## Open decisions (need owner input)
 
 | ID | Decision | Recommendation |
@@ -140,6 +201,10 @@ a 23:59 deadline); the same deadline from a document can be added twice (as an e
 | D-8 | Primary audience (students vs general) | Owner to decide |
 | D-9 | Optional user-supplied cloud AI provider | Owner to decide |
 | D-10 | Monetization model | Owner to decide |
+| D-11 | Git commits during the 2026-12-12 desktop session | **Owner decided (2026-12-12):** "commit localy that i can see in my pc". Work is committed locally on `feature/phase-2-backend`; nothing pushed |
+| D-12 | Desktop/website look | **Decided on the owner's behalf (2026-12-12, owner request relayed):** the phone's "clear glass" design A now applies at every size: blue wallpaper, frosted header, see-through cards, floating frosted side menu with the same soft blue selected pill as the phone tab bar, frosted ASTA side sheet, thick-glass pop-ups. Solid surfaces return with `prefers-reduced-transparency`. Screenshots: `docs/design/glass-desktop/` |
+| D-13 | Dark mode | **Decided (2026-12-12):** no dark theme exists (DESIGN_SYSTEM "not defined yet"), so none was built; glass colours are CSS variables (`--tm-glass-*`) so a dark theme can replace them |
+| D-14 | Working folder | **Decided (2026-12-12):** the repo is `D:\Time Manger`; `D:\Projects\Time Manger` is not a git repository |
 
 ## Next step
 
