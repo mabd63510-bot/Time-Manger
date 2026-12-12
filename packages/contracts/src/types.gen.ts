@@ -12,6 +12,28 @@ export interface AdaptersOut {
   max_upload_bytes: number;
 }
 
+export interface AddIn {
+  items: AddItem[];
+  source_item_id?: string | null;
+  starts_on?: string | null;
+  until?: string | null;
+}
+
+export interface AddItem {
+  date?: string | null;
+  end?: string | null;
+  location?: string | null;
+  repeat: "weekly" | "once";
+  start?: string | null;
+  title: string;
+  weekday?: "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU" | null;
+}
+
+export interface AddOut {
+  created: number;
+  ids: string[];
+}
+
 export interface AnalyticsDeadlines {
   completed_late: number;
   met: number;
@@ -153,6 +175,36 @@ export interface ChatBody {
   history?: HistoryItem[];
   imported?: ImportedItem[];
   message: string;
+}
+
+export interface CheckInAnswerIn {
+  answer: "done" | "skipped" | "today";
+  id: string;
+  kind: "event" | "task";
+  occurrence_start?: string | null;
+}
+
+export interface CheckInAnswersIn {
+  answers: CheckInAnswerIn[];
+}
+
+export interface CheckInAnswersOut {
+  answered: number;
+}
+
+export interface CheckInItem {
+  all_day: boolean;
+  end_at: string | null;
+  id: string;
+  kind: "event" | "task";
+  occurrence_start: string | null;
+  repeats: boolean;
+  start_at: string;
+  title: string;
+}
+
+export interface CheckInList {
+  items: CheckInItem[];
 }
 
 export interface ConfirmIn {
@@ -453,6 +505,30 @@ export interface FindOut {
   impossible: ImpossibleOut | null;
   slot_minutes: number;
   status: "ok" | "impossible";
+}
+
+export interface FindTextIn {
+  text: string;
+}
+
+export interface FinderOut {
+  ai: "not_needed" | "used" | "off" | "busy" | "error";
+  events: FoundEventOut[];
+  source_item_id: string | null;
+}
+
+export interface FoundEventOut {
+  count: number;
+  date: string | null;
+  end: string | null;
+  evidence: string;
+  exists: boolean;
+  id: number;
+  repeat: "weekly" | "once";
+  source: "table" | "text";
+  start: string | null;
+  title: string;
+  weekday: "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU" | null;
 }
 
 export interface HTTPValidationError {

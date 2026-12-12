@@ -4,6 +4,7 @@ import { CalendarCheck, TriangleAlert } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { AppStatusBadge } from "../components/AppStatusBadge";
+import { CheckInCard } from "../components/CheckInCard";
 import { ChartCard, DataTable, Swatch } from "../components/charts";
 import { ErrorState, InlineError } from "../components/common";
 import { NotesPage } from "./NotesPage";
@@ -65,6 +66,8 @@ export function DashboardPage() {
           {tasks.data ? t("dashboard.hero.todo", { count: todo.length }) : t("dashboard.intro")} · {today.data ? t("dashboard.hero.agenda", { count: agenda.length }) : ""}
         </p>
       </section>
+
+      <CheckInCard onChanged={retry} />
 
       {error ? <ErrorState error={error} onRetry={retry} /> : null}
 

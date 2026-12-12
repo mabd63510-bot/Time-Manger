@@ -149,6 +149,25 @@ class Reminder(Scoped, Base):
     dismissed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
+class CheckInAnswer(Scoped, Base):
+    """The user's answer about one past occurrence of an event ("did it happen?").
+
+    One row per occurrence, so each week of a repeating event is answered on its own. Tasks need
+    no row: answering a task changes its status."""
+
+    __tablename__ = "checkin_answers"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "event_id", "occurrence_start", name="uq_checkin_occurrence"
+        ),
+    )
+    event_id: Mapped[str] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    occurrence_start: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    answer: Mapped[str] = mapped_column(String(12), nullable=False)  # "done" | "skipped"
+
+
 class Task(Scoped, Base):
     __tablename__ = "tasks"
     __table_args__ = (

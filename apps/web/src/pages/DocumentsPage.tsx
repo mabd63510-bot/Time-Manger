@@ -1,9 +1,10 @@
-import { api, type DocumentOut, type ImportJobList, type ImportJobOut } from "@time-manger/contracts";
+import { api, type DocumentOut, type FinderOut, type ImportJobList, type ImportJobOut } from "@time-manger/contracts";
 import { Button, Card, CardTitle, Dialog, EmptyState, Input, PageHeader, Select, Textarea, cn } from "@time-manger/ui";
-import { Ban, CircleAlert, CircleCheck, FileText, LoaderCircle, Search, Trash2, TriangleAlert, Upload, type LucideIcon } from "lucide-react";
+import { Ban, CalendarSearch, CircleAlert, CircleCheck, FileText, LoaderCircle, Search, Trash2, TriangleAlert, Upload, type LucideIcon } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog, ErrorState, Field, InlineError } from "../components/common";
+import { EventFinderDialog } from "../components/EventFinderDialog";
 import { notifyDataChanged } from "../data/events";
 import { useResource, type Resource } from "../data/useResource";
 import { useFormat } from "../i18n/useFormat";
@@ -24,6 +25,9 @@ export function DocumentsPage({ embedded = false }: { embedded?: boolean } = {})
   const [viewing, setViewing] = useState<DocumentOut | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [finder, setFinder] = useState<{ found: FinderOut; source: string; n: number } | null>(null);
+  const finderRuns = useRef(0);
+  const [finding, setFinding] = useState(false);
 
   const maxBytes = adapters.data?.max_upload_bytes ?? 0;
   const extensions = [...new Set((adapters.data?.adapters ?? []).flatMap((a) => a.extensions))].sort();
@@ -43,6 +47,33 @@ export function DocumentsPage({ embedded = false }: { embedded?: boolean } = {})
     );
     // Refresh everything else that shows imported data (the "To review" list, Home, Calendar).
     notifyDataChanged();
+    const docIds = Array.isArray(job.result["documents"]) ? (job.result["documents"] as string[]) : [];
+    if (docIds[0]) void findInDocument(docIds[0], job.label || job.adapter);
+  }
+
+  /** After an upload: look for events in the file and open the review screen if any were found. */
+  async function findInDocument(id: string, source: string) {
+    setFinding(true);
+    try {
+      const found = await api.eventFinder.document(id);
+      if (found.events.length) setFinder({ found, source, n: ++finderRuns.current });
+    } catch {
+      // Finding events is a bonus; the import itself already succeeded.
+    } finally {
+      setFinding(false);
+    }
+  }
+
+  async function findInText(text: string, title: string) {
+    setError(null);
+    setFinding(true);
+    try {
+      setFinder({ found: await api.eventFinder.text(text), source: title || t("eventFinder.pastedText"), n: ++finderRuns.current });
+    } catch (ex) {
+      setError(apiErrorText(t, ex));
+    } finally {
+      setFinding(false);
+    }
   }
 
   async function remove() {
@@ -65,10 +96,16 @@ export function DocumentsPage({ embedded = false }: { embedded?: boolean } = {})
 
       <div aria-live="polite">{notice ? <p className="rounded-md border border-subtle bg-surface p-2 text-sm" data-testid="doc-notice">{notice}</p> : null}</div>
       {error ? <InlineError>{error}</InlineError> : null}
+      {finding ? (
+        <p role="status" className="flex items-center gap-2 rounded-md border border-subtle bg-surface p-2 text-sm" data-testid="finder-looking">
+          <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+          {t("eventFinder.looking")}
+        </p>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <UploadCard maxBytes={maxBytes} extensions={extensions} onImported={imported} onError={setError} />
-        <PasteCard onImported={imported} onError={setError} />
+        <PasteCard onImported={imported} onError={setError} onFind={findInText} finding={finding} />
       </div>
 
       <Card className="space-y-3">
@@ -164,6 +201,16 @@ export function DocumentsPage({ embedded = false }: { embedded?: boolean } = {})
         onConfirm={remove}
       />
       <TextDialog doc={viewing} onClose={() => setViewing(null)} />
+      <EventFinderDialog
+        key={finder?.n ?? 0}
+        found={finder?.found ?? null}
+        source={finder?.source ?? ""}
+        onClose={() => setFinder(null)}
+        onAdded={(n) => {
+          setFinder(null);
+          setNotice(t("eventFinder.added", { n }));
+        }}
+      />
     </div>
   );
 }
@@ -247,7 +294,7 @@ function UploadCard({ maxBytes, extensions, onImported, onError }: { maxBytes: n
   );
 }
 
-function PasteCard({ onImported, onError }: { onImported: (j: ImportJobOut) => void; onError: (m: string | null) => void }) {
+function PasteCard({ onImported, onError, onFind, finding }: { onImported: (j: ImportJobOut) => void; onError: (m: string | null) => void; onFind: (text: string, title: string) => Promise<void>; finding: boolean }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -292,9 +339,24 @@ function PasteCard({ onImported, onError }: { onImported: (j: ImportJobOut) => v
         <Field id="paste-text" label={t("documents.pasteBody")} error={local}>
           <Textarea id="paste-text" dir="auto" rows={5} value={text} aria-invalid={!!local} onChange={(e) => setText(e.target.value)} />
         </Field>
-        <Button type="submit" disabled={busy}>
-          {t("documents.pasteButton")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={busy || finding}
+            data-testid="find-events"
+            onClick={() => {
+              if (!text.trim()) return setLocal(t("documents.errEmpty"));
+              setLocal(undefined);
+              void onFind(text, title.trim());
+            }}
+          >
+            <CalendarSearch aria-hidden="true" className="size-4" />
+            {t("eventFinder.findButton")}
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {t("documents.pasteButton")}
+          </Button>
+        </div>
       </form>
     </Card>
   );

@@ -56,6 +56,177 @@
         "title": "AdaptersOut",
         "type": "object"
       },
+      "AddIn": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AddItem"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "source_item_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Item Id"
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "First day for weekly events",
+            "title": "Starts On"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Last day weekly events repeat on",
+            "title": "Until"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AddIn",
+        "type": "object"
+      },
+      "AddItem": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "repeat": {
+            "enum": [
+              "weekly",
+              "once"
+            ],
+            "title": "Repeat",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MO",
+                  "TU",
+                  "WE",
+                  "TH",
+                  "FR",
+                  "SA",
+                  "SU"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "title",
+          "repeat"
+        ],
+        "title": "AddItem",
+        "type": "object"
+      },
+      "AddOut": {
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "created",
+          "ids"
+        ],
+        "title": "AddOut",
+        "type": "object"
+      },
       "AnalyticsDeadlines": {
         "properties": {
           "completed_late": {
@@ -829,6 +1000,173 @@
           "message"
         ],
         "title": "ChatBody",
+        "type": "object"
+      },
+      "CheckInAnswerIn": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "description": "done / skipped for events; tasks can also be moved to today",
+            "enum": [
+              "done",
+              "skipped",
+              "today"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 36,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "event",
+              "task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurrence_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurrence Start"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "answer"
+        ],
+        "title": "CheckInAnswerIn",
+        "type": "object"
+      },
+      "CheckInAnswersIn": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/CheckInAnswerIn"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Answers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "title": "CheckInAnswersIn",
+        "type": "object"
+      },
+      "CheckInAnswersOut": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answered"
+        ],
+        "title": "CheckInAnswersOut",
+        "type": "object"
+      },
+      "CheckInItem": {
+        "properties": {
+          "all_day": {
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "end_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "event",
+              "task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "occurrence_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send back when answering an event",
+            "title": "Occurrence Start"
+          },
+          "repeats": {
+            "title": "Repeats",
+            "type": "boolean"
+          },
+          "start_at": {
+            "description": "Event occurrence start, or the task's deadline",
+            "format": "date-time",
+            "title": "Start At",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "start_at",
+          "end_at",
+          "all_day",
+          "repeats",
+          "occurrence_start"
+        ],
+        "title": "CheckInItem",
+        "type": "object"
+      },
+      "CheckInList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckInItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CheckInList",
         "type": "object"
       },
       "ConfirmIn": {
@@ -2599,6 +2937,175 @@
           "slot_minutes"
         ],
         "title": "FindOut",
+        "type": "object"
+      },
+      "FindTextIn": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 200000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "FindTextIn",
+        "type": "object"
+      },
+      "FinderOut": {
+        "properties": {
+          "ai": {
+            "description": "not_needed: the table/line reader found events; otherwise what the AI did",
+            "enum": [
+              "not_needed",
+              "used",
+              "off",
+              "busy",
+              "error"
+            ],
+            "title": "Ai",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/FoundEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "source_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Item Id"
+          }
+        },
+        "required": [
+          "events",
+          "ai"
+        ],
+        "title": "FinderOut",
+        "type": "object"
+      },
+      "FoundEventOut": {
+        "properties": {
+          "count": {
+            "description": "How many times the same event appeared in the source",
+            "title": "Count",
+            "type": "integer"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "evidence": {
+            "description": "The line of the source the event was read from",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "exists": {
+            "description": "An event with this title and time is already in the calendar",
+            "title": "Exists",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "repeat": {
+            "enum": [
+              "weekly",
+              "once"
+            ],
+            "title": "Repeat",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "table",
+              "text"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local HH:MM, null for an all-day event",
+            "title": "Start"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MO",
+                  "TU",
+                  "WE",
+                  "TH",
+                  "FR",
+                  "SA",
+                  "SU"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "repeat",
+          "weekday",
+          "date",
+          "start",
+          "end",
+          "evidence",
+          "source",
+          "count",
+          "exists"
+        ],
+        "title": "FoundEventOut",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -6763,6 +7270,70 @@
         ]
       }
     },
+    "/api/v1/check-in": {
+      "get": {
+        "description": "Past events and missed tasks of the last 7 days that still need an answer.",
+        "operationId": "list_check_in_api_v1_check_in_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Check In",
+        "tags": [
+          "check-in"
+        ]
+      }
+    },
+    "/api/v1/check-in/answers": {
+      "post": {
+        "description": "Answer one item, or several at once (\"Mark all as done\").",
+        "operationId": "answer_check_in_api_v1_check_in_answers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckInAnswersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckInAnswersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Check In",
+        "tags": [
+          "check-in"
+        ]
+      }
+    },
     "/api/v1/conversations": {
       "get": {
         "operationId": "list_conversations_api_v1_conversations_get",
@@ -7120,6 +7691,133 @@
         "summary": "Get Document",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/api/v1/event-finder/add": {
+      "post": {
+        "description": "Create the events the user picked (weekly ones repeat until ``until`` when given).",
+        "operationId": "add_events_api_v1_event_finder_add_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Events",
+        "tags": [
+          "event-finder"
+        ]
+      }
+    },
+    "/api/v1/event-finder/documents/{document_id}": {
+      "post": {
+        "description": "Suggest events in an imported document (a timetable spreadsheet, a syllabus, ...).",
+        "operationId": "find_in_document_api_v1_event_finder_documents__document_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find In Document",
+        "tags": [
+          "event-finder"
+        ]
+      }
+    },
+    "/api/v1/event-finder/text": {
+      "post": {
+        "description": "Suggest events in pasted text. The text is not saved.",
+        "operationId": "find_in_text_api_v1_event_finder_text_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindTextIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinderOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find In Text",
+        "tags": [
+          "event-finder"
         ]
       }
     },

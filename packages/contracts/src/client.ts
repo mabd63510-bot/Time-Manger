@@ -1,4 +1,10 @@
 import type {
+  CheckInAnswersIn,
+  CheckInAnswersOut,
+  CheckInList,
+  AddIn,
+  AddOut,
+  FinderOut,
   AdaptersOut,
   AnalyticsSummary,
   AuditList,
@@ -271,6 +277,17 @@ export function createClient(options: ClientOptions = {}) {
     },
     analytics: {
       summary: (range: "day" | "week" | "month" | "quarter", date?: string) => get<AnalyticsSummary>("/analytics/summary", { range, date }),
+    },
+    /** Daily check-in: past events (per occurrence) and missed tasks that still need an answer. */
+    checkIn: {
+      list: () => get<CheckInList>("/check-in"),
+      answer: (body: CheckInAnswersIn) => post<CheckInAnswersOut>("/check-in/answers", body),
+    },
+    /** Suggest events in pasted text or an imported document; only `add` creates anything. */
+    eventFinder: {
+      text: (text: string) => post<FinderOut>("/event-finder/text", { text }),
+      document: (id: string) => post<FinderOut>(`/event-finder/documents/${id}`),
+      add: (body: AddIn) => post<AddOut>("/event-finder/add", body),
     },
     imports: {
       adapters: () => get<AdaptersOut>("/imports/adapters"),

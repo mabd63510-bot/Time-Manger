@@ -20,8 +20,10 @@ from app.ai.speech import SpeechError, STTProvider
 from app.api import (
     analytics,
     categories,
+    checkin,
     data,
     documents,
+    event_finder,
     imports,
     inbox,
     integrations,
@@ -151,7 +153,9 @@ def create_app(
     for router in (
         tasks.router, schedule.sessions, schedule.events, schedule.calendar,
         notes.router, suggestions.router, categories.router, reminders.router,
-        documents.router, imports.router, inbox.router, data.router, misc.router,
+        documents.router, imports.router, inbox.router, event_finder.router, checkin.router,
+        data.router,
+        misc.router,
         analytics.router, onboarding.router, integrations.router,
         app.state.asta.ai.router, voice.router,
     ):  # fmt: skip

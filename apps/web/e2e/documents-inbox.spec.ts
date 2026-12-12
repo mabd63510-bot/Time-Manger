@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openScreen, uid } from "./helpers";
+import { closeEventFinder, openScreen, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
@@ -21,6 +21,7 @@ Submit the essay by 2031-06-30
 Bring a laptop to class.`) });
   await page.getByRole("button", { name: "Upload and import" }).click();
   await expect(page.getByTestId("doc-notice")).toContainText(`Imported “${name}”`);
+  await closeEventFinder(page);
   await expect(job(page, name).first()).toHaveAttribute("data-status", "completed");
   await expect(job(page, name).first()).toContainText("Completed");
 
@@ -68,6 +69,7 @@ test("documents: upload a file with progress, an unsupported type is refused bef
   await input.setInputFiles({ name: `plan-${tag}.txt`, mimeType: "text/plain", buffer });
   await page.getByRole("button", { name: "Upload and import" }).click();
   await expect(page.getByTestId("doc-notice")).toContainText(`Imported “plan-${tag}.txt”`);
+  await closeEventFinder(page);
   await expect(job(page, `plan-${tag}.txt`).first()).toHaveAttribute("data-status", "completed");
 
   // The same content again: counted as a duplicate, not imported twice.

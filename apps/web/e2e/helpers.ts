@@ -102,3 +102,11 @@ export async function selectByText(select: import("@playwright/test").Locator, t
   expect(value, `option containing "${text}"`).toBeTruthy();
   await select.selectOption(value!);
 }
+
+/** After an upload the app looks for events in the file; close the review screen if it opened. */
+export async function closeEventFinder(page: Page): Promise<void> {
+  await expect(page.getByTestId("finder-looking")).toHaveCount(0, { timeout: 30_000 });
+  const dialog = page.getByRole("dialog").filter({ has: page.getByTestId("finder-add") });
+  if (await dialog.isVisible()) await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+}
