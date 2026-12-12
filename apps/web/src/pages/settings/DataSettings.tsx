@@ -45,7 +45,7 @@ export function DataSettings() {
   const exportZip = () =>
     run("export", async () => {
       const blob = await api.data.exportZip();
-      downloadBlob(blob, exportFilename("export", "zip"));
+      await downloadBlob(blob, exportFilename("export", "zip"));
       setNotice(t("data.exported", { size: formatBytes(blob.size, i18n.language) }));
     });
 

@@ -307,7 +307,7 @@ export const enExtra = {
   },
   documents: {
     fileEmpty: "The file arrived empty or could not be read. Choose it again and retry.",
-    intro: "Import files or text. Documents stay on this device. Proposed tasks, events and notes go to the AI Inbox for your review.",
+    intro: "Import files or text. Documents stay on this device. Proposed tasks, events and notes appear under “To review” on this page.",
     upload: "Upload a file",
     uploadText: "The file is read on this device. Only its extracted text is kept, not the file itself.",
     chooseFile: "File",
@@ -886,6 +886,18 @@ export const enExtra = {
       text: "Run the first-time setup again to review your profile, language, AI choice and permissions.",
       rerun: "Run setup again",
     },
+  },
+  review: {
+    title: "To review",
+    intro: "Found in your imports. Nothing is added to your tasks, calendar or notes until you choose.",
+    count: "{{n}} waiting",
+    add: "Add",
+    saveNote: "Save as note",
+    dismiss: "Not needed",
+    added: "Added: “{{title}}”",
+    dismissed: "Removed from the list: “{{title}}”",
+    when: "When",
+    showMore: "Show {{n}} more",
   },
 };
 

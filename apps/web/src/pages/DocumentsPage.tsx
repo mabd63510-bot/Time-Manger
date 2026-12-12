@@ -4,6 +4,7 @@ import { Ban, CircleAlert, CircleCheck, FileText, LoaderCircle, Search, Trash2, 
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog, ErrorState, Field, InlineError } from "../components/common";
+import { notifyDataChanged } from "../data/events";
 import { useResource, type Resource } from "../data/useResource";
 import { useFormat } from "../i18n/useFormat";
 import { apiErrorText, isApiCode } from "../lib/apiError";
@@ -40,8 +41,8 @@ export function DocumentsPage({ embedded = false }: { embedded?: boolean } = {})
         failed: job.items_failed,
       }),
     );
-    jobs.reload();
-    docs.reload();
+    // Refresh everything else that shows imported data (the "To review" list, Home, Calendar).
+    notifyDataChanged();
   }
 
   async function remove() {

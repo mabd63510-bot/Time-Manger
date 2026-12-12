@@ -2,7 +2,7 @@ import type { PreferencesOut, PreferencesUpdate } from "@time-manger/contracts";
 import { Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
 import { api } from "@time-manger/contracts";
 import { Brain, CalendarClock, Info, Palette, Rocket, Search, ShieldCheck } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ErrorState, Field, InlineError } from "../components/common";
@@ -15,6 +15,7 @@ import { AuditSettings } from "./settings/AuditSettings";
 import { CategoriesSettings } from "./settings/CategoriesSettings";
 import { DataSettings } from "./settings/DataSettings";
 import { DocumentsPage } from "./DocumentsPage";
+import { ReviewInbox } from "../components/ReviewInbox";
 import { IntegrationsPage } from "./IntegrationsPage";
 import { MemoryPage } from "./MemoryPage";
 import pkg from "../../package.json";
@@ -42,6 +43,26 @@ export function SettingsPage() {
   const section: SettingsSection = isSection(asked) ? asked : "profile";
   const go = (s: SettingsSection) => setParams({ section: s }, { replace: true });
   const [query, setQuery] = useState("");
+  // Phone: the section tabs are one scrolling row; keep the selected one in view (for example after a link to AI and memory).
+  const tabRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    const reveal = () => {
+      const row = tabRow.current;
+      const tab = row?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      if (!live || !row || !tab || row.scrollWidth <= row.clientWidth) return;
+      const r = tab.getBoundingClientRect();
+      const l = row.getBoundingClientRect();
+      if (r.left < l.left) row.scrollLeft -= l.left - r.left + 16;
+      else if (r.right > l.right) row.scrollLeft += r.right - l.right + 16;
+    };
+    // Tab widths settle once the web font has loaded.
+    reveal();
+    void document.fonts?.ready.then(() => requestAnimationFrame(reveal));
+    return () => {
+      live = false;
+    };
+  }, [section]);
   const memories = useResource(() => api.ai.memories(), []);
 
   const matches = useMemo(() => {
@@ -52,7 +73,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-4">
-      <PageHeader description={t("settings.intro")} />
+      <PageHeader description={t("settings.intro")} className="max-md:hidden" />
       <div className="space-y-2">
         <div className="relative max-w-md">
           <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-3 size-4 text-ink-muted" />
@@ -79,9 +100,9 @@ export function SettingsPage() {
         ) : null}
       </div>
       <Tabs value={section} onValueChange={(v) => isSection(v) && go(v)}>
-        <TabsList aria-label={t("settings.sections")} className="flex-wrap">
+        <TabsList ref={tabRow} aria-label={t("settings.sections")} className="max-md:flex max-md:w-full max-md:overflow-x-auto md:flex-wrap">
           {SETTINGS_SECTIONS.map((s) => (
-            <TabsTrigger key={s} value={s}>
+            <TabsTrigger key={s} value={s} className="shrink-0 whitespace-nowrap">
               {t(`settings.sec.${s}`)}
             </TabsTrigger>
           ))}
@@ -130,11 +151,13 @@ export function SettingsPage() {
           <SetupGuideCard />
         </TabsContent>
 
-        <TabsContent value="connections">
+        <TabsContent value="connections" className="space-y-4">
+          <ReviewInbox />
           <IntegrationsPage />
         </TabsContent>
 
-        <TabsContent value="documents">
+        <TabsContent value="documents" className="space-y-4">
+          <ReviewInbox />
           <DocumentsPage embedded />
         </TabsContent>
 

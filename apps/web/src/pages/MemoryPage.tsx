@@ -40,7 +40,7 @@ export function MemoryPage() {
     setError(null);
     try {
       const text = await api.ai.memoryExport(fmtName);
-      downloadBlob(new Blob([text], { type: fmtName === "json" ? "application/json" : "text/markdown" }), exportFilename("memory", fmtName === "json" ? "json" : "md"));
+      await downloadBlob(new Blob([text], { type: fmtName === "json" ? "application/json" : "text/markdown" }), exportFilename("memory", fmtName === "json" ? "json" : "md"));
       setNotice(t("memory.exported"));
     } catch (e) {
       setError(apiErrorText(t, e));
