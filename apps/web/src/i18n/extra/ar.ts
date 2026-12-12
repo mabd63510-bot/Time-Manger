@@ -529,6 +529,7 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
       "prev": "اليوم السابق",
       "next": "اليوم التالي",
       "dragHint": "اسحب بطاقة إلى منجزة أو ملغاة، أو استخدم أزرارها.",
+      "show": "عرض العمود",
       "moved": "نُقلت {{title}} إلى {{column}}.",
       "moveFailed": "تعذّر نقل {{title}}: {{reason}}"
     },

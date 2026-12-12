@@ -43,7 +43,8 @@ export function CalendarPage() {
   const locale = isLocale(i18n.language) ? i18n.language : "en";
   const calRef = useRef<FullCalendar>(null);
   const [view, setView] = useState<View>(() =>
-    window.matchMedia("(max-width: 767px)").matches ? "timeGridDay" : "timeGridWeek",
+    // Phone: a list reads well on a narrow screen; the day/month grids cut event names off.
+    window.matchMedia("(max-width: 767px)").matches ? "listWeek" : "timeGridWeek",
   );
   const slot: Slot = prefs?.default_slot_minutes ?? 30;
   const drag = true; // drag and resize are always on; the pop-up edits exact times
@@ -347,6 +348,7 @@ export function CalendarPage() {
     <div className="space-y-4">
       <PageHeader
         description={t("calendar.intro")}
+        descriptionClassName="max-md:hidden"
         actions={
           <>
             <Button

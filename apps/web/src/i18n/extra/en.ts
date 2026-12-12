@@ -558,6 +558,7 @@ export const enExtra = {
       "prev": "Previous day",
       "next": "Next day",
       "dragHint": "Drag a card to Done or Canceled, or use its buttons.",
+      "show": "Show column",
       "moved": "{{title}} moved to {{column}}.",
       "moveFailed": "Could not move {{title}}: {{reason}}"
     },

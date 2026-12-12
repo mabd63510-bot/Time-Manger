@@ -529,6 +529,7 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
       "prev": "היום הקודם",
       "next": "היום הבא",
       "dragHint": "גררו כרטיס אל בוצעו או בוטלו, או השתמשו בכפתורים שלו.",
+      "show": "הצגת עמודה",
       "moved": "{{title}} הועברה אל {{column}}.",
       "moveFailed": "לא ניתן להעביר את {{title}}: {{reason}}"
     },

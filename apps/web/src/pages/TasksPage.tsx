@@ -1,5 +1,5 @@
 import { ApiError, api, type TaskOut } from "@time-manger/contracts";
-import { Button, Card, CardTitle, EmptyState, Label, PageHeader, Select } from "@time-manger/ui";
+import { Button, Card, CardTitle, EmptyState, Label, PageHeader, SegmentedControl, Select } from "@time-manger/ui";
 import { ChevronLeft, ChevronRight, ListChecks, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -50,6 +50,8 @@ export function TasksPage() {
 
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropCol, setDropCol] = useState<BoardColumn | null>(null);
+  // Phones show one column at a time (the switcher above the board); wide screens show all three.
+  const [phoneCol, setPhoneCol] = useState<BoardColumn>("todo");
 
   // Drag a card to another column: To do = reopen, Done = complete, Canceled = cancel.
   // The buttons on each card do the same for keyboard and screen reader users.
@@ -107,6 +109,7 @@ export function TasksPage() {
     <div className="space-y-4">
       <PageHeader
         description={t("tasks.intro")}
+        descriptionClassName="max-md:hidden"
         actions={
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden="true" className="size-4" />
@@ -165,6 +168,14 @@ export function TasksPage() {
           action={<Button onClick={() => setCreating(true)}>{t("tasks.new")}</Button>}
         />
       ) : (
+        <>
+        <SegmentedControl<BoardColumn>
+          aria-label={t("tasks.board.show")}
+          className="grid w-full grid-cols-3 lg:hidden"
+          value={phoneCol}
+          onChange={setPhoneCol}
+          options={BOARD_COLUMNS.map((c) => ({ value: c, label: `${t(`tasks.board.${c}`)} · ${board[c].length}` }))}
+        />
         <div className="grid gap-4 lg:grid-cols-3" data-testid="task-board">
           {BOARD_COLUMNS.map((col) => (
             <section
@@ -185,7 +196,7 @@ export function TasksPage() {
                 e.preventDefault();
                 void dropOn(col, e.dataTransfer.getData("text/x-task-id") || dragId);
               }}
-              className={`min-h-40 min-w-0 space-y-3 rounded-lg border p-3 transition-colors ${dropCol === col ? "border-2 border-dashed border-accent bg-accent-soft" : "border-subtle bg-canvas"}`}
+              className={`min-h-40 min-w-0 space-y-3 rounded-lg border p-3 transition-colors ${col !== phoneCol ? "max-lg:hidden" : ""} ${dropCol === col ? "border-2 border-dashed border-accent bg-accent-soft" : "border-subtle bg-canvas"}`}
             >
               <h2 id={`col-${col}`} className="flex items-center justify-between text-base font-semibold">
                 <span>{t(`tasks.board.${col}`)}</span>
@@ -193,7 +204,7 @@ export function TasksPage() {
                   {board[col].length}
                 </span>
               </h2>
-              {col !== "todo" ? <p className="text-xs">{t(`tasks.board.${col}Hint`)}</p> : <p className="text-xs">{t("tasks.board.dragHint")}</p>}
+              {col !== "todo" ? <p className="text-xs">{t(`tasks.board.${col}Hint`)}</p> : <p className="text-xs max-lg:hidden">{t("tasks.board.dragHint")}</p>}
               {board[col].length === 0 ? (
                 <p className="text-sm">{t(`tasks.board.${col}Empty`)}</p>
               ) : (
@@ -222,6 +233,7 @@ export function TasksPage() {
             </section>
           ))}
         </div>
+        </>
       )}
 
       <TaskDialog
