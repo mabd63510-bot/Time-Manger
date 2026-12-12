@@ -14,6 +14,7 @@ A call that needs confirmation is never executed; a ``PendingAction`` is returne
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import threading
@@ -25,6 +26,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Protocol
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     AwareDatetime,
@@ -33,6 +35,7 @@ from pydantic import (
     Field,
     StringConstraints,
     ValidationError,
+    model_validator,
 )
 
 from app.ai.prompts import ImportedText, untrusted_block
@@ -197,7 +200,19 @@ class BulkMoveDeadlinesArgs(Args):
 
 
 class ForgetMemoryArgs(Args):
-    memory_id: str = Field(min_length=1, max_length=64)
+    memory_id: str | None = Field(default=None, min_length=1, max_length=64)
+    about: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=200,
+        description="Words from the memory to forget, when its id is not known",
+    )
+
+    @model_validator(mode="after")
+    def _one_of(self) -> ForgetMemoryArgs:
+        if not (self.memory_id or self.about):
+            raise ValueError("Give memory_id or about.")
+        return self
 
 
 class FindEventsArgs(Args):
@@ -444,6 +459,14 @@ FIXED_ERRORS: dict[str, str] = {
     "task_not_schedulable": "That task is completed or canceled and cannot be scheduled.",
     "confirmation_required": "This needs the user's confirmation.",
     "conflict": "The change conflicts with the current data.",
+    "memory_sensitive": (
+        "Not saved: passwords, PINs, card numbers and other secrets are never kept as memories. "
+        "Tell the user it was not saved and that secrets belong in a password manager."
+    ),
+    "memory_not_lasting": (
+        "Not saved: memories are for lasting facts, and this one is only about today or right now. "
+        "Tell the user; offer a task, note or event instead."
+    ),
 }
 GENERIC_ERROR = ("action_failed", "The action could not be completed.")
 
@@ -467,11 +490,12 @@ class ToolOutcome:
     error_message: str | None = None
     untrusted: bool = False
 
-    def for_model(self, max_chars: int | None = None) -> str:
+    def for_model(self, max_chars: int | None = None, timezone: str | None = None) -> str:
         """JSON string handed back to the model (truncated; stored text is a delimited block).
 
         ``max_chars`` lets the orchestrator shrink a result so the prompt still fits the
-        context window (finding 1); the result is never longer than ``MAX_RESULT_CHARS``."""
+        context window (finding 1); the result is never longer than ``MAX_RESULT_CHARS``.
+        With ``timezone``, times in the result are given in that zone (see ``localize_times``)."""
         cap = MAX_RESULT_CHARS if max_chars is None else max(0, min(MAX_RESULT_CHARS, max_chars))
         if self.status == "pending_confirmation":
             body: dict[str, Any] = {
@@ -481,7 +505,11 @@ class ToolOutcome:
         elif self.status == "error":
             body = {"status": "error", "code": self.error_code, "message": self.error_message}
         else:
-            body = {"status": "ok", "result": to_jsonable(self.result)}
+            result = to_jsonable(self.result)
+            if timezone:
+                with contextlib.suppress(KeyError, ValueError):  # unknown zone name: keep UTC
+                    result = localize_times(result, ZoneInfo(timezone))
+            body = {"status": "ok", "result": result}
         text = json.dumps(body, ensure_ascii=False, default=str)
         if len(text) > cap:
             text = json.dumps(
@@ -492,6 +520,106 @@ class ToolOutcome:
             # Same nonce delimiters and defanging as every other untrusted block.
             return untrusted_block(ImportedText(f"tool:{self.tool}", "tool result", text))
         return text
+
+
+_UTC_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]00:00)$")
+
+
+def localize_times(value: Any, zone: ZoneInfo) -> Any:
+    """Every instant in a tool result, in the user's time zone with its offset.
+
+    Services return UTC ("...Z"); a small model reads those times as-is and tells the user
+    "13:00 UTC" for a 15:00 local event. Converting before the model sees them avoids that."""
+    if isinstance(value, dict):
+        return {k: localize_times(v, zone) for k, v in value.items()}
+    if isinstance(value, list):
+        return [localize_times(v, zone) for v in value]
+    if isinstance(value, datetime) and value.tzinfo is not None:
+        return value.astimezone(zone).isoformat()
+    if isinstance(value, str) and _UTC_ISO.match(value):
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(zone).isoformat()
+        except ValueError:
+            return value
+    return value
+
+
+# ---- remember: what is never kept, and replacing an older fact about the same thing ----------
+_SENSITIVE = re.compile(
+    r"pass\s?words?|passcode|passwd|\bpins?\b|pin code|\bcvv\b|\bcvc\b|security code|\botp\b|"
+    r"one[- ]time code|card number|account number|\biban\b|social security|\bssn\b|api key|"
+    r"secret key|access token|סיסמ|קוד סודי|קוד אישי|מספר כרטיס|كلمة السر|كلمة المرور|الرقم السري|"
+    r"(?:\d[ -]?){13,19}",
+    re.IGNORECASE,
+)
+_NOT_LASTING = re.compile(
+    r"\b(today|tonight|right now|this morning|this afternoon|this evening|at the moment)\b|"
+    r"(?:^|\s)(היום|הערב|עכשיו|כרגע)(?:\s|$|[.,!?])|(?:^|\s)(اليوم|الليلة|الآن)(?:\s|$|[.,!?])",
+    re.IGNORECASE,
+)
+# "<subject> is <value>": the subject names one thing (a name, a number, a favourite ...).
+_FACT = re.compile(r"^(?P<subject>.{2,80}?)\s+(?:is|are|was|הוא|היא|هو|هي)\s+\S", re.IGNORECASE)
+_SUBJECT_LEAD = re.compile(r"^(?:(?:the|my|user'?s|the user'?s|your)\s+)+", re.IGNORECASE)
+
+
+_PERSON = {"user", "the user", "i", "me", "he", "she", "they", "we", "it", "this", "that", "there"}
+_PERSON |= {"אני", "המשתמש", "המשתמשת", "הוא", "היא", "أنا", "المستخدم", "هو", "هي"}
+
+
+_SINGLE_VALUED = {"birthday", "age", "address", "email", "phone", "major", "job", "timezone"}
+
+
+class MemoryRefused(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def memory_subject(text: str) -> str | None:
+    """'My sister's name is Dana' and 'The user's sister's name is Maya' -> "sister's name"."""
+    m = _FACT.match(text.strip())
+    if not m:
+        return None
+    subject = _SUBJECT_LEAD.sub("", m.group("subject").strip().lower()).strip()
+    # "The user is a student" / "The user is allergic to ...": a person, not one attribute.
+    if subject in _PERSON or len(subject) < 3:
+        return None
+    # One attribute ("sister's name", "favorite food", "birthday"), not a description of
+    # someone ("my sister is a doctor" and "my sister is 25" can both be true).
+    if len(subject.split()) < 2 and subject not in _SINGLE_VALUED:
+        return None
+    return subject
+
+
+def check_memory_text(text: str) -> None:
+    """Secrets and short-lived facts are never stored (raises MemoryRefused)."""
+    if _SENSITIVE.search(text):
+        raise MemoryRefused("memory_sensitive")
+    if _NOT_LASTING.search(text):
+        raise MemoryRefused("memory_not_lasting")
+
+
+def _remember(s: AstaServices, a: RememberArgs, c: Any) -> Any:
+    """Store a fact. A newer fact about the same subject ("sister's name is ...") replaces the
+    older one instead of keeping both. Imported content never replaces the user's memories."""
+    check_memory_text(a.text)
+    origin = "imported" if c.tainted else "user"  # typed by the user this turn
+    subject = memory_subject(a.text)
+    if subject and not c.tainted:
+        lister = getattr(s.memory, "list", None)
+        for old in lister(limit=500) if callable(lister) else []:
+            if old.origin != "imported" and memory_subject(old.text) == subject:
+                if old.text.strip() == a.text.strip():
+                    return {"status": "already_known", "id": old.id, "text": old.text}
+                updated = s.memory.update(old.id, text=a.text)
+                if updated is not None:
+                    return {
+                        "status": "replaced",
+                        "id": old.id,
+                        "previous_text": old.text,
+                        "text": a.text,
+                    }
+    return s.memory.add(kind=a.kind, text=a.text, source="asta_chat", origin=origin)
 
 
 def to_jsonable(value: Any) -> Any:
@@ -797,10 +925,31 @@ def _describe_bulk(s: AstaServices, a: BulkMoveDeadlinesArgs) -> tuple[str, list
     )
 
 
+def _memory_to_forget(s: AstaServices, a: ForgetMemoryArgs) -> Any:
+    """The memory the user means: by id, else the best match for the words (or for an id the
+    model invented). The confirmation card shows this exact text before anything is deleted."""
+    if a.memory_id:
+        item = s.memory.get(a.memory_id)
+        if item is not None:
+            return item
+    query = a.about or a.memory_id or ""
+    found = s.memory.search(query, k=1, token_budget=2000) if query else []
+    return found[0] if found else None
+
+
 def _describe_forget(s: AstaServices, a: ForgetMemoryArgs) -> tuple[str, list[str]]:
-    item = s.memory.get(a.memory_id)
-    text = getattr(item, "text", None) if item is not None else None
-    return f"Forget memory {_q(text or a.memory_id, 500)}", [str(text or a.memory_id)]
+    item = _memory_to_forget(s, a)
+    if item is None:
+        what = a.about or a.memory_id or ""
+        return f"Forget memory {_q(what, 200)} (no matching memory found)", [str(what)]
+    return f"Forget memory {_q(item.text, 500)}", [str(item.text)]
+
+
+def _forget(s: AstaServices, a: ForgetMemoryArgs) -> dict[str, Any]:
+    item = _memory_to_forget(s, a)
+    if item is None:
+        raise MemoryRefused("not_found")
+    return {"deleted": s.memory.delete(item.id), "text": item.text}
 
 
 # --- handlers (each calls exactly one service port method) ------------------------------------
@@ -892,10 +1041,12 @@ def build_default_registry() -> ToolRegistry:
             "Search what ASTA remembers about the user. Empty query lists the latest memories.",
             SearchMemoryArgs,
             R,
-            lambda s, a: s.memory.search(
-                a.query or "me preferences habits goals", k=a.limit, token_budget=800
-            )
-            or _recent_memories(s, a.limit),
+            lambda s, a: (
+                s.memory.search(
+                    a.query or "me preferences habits goals", k=a.limit, token_budget=800
+                )
+                or _recent_memories(s, a.limit)
+            ),
             lambda a: "Search memory",
             returns_untrusted=True,
         )
@@ -919,7 +1070,8 @@ def build_default_registry() -> ToolRegistry:
                 recurrence_rule=rrule_for(a),
             ),
             lambda a: (
-                f"Create {a.kind} {_q(a.title)}"+ _repeat_text(a)
+                f"Create {a.kind} {_q(a.title)}"
+                + _repeat_text(a)
                 + (f" due {a.deadline_at.isoformat()}" if a.deadline_at else "")
                 + f", priority {a.priority}"
                 + (f", category {_q(a.category, 60)}" if a.category else "")
@@ -954,12 +1106,7 @@ def build_default_registry() -> ToolRegistry:
             # turn (or via a confirmed action that came from imported content) is "imported";
             # otherwise it is "asta" (written by the assistant, not typed by the user). Both
             # taint every later turn that reads them (see orchestrator._memory_texts).
-            lambda s, a, c: s.memory.add(
-                kind=a.kind,
-                text=a.text,
-                source="asta_chat",
-                origin="imported" if c.tainted else "user",  # typed by the user this turn
-            ),
+            _remember,
             lambda a: f"Remember: {a.text}",
             contextual=True,
         )
@@ -1005,7 +1152,7 @@ def build_default_registry() -> ToolRegistry:
             "create_event",
             "Create a calendar event. Repeating events: set repeat. Example: every Monday and "
             "Tuesday this month at 20:30 -> start_at = the first of those days at 20:30, "
-            "repeat=\"weekly\", repeat_days=[\"MO\",\"TU\"], "
+            'repeat="weekly", repeat_days=["MO","TU"], '
             "repeat_until = the last day of the month.",
             CreateEventArgs,
             I,
@@ -1071,11 +1218,11 @@ def build_default_registry() -> ToolRegistry:
     r.register(
         Tool(
             "forget_memory",
-            "Delete one remembered item by id.",
+            "Delete one remembered item: give its id, or 'about' with words from it.",
             ForgetMemoryArgs,
             I,
-            lambda s, a: {"deleted": s.memory.delete(a.memory_id)},
-            lambda a: f"Forget memory {a.memory_id}",
+            _forget,
+            lambda a: f"Forget memory {a.memory_id or a.about}",
             describe=_describe_forget,
         )
     )

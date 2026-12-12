@@ -9,6 +9,7 @@ user's, through ``InboxService.approve``, which re-validates the payload.
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time as _time
 from collections.abc import Callable
@@ -83,11 +84,63 @@ def chunk_text(text: str, size: int = MAX_SOURCE_CHARS, overlap: int = CHUNK_OVE
     return out
 
 
+_FILLER = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "to",
+        "of",
+        "for",
+        "on",
+        "in",
+        "at",
+        "by",
+        "and",
+        "or",
+        "is",
+        "are",
+        "be",
+        "we",
+        "i",
+        "you",
+        "my",
+        "our",
+        "need",
+        "needs",
+        "will",
+        "should",
+        "must",
+        "please",
+        "before",
+        "until",
+        "due",
+    ]
+)
+
+
+def _words(text: str) -> set[str]:
+    """Content words, a trailing plural "s" dropped ("reports" == "report")."""
+    out = set()
+    for w in re.findall(r"[^\W\d_]+", text.lower()):
+        if w in _FILLER or len(w) < 2:
+            continue
+        out.add(w[:-1] if len(w) > 3 and w.endswith("s") else w)
+    return out
+
+
 def _similar(a: str, b: str) -> bool:
+    """Same item? The import's quick reader keeps the whole line ("We need to finish the user
+    survey report before 10 March") and the model a short title ("Finish user survey report"):
+    when every content word of the shorter title is in the other (at least two), it is the same."""
     a, b = norm(a), norm(b)
     if not a or not b:
         return False
-    return a == b or a in b or b in a or SequenceMatcher(None, a, b).ratio() >= SIMILAR
+    if a == b or a in b or b in a or SequenceMatcher(None, a, b).ratio() >= SIMILAR:
+        return True
+    wa, wb = _words(a), _words(b)
+    short, long_ = (wa, wb) if len(wa) <= len(wb) else (wb, wa)
+    return len(short) >= 2 and short <= long_
 
 
 class InboxAIService(BaseService):

@@ -1,4 +1,4 @@
-﻿"""``AstaServices`` over the application services (ASTA tools never touch the database directly).
+"""``AstaServices`` over the application services (ASTA tools never touch the database directly).
 
 Every call opens its own short session with ``actor = asta``, so the services' own audit entries
 and task history are attributed to ASTA and every change reuses the normal validation, conflict
@@ -407,6 +407,14 @@ class MemoryAdapter:
 
     def get(self, memory_id: str) -> MemoryItem | None:
         return self._store.get(memory_id)
+
+    # list/update: the "latest memories" fallback and replacing an older fact about the same
+    # thing need them (both silently did nothing in the running app before 2026-12-12).
+    def list(self, *, limit: int = 100) -> list[MemoryItem]:
+        return self._store.list(limit=limit)
+
+    def update(self, memory_id: str, *, text: str) -> MemoryItem | None:
+        return self._store.update(memory_id, text=text)
 
 
 _SAFE_STR = re.compile(r"^[A-Za-z0-9_.:\- ]{0,64}$")

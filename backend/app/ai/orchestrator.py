@@ -279,7 +279,7 @@ class Orchestrator:
                         text = TOOL_RESULT_STUB  # no room: tell the model, stop offering tools
                         tools_stopped = True
                     else:
-                        text = outcome.for_model(max_chars=room * 3)
+                        text = outcome.for_model(max_chars=room * 3, timezone=self.timezone_fn())
                         if estimate_tokens(text) > ctx_limit - used:
                             text, tools_stopped = TOOL_RESULT_STUB, True
                     used += estimate_tokens(text)
