@@ -15,7 +15,7 @@ test("data survives an API process restart", async ({ page, request }, info) => 
     end_at: new Date(Date.UTC(2037, 2, 3, 11, 0)).toISOString(),
   });
 
-  const res = await fetch("http://127.0.0.1:8766/restart", { method: "POST" });
+  const res = await fetch(`http://127.0.0.1:${process.env.E2E_CONTROL_PORT ?? "8766"}/restart`, { method: "POST" });
   expect(res.status).toBe(200);
 
   await openScreen(page, "/tasks", "Tasks");

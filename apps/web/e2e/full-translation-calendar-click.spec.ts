@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { apiGet, apiPost, openScreen, screenshotPath, todayAtUtc, uid } from "./helpers";
 
 // English-looking words that must not appear on the dashboard once the interface is Arabic or Hebrew.
@@ -20,8 +20,16 @@ for (const [label, code] of [
   });
 }
 
-test("clicking an empty calendar slot opens the new-event dialog at that time", async ({ page }, info) => {
+/** Phones open the calendar as a list (2533fde); the time-grid tests need the Day or Week grid. */
+async function openTimeGrid(page: Page) {
   await openScreen(page, "/calendar", "Calendar");
+  if ((await page.locator(".fc-timegrid-slot-lane").count()) === 0) {
+    await page.getByRole("group", { name: "Calendar view" }).getByRole("button", { name: "Day" }).click();
+  }
+}
+
+test("clicking an empty calendar slot opens the new-event dialog at that time", async ({ page }, info) => {
+  await openTimeGrid(page);
   const slot = page.locator(".fc-timegrid-slot-lane").nth(4);
   await slot.scrollIntoViewIfNeeded();
   await slot.click({ position: { x: 20, y: 5 } });
@@ -35,7 +43,7 @@ test("clicking an empty calendar slot opens the new-event dialog at that time", 
 });
 
 test("calendar time slots are taller than the FullCalendar default", async ({ page }) => {
-  await openScreen(page, "/calendar", "Calendar");
+  await openTimeGrid(page);
   const h = await page.locator(".fc-timegrid-slot-lane").first().evaluate((el) => el.getBoundingClientRect().height);
   expect(h).toBeGreaterThanOrEqual(40);
 });
