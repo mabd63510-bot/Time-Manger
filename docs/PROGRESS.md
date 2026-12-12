@@ -117,7 +117,14 @@ drag test `tasks.spec.ts:167`, which also fails on the original code); Android u
 
 **ASTA on the phone:** study in `docs/phone/asta-on-phone-study.md`. Decision: Gemma 4 E2B on LiteRT-LM (on-device,
 free, Hebrew/Arabic) with Gemini Nano and the home computer as fallbacks. Built: `AiProbe` capability check (no new
-dependencies). Not built: on-device generation — needs owner approval to add LiteRT-LM and download the 2.6 GB model.
+dependencies).
+**Update (owner approved, 2026-12-12): on-device ASTA works on the test phone.** Added LiteRT-LM 0.20.1 and the Gemma 4 E2B
+model (Apache-2.0, `docs/DEPENDENCIES.md` §4f). New plugin `LocalAi` and a test card in Settings → AI and memory
+("AI on this phone (test)"): one-time in-app download (Wi-Fi only, pinned URL, SHA-256 checked), start the model, ask ASTA,
+streamed answer with speed. On the emulator (CPU only): model starts in 2–12 s, first words after 1.5–3.8 s, a full plan
+in about 10 s at 15–19 tokens/s, correct answers in English, Hebrew and Arabic. ASTA's chat panel is not switched to it yet.
+Details and next steps: `docs/phone/asta-on-phone-study.md` §6; screenshots `docs/phone/asta-prototype/`; decisions P-12–P-17.
+Checks: web unit 130/130, typecheck, lint, Android unit 44/44.
 
 **Cover screen:** 5 designs at the real 948 × 1048 size in `docs/phone/cover-screen/` (PNGs + `cover-designs.html` + README).
 

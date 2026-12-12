@@ -262,6 +262,20 @@ only for new versions. The Gradle wrapper is pinned to the already cached `gradl
 `chaquo.com/pypi-13.1`; `lxml` 6.2.1 (the backend pin, chosen for the XXE advisory) is not published there either (only 5.3.0).
 No Rust Android targets or NDK are installed, and none were installed for this spike.
 
+## 4f. On-device ASTA on Android (owner-approved 2026-12-12; licenses checked 2026-12-12 before download)
+
+Owner approved LiteRT-LM and the Gemma 4 E2B model ("Yes, approve", 2026-12-12; plan in `docs/phone/asta-on-phone-study.md`).
+Only `apps/mobile` uses them. The model is not in git or in the APK.
+
+| Component | Version | Purpose | License | Commercial | Verified |
+|---|---|---|---|---|---|
+| `com.google.ai.edge.litertlm:litertlm-android` | 0.20.1 (Google Maven; arm64-v8a and x86_64 native libs) | Runs the model on the phone (`LocalAiPlugin.kt`) | Apache-2.0 | ✅ | 2026-12-12 (repo LICENSE, AAR contents) |
+| its transitive deps: `com.google.ai.edge.litert:litert` + `litert-gpu` 2.4.1, gson 2.14.0, kotlin-reflect 2.4.0, kotlinx-coroutines-android 1.11.0 | as pinned by its POM | LiteRT runtime, JSON, Kotlin | Apache-2.0 | ✅ | 2026-12-12 (POMs) |
+| Kotlin Gradle plugin `org.jetbrains.kotlin:kotlin-gradle-plugin` | 2.4.21 (replaces AGP 9.4's built-in 2.2.10; LiteRT-LM is compiled with Kotlin 2.4) | Build | Apache-2.0 | ✅ | 2026-12-12 |
+| Model `litert-community/gemma-4-E2B-it-litert-lm`, file `gemma-4-E2B-it.litertlm` | commit 0cf3bf1b, 2,588,147,712 bytes, SHA-256 `181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c` | ASTA's language model on the phone | Apache-2.0 (model card and base model google/gemma-4-E2B-it); not gated, no terms to accept | ✅ | 2026-12-12 (Hugging Face API: `license: apache-2.0`, `gated: false`) |
+
+The model was downloaded once to `D:\TimeMangerModels\litert\` (outside the repo) and copied to the test phone with adb.
+
 ## 4b. License audit of installed packages (R-190, 2026-12-04)
 
 Method: `pnpm -r licenses list --json` (license field of every installed npm package, direct and

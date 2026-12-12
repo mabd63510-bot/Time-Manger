@@ -90,25 +90,58 @@ The backend's ASTA tool layer stays the single place where actions are validated
 Kotlin and only returns text/tool calls; the Python core (or, until it runs on Android, the paired computer)
 validates and executes them.
 
-## 5. What needs the owner's approval (not done)
+## 5. Owner approval (given 2026-12-12)
 
-CLAUDE.md rule 10: no new dependencies or model downloads without approval.
+The owner approved LiteRT-LM and the Gemma 4 E2B model ("Yes, approve", 2026-12-12). Recorded in `docs/DEPENDENCIES.md` §4f.
 
-1. Add `com.google.ai.edge.litertlm:litertlm-android` (Apache-2.0) to `apps/mobile/android/app/build.gradle`.
-2. Download Gemma 4 E2B `.litertlm` (~2.6 GB) from Hugging Face; accept the Gemma terms (owner must do this).
-3. Optional: add `com.google.mlkit:genai-prompt` for Gemini Nano.
-4. A real Flip 8 (or any phone with 8 GB+ RAM) to measure speed, heat and battery; the emulator cannot.
+1. Added `com.google.ai.edge.litertlm:litertlm-android` 0.20.1 (Apache-2.0). It is compiled with Kotlin 2.4, so the build now
+   uses the Kotlin Gradle plugin 2.4.21 instead of AGP 9.4's built-in 2.2.10.
+2. Model: `litert-community/gemma-4-E2B-it-litert-lm`, file `gemma-4-E2B-it.litertlm` (2.59 GB). **Correction to the
+   first version of this study:** Gemma 4 is Apache-2.0 and this repository is not gated, so there are no terms to accept.
+3. Not added: ML Kit GenAI for Gemini Nano (optional fallback; not needed for the prototype).
+4. Still needed: a real Flip 8 (or any phone with 8 GB+ RAM) to measure speed, heat and battery.
 
-With approval, the plan is: plugin `LocalLlmPlugin.kt` (load/unload/generate with streaming), an in-app
-"Download ASTA model (2.6 GB, Wi-Fi only)" button in Settings → AI, then point ASTA's chat at it.
+## 6. Prototype (working on the test phone)
 
-## 6. Prototype (built now, no new dependencies)
+**What it does.** Settings → AI and memory → **"AI on this phone (test)"** (only inside the Android app):
+1. Shows the phone check (`AiProbe`: memory, free storage, whether the model fits).
+2. **Download the model (2.6 GB)**: Android's DownloadManager fetches the file once, Wi-Fi only, with a progress bar and a
+   notification; the URL is pinned to one Hugging Face commit; the app checks size and SHA-256 before using it, deletes a
+   damaged file, and refuses to start when less than 2.6 GB + 1 GB is free.
+3. **Start the model**: loads Gemma 4 E2B with LiteRT-LM (GPU first on phones, CPU on the emulator; CPU is the fallback).
+4. **Ask ASTA**: a question box with a sample planning question; the answer streams in word by word; the card shows the time
+   to first words, total time and tokens per second. ASTA answers in the app language (English, Hebrew, Arabic) as plain text.
 
-- `apps/mobile/android/app/src/main/kotlin/app/timemanger/android/AiProbePlugin.kt` — `AiProbe.getCapabilities()` returns
-  Android version, chip, RAM, free storage, whether AICore is installed, and the recommended `onDeviceModel`
-  (`gemma-4-e2b` / `gemma-3-1b` / `none`) and `systemModel` (`gemini-nano` / `none`). Pure rules in `AiTierRules`.
-- Unit tests: `AiTierRulesTest` (5 tests: a Flip 8-class phone gets `gemma-4-e2b`, 6 GB phones get the 1 B model,
-  low storage, old/32-bit/low-RAM phones get `none`, Gemini Nano needs AICore).
-- Run on the test phone (emulator, Android 17, 4 GB): `onDeviceModel: none`, `systemModel: none`, which is right for it.
-  On a Flip 8 the rules give `gemma-4-e2b` and `gemini-nano`.
-- Not built: actual on-device generation (blocked by §5).
+ASTA's real chat panel still uses the computer's AI; this card proves the model runs on the phone. Nothing leaves the phone
+except the one-time model download.
+
+**Code.**
+- `apps/mobile/android/app/src/main/kotlin/app/timemanger/android/LocalAiPlugin.kt`: Capacitor plugin `LocalAi`
+  (`status`, `load`, `generate` with streamed `partial` events, `cancel`, `unload`, `download`, `downloadStatus`,
+  `cancelDownload`). Pure rules in `LocalAiRules` (model check, backend order, answer length, prompt cut, writing speed,
+  download states, pinned URL).
+- `AiProbePlugin.kt` (device check, from the first prototype).
+- Web: `apps/web/src/lib/localAi.ts` (typed wrapper, ASTA instructions), `apps/web/src/components/PhoneAiCard.tsx`,
+  placed first in Settings → AI and memory; strings in en/he/ar (`phoneAi.*`).
+
+**Tests.** Kotlin `LocalAiRulesTest` (9) and `AiTierRulesTest` (5); web `PhoneAiCard.test.tsx` (5: hidden on web, missing
+model, download progress, start + streamed answer + speed, ASTA language). All Kotlin tests 44/44, web unit tests 130/130.
+
+**Measured on the test phone** (`Flip_Demo` emulator: Android 17, x86_64, 6 GB, CPU only; it runs on the laptop's processor,
+so these numbers say "it works", not "this is how fast a Flip 8 is"):
+
+| Run | Start the model | First words | Whole answer | Speed |
+|---|---|---|---|---|
+| English, first start | 11.8 s | 2.6 s | 10.6 s | (not measured yet) |
+| Hebrew (model already in memory cache) | 2.4 s | 3.8 s | 10.1 s | 17.5 tokens/s |
+| Arabic | (already started) | 1.5 s | 9.6 s | 19.4 tokens/s |
+| English, from the in-app download | 7.2 s | 2.8 s | 9.6 s | 14.9 tokens/s |
+
+In-app download on the emulator: about 6½ minutes for 2.6 GB including the SHA-256 check. Answers were sensible plans in all
+three languages (screenshots: `docs/phone/asta-prototype/`). Published figures for a Snapdragon 8 Elite phone are about
+47 tokens/s (CPU) and 52 tokens/s (GPU), so a Flip 8 should be roughly 3× faster than the emulator.
+
+**Next steps (not done).**
+1. Point ASTA's chat panel at the on-device model when it is loaded (fallback: computer's AI, then "AI is off").
+2. Give the phone model ASTA's tools (add task, add event) through LiteRT-LM tool calling, with the same confirm step as on desktop.
+3. Measure heat and battery on a real Flip 8; unload the model when the app goes to the background.
