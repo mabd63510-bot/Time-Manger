@@ -47,7 +47,7 @@ export function Shell() {
   const moreActive = moreRoutes.some((r) => r.path === pathname);
 
   return (
-    <div className="flex min-h-screen">
+    <div className="tm-glass flex min-h-screen">
       <a
         href="#main"
         className={cn(
@@ -62,7 +62,7 @@ export function Shell() {
       {/* Desktop navigation rail (logical properties: flips in RTL). */}
       <nav
         aria-label={t("nav.main")}
-        className="sticky top-3 m-3 me-0 hidden h-[calc(100vh-1.5rem)] w-60 shrink-0 flex-col gap-1 rounded-lg border border-subtle bg-surface p-3 shadow-soft md:flex"
+        className="tm-glass-rail sticky top-3 m-3 me-0 hidden h-[calc(100vh-1.5rem)] w-60 shrink-0 flex-col gap-1 rounded-lg border border-subtle bg-surface p-3 shadow-soft md:flex"
       >
         <p className="px-3 py-3 text-lg font-semibold text-ink">{t("app.name")}</p>
         {appRoutes.map((r) => (
@@ -86,7 +86,7 @@ export function Shell() {
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-subtle bg-canvas px-4 py-3 md:px-8">
+        <header className="tm-glass-bar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-subtle bg-canvas px-4 py-3 md:px-8">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-ink md:text-2xl">{t(`nav.${current.key}`)}</h1>
             <p className="text-sm text-ink">{fmt.long(new Date())}</p>
@@ -97,7 +97,7 @@ export function Shell() {
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="flex-1 px-4 pt-4 pb-40 outline-none md:px-8 md:pb-28">
+        <main id="main" tabIndex={-1} className="tm-glass-scope flex-1 px-4 pt-4 pb-40 outline-none md:px-8 md:pb-28">
           <div key={pathname} className="tm-page-enter mx-auto w-full max-w-6xl">
             <Outlet />
           </div>
@@ -107,7 +107,7 @@ export function Shell() {
       {/* Mobile bottom navigation: 5 main items + More. */}
       <nav
         aria-label={t("nav.mainMobile")}
-        className="fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-subtle bg-surface md:hidden"
+        className="tm-glass-nav fixed inset-x-0 bottom-0 z-30 flex h-16 border-t border-subtle bg-surface md:hidden"
       >
         {mainRoutes.map((r) => (
           <NavLink

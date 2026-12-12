@@ -70,7 +70,7 @@ test("a fixed event shows as an event and is never draggable", async ({ page, re
   await expect(ev).toHaveClass(/tm-ev-event/);
   await expect(ev).not.toHaveClass(/fc-event-draggable/);
   // The accessible name carries the status label even for short items.
-  await expect(ev).toHaveAttribute("aria-label", new RegExp(`${title}, Event, Event`));
+  await expect(ev).toHaveAttribute("aria-label", new RegExp(`${title}, Event, \\d`));
 });
 
 test("overlap with a fixed event shows the conflict; Schedule anyway saves, the fixed event is unchanged", async ({ page, request }) => {

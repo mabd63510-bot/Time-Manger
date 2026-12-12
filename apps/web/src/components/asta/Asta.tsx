@@ -317,7 +317,7 @@ export function Asta() {
           onKeyDown={modal ? trapFocus : undefined}
           aria-labelledby="asta-title"
           className={cn(
-            "fixed inset-0 z-50 flex flex-col bg-surface text-ink",
+            "tm-glass-panel tm-glass-scope fixed inset-0 z-50 flex flex-col bg-surface text-ink",
             "md:top-0 md:right-0 md:bottom-0 md:left-auto md:border-l md:border-subtle md:shadow-soft",
             expanded ? "md:w-[44rem]" : "md:w-[26rem]",
           )}

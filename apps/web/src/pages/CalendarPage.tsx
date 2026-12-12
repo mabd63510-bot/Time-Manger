@@ -249,11 +249,17 @@ export function CalendarPage() {
     }
   }
 
+  /** "Event", "Work session · Planned", "Event · Canceled": a plain event says "Event" once (its status label is also "Event"). */
+  function itemLabel(kind: FcEventInput["extendedProps"]["kind"], status: FcEventInput["extendedProps"]["status"], sep = " · "): string {
+    const kindLabel = t(kind === "deadline" ? "kind.deadline" : kind === "work_session" ? "kind.session" : "kind.appointment");
+    const statusLabel = t(statusLabelKey(status));
+    return statusLabel === kindLabel ? kindLabel : `${kindLabel}${sep}${statusLabel}`;
+  }
+
   function renderEvent(arg: EventContentArg) {
     const p = arg.event.extendedProps as FcEventInput["extendedProps"];
     const key = toStatusKey(p.status);
     const Icon = p.kind === "deadline" ? Flag : statusIcons[key];
-    const kindLabel = t(p.kind === "deadline" ? "kind.deadline" : p.kind === "work_session" ? "kind.session" : "kind.appointment");
     return (
       <div className="flex items-start gap-1 overflow-hidden px-1 text-xs leading-tight">
         <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
@@ -262,9 +268,7 @@ export function CalendarPage() {
           <div dir="auto" className="font-medium">
             {arg.event.title}
           </div>
-          <div>
-            {kindLabel} · {t(statusLabelKey(p.status))}
-          </div>
+          <div>{itemLabel(p.kind, p.status)}</div>
         </div>
       </div>
     );
@@ -273,8 +277,7 @@ export function CalendarPage() {
   /** Short (15/30 min) items can clip their label, so the full text is also the accessible name. */
   function onEventMount(arg: EventMountArg) {
     const p = arg.event.extendedProps as FcEventInput["extendedProps"];
-    const kindLabel = t(p.kind === "deadline" ? "kind.deadline" : p.kind === "work_session" ? "kind.session" : "kind.appointment");
-    const full = `${arg.event.title}, ${kindLabel}, ${t(statusLabelKey(p.status))}, ${fmt.timeRange(p.startIso, p.endIso)}`;
+    const full = `${arg.event.title}, ${itemLabel(p.kind, p.status, ", ")}, ${fmt.timeRange(p.startIso, p.endIso)}`;
     arg.el.setAttribute("title", full);
     arg.el.setAttribute("aria-label", full);
     arg.el.setAttribute("role", "button");

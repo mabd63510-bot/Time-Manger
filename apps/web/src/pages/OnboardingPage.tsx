@@ -56,11 +56,11 @@ export function OnboardingPage() {
   const setAi = (ai: AiChoice) => setState((s) => ({ ...s, ai }));
 
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="tm-glass min-h-screen bg-canvas text-ink">
       <a href="#onboarding-main" className="sr-only focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-on-accent">
         {t("app.skip")}
       </a>
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-subtle bg-surface px-4 py-3 md:px-8">
+      <header className="tm-glass-bar flex flex-wrap items-center justify-between gap-3 border-b border-subtle bg-surface px-4 py-3 md:px-8">
         <p className="text-lg font-semibold">{t("app.name")}</p>
         <div className="flex flex-wrap items-center gap-3">
           <SegmentedControl<Locale>
@@ -75,7 +75,7 @@ export function OnboardingPage() {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6 md:px-8">
+      <div className="tm-glass-scope mx-auto w-full max-w-3xl space-y-6 px-4 py-6 md:px-8">
         <nav aria-label={t("onboarding.steps")}>
           <p className="text-sm font-medium">{t("onboarding.stepOf", { n: state.step + 1, total: STEPS.length })}</p>
           <ol className="mt-2 flex flex-wrap gap-2">
