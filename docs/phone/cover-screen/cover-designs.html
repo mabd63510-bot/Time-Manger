@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Time Manger — Galaxy Z Flip 8 cover screen, 5 designs</title>
+<!--
+  Real size: the Flip 8 cover screen is 948 × 1048 px (4.1", ~342 ppi).
+  Shape: rounded corners; the two rear cameras sit inside the screen at the bottom-left
+  (assumed from the Flip 7 FlexWindow layout; Samsung has not published a cutout drawing for the Flip 8).
+  Content keeps clear of the camera area (marked .cams).
+  Colors: the app's tokens only — blue accent #2b66c9, beige #f4eee4, ink #1f2937, white; dark ones use near-black (AMOLED saves power).
+-->
+<style>
+  :root { --accent:#2b66c9; --accent-dark:#1f4f9e; --beige:#f4eee4; --ink:#1f2937; --muted:#697586; --line:rgba(31,41,55,.12); }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: "Inter", "Segoe UI", system-ui, sans-serif; background:#d9dde4; padding:40px; display:flex; flex-wrap:wrap; gap:40px; }
+  .screen { width:948px; height:1048px; border-radius:72px; position:relative; overflow:hidden; color:var(--ink); }
+  .cams { position:absolute; left:46px; bottom:46px; display:flex; gap:28px; z-index:10; }
+  .cams i { width:150px; height:150px; border-radius:50%; background:#050608; box-shadow:0 0 0 14px #0b0d10, inset 0 0 0 22px #1b1f26, inset 0 0 0 44px #050608; display:block; }
+  .safe-pad { padding:64px 64px 0; }
+  .label { font-size:26px; font-weight:600; letter-spacing:.02em; text-transform:uppercase; }
+  .pill { display:inline-flex; align-items:center; gap:12px; border-radius:999px; padding:14px 26px; font-size:30px; font-weight:600; }
+  .btn { width:132px; height:132px; border-radius:50%; display:grid; place-items:center; }
+  svg { display:block; }
+
+  /* ---------- 1. Now card (dark glass) ---------- */
+  .d1 { background:radial-gradient(120% 90% at 85% 0%, #1e3a6e 0%, #0b1020 55%, #05070d 100%); color:#fff; }
+  .d1 .time { font-size:44px; font-weight:600; opacity:.75; }
+  .d1 .card { margin-top:28px; border-radius:48px; padding:44px; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.14); }
+  .d1 .card h2 { font-size:62px; line-height:1.1; margin:18px 0 14px; }
+  .d1 .card p { font-size:34px; opacity:.8; }
+  .d1 .count { font-size:118px; font-weight:700; letter-spacing:-.02em; color:#9cc0ff; line-height:1; margin-top:24px; }
+  .d1 .next-task { margin-top:30px; font-size:34px; opacity:.85; display:flex; gap:16px; align-items:center; }
+  .d1 .actions { position:absolute; right:64px; bottom:64px; display:flex; gap:28px; }
+  .d1 .btn { background:rgba(255,255,255,.12); border:2px solid rgba(255,255,255,.18); }
+  .d1 .btn.primary { background:var(--accent); border-color:var(--accent); }
+
+  /* ---------- 2. Agenda strip (light, timeline) ---------- */
+  .d2 { background:var(--beige); }
+  .d2 header { display:flex; justify-content:space-between; align-items:baseline; }
+  .d2 header h1 { font-size:58px; }
+  .d2 header span { font-size:34px; color:var(--muted); font-weight:600; }
+  .d2 ol { list-style:none; margin-top:36px; position:relative; }
+  .d2 ol::before { content:""; position:absolute; left:132px; top:10px; bottom:10px; width:4px; background:var(--line); border-radius:2px; }
+  .d2 li { display:grid; grid-template-columns:110px 44px 1fr; align-items:start; gap:0 20px; margin-bottom:30px; }
+  .d2 li .t { font-size:34px; font-weight:700; text-align:right; padding-top:14px; }
+  .d2 li .dot { width:28px; height:28px; border-radius:50%; background:#fff; border:6px solid var(--muted); margin:18px auto 0; position:relative; z-index:1; }
+  .d2 li.now .dot { border-color:var(--accent); background:var(--accent); box-shadow:0 0 0 10px rgba(43,102,201,.18); }
+  .d2 li .ev { background:#fff; border-radius:36px; padding:22px 30px; border:2px solid var(--line); }
+  .d2 li.now .ev { border-color:var(--accent); }
+  .d2 li .ev b { font-size:38px; display:block; }
+  .d2 li .ev small { font-size:28px; color:var(--muted); }
+  .d2 li .ev .tag { color:var(--accent-dark); font-weight:700; }
+  .d2 .later { position:absolute; right:64px; bottom:72px; font-size:30px; color:var(--accent-dark); font-weight:700; }
+
+  /* ---------- 3. Tasks first (Hebrew, RTL) ---------- */
+  .d3 { background:#fff; direction:rtl; }
+  .d3 .top { display:flex; align-items:center; gap:36px; }
+  .d3 .ring { width:190px; height:190px; position:relative; flex:none; }
+  .d3 .ring b { position:absolute; inset:0; display:grid; place-items:center; font-size:48px; }
+  .d3 h1 { font-size:56px; }
+  .d3 .top p { font-size:32px; color:var(--muted); margin-top:8px; }
+  .d3 ul { list-style:none; margin-top:44px; display:grid; gap:22px; }
+  .d3 li { display:flex; align-items:center; gap:28px; padding:30px 34px; border-radius:40px; background:var(--beige); font-size:40px; font-weight:600; }
+  .d3 li .box { width:64px; height:64px; border-radius:20px; border:5px solid var(--accent); flex:none; display:grid; place-items:center; }
+  .d3 li.done { background:#eef3fb; color:var(--muted); text-decoration:line-through; }
+  .d3 li.done .box { background:var(--accent); }
+  .d3 li small { font-size:28px; color:var(--muted); font-weight:500; margin-inline-start:auto; text-decoration:none; }
+  .d3 .add { position:absolute; left:auto; right:64px; bottom:64px; }
+  .d3 .add .btn { background:var(--accent); }
+
+  /* ---------- 4. ASTA voice (dark, orb) ---------- */
+  .d4 { background:#05070d; color:#fff; text-align:center; }
+  .d4 .status { font-size:32px; opacity:.7; display:flex; justify-content:center; gap:14px; align-items:center; }
+  .d4 .status .on { width:18px; height:18px; border-radius:50%; background:#6ea0ff; }
+  .d4 .bubble { margin:40px auto 0; max-width:760px; text-align:start; font-size:38px; line-height:1.35; padding:34px 40px; border-radius:44px 44px 44px 12px; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.12); }
+  .d4 .bubble b { color:#9cc0ff; }
+  .d4 .orb { width:270px; height:270px; border-radius:50%; margin:70px auto 0 230px; display:grid; place-items:center;
+             background:radial-gradient(circle at 35% 30%, #6ea0ff 0%, #2b66c9 45%, #163a7a 100%);
+             box-shadow:0 0 0 26px rgba(43,102,201,.18), 0 0 0 58px rgba(43,102,201,.08); }
+  .d4 .hint { margin-top:10px; font-size:28px; opacity:.6; }
+  .d4 .chips { position:absolute; right:56px; bottom:64px; display:flex; flex-direction:column; gap:18px; align-items:flex-end; }
+  .d4 .chips .pill { background:rgba(255,255,255,.1); color:#fff; border:2px solid rgba(255,255,255,.16); }
+
+  /* ---------- 5. Widget grid (light glass tiles) ---------- */
+  .d5 { background:linear-gradient(160deg, #e8f0fd 0%, #f4eee4 70%); }
+  .d5 .grid { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:auto auto; gap:28px; }
+  .d5 .tile { background:rgba(255,255,255,.82); border:2px solid #fff; border-radius:48px; padding:38px; min-height:330px; box-shadow:0 10px 30px rgba(31,41,55,.06); position:relative; }
+  .d5 .tile .label { color:var(--accent-dark); display:flex; gap:12px; align-items:center; }
+  .d5 .tile h3 { font-size:46px; line-height:1.15; margin-top:22px; }
+  .d5 .tile p { font-size:30px; color:var(--muted); margin-top:12px; }
+  .d5 .big { font-size:110px; font-weight:700; color:var(--accent); line-height:1; margin-top:16px; }
+  .d5 .wide { grid-column:1 / -1; min-height:auto; display:flex; align-items:center; gap:24px; padding:30px 38px; }
+  .d5 .wide .field { flex:1; font-size:34px; color:var(--muted); background:var(--beige); border-radius:999px; padding:24px 34px; }
+  .d5 .wide .btn { width:104px; height:104px; background:var(--accent); flex:none; }
+  .d5 .snooze { margin-top:20px; display:flex; gap:14px; }
+  .d5 .snooze .pill { font-size:26px; padding:12px 22px; background:var(--beige); color:var(--ink); }
+</style>
+</head>
+<body>
+
+<!-- 1. NOW CARD: one thing at a glance — the next event with a countdown, then the top task. -->
+<section class="screen d1" id="cover-1" aria-label="Design 1: Now card">
+  <div class="safe-pad">
+    <div class="time">14:05 · Sat, Dec 12</div>
+    <div class="card">
+      <span class="label" style="color:#9cc0ff">Next up</span>
+      <h2>Data Structures lecture</h2>
+      <p>15:00 – 16:30 · Building 2, room 104</p>
+      <div class="count">in 55 min</div>
+    </div>
+    <div class="next-task">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#9cc0ff" stroke-width="2.4" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 12l3 3 5-6"/></svg>
+      Top task: Homework 1 · due Sun 23:59
+    </div>
+  </div>
+  <div class="actions">
+    <div class="btn" aria-label="Done"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></div>
+    <div class="btn" aria-label="Quick add"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div>
+    <div class="btn primary" aria-label="Ask ASTA"><svg width="58" height="58" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+  </div>
+  <div class="cams"><i></i><i></i></div>
+</section>
+
+<!-- 2. AGENDA STRIP: the rest of today on a time rail; swipe up for tomorrow. -->
+<section class="screen d2" id="cover-2" aria-label="Design 2: Agenda strip">
+  <div class="safe-pad">
+    <header><h1>Today</h1><span>4 left · Sat 12</span></header>
+    <ol>
+      <li class="now"><span class="t">14:00</span><span class="dot"></span><div class="ev"><b>Study group</b><small><span class="tag">Now</span> · until 15:00 · Library</small></div></li>
+      <li><span class="t">15:00</span><span class="dot"></span><div class="ev"><b>Data Structures lecture</b><small>Building 2 · 104</small></div></li>
+      <li><span class="t">17:30</span><span class="dot"></span><div class="ev"><b>Gym</b><small>1 h · flexible</small></div></li>
+      <li><span class="t">23:59</span><span class="dot"></span><div class="ev"><b>Lab report due</b><small>Deadline · Physics</small></div></li>
+    </ol>
+  </div>
+  <div class="later">Tomorrow ›</div>
+  <div class="cams"><i></i><i></i></div>
+</section>
+
+<!-- 3. TASKS FIRST (Hebrew, RTL): today's top tasks with big tick boxes and progress. -->
+<section class="screen d3" id="cover-3" lang="he" aria-label="Design 3: Tasks first, Hebrew">
+  <div class="safe-pad">
+    <div class="top">
+      <div class="ring">
+        <svg width="190" height="190" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#f4eee4" stroke-width="12"/><circle cx="50" cy="50" r="42" fill="none" stroke="#2b66c9" stroke-width="12" stroke-linecap="round" stroke-dasharray="105.6 264" transform="rotate(-90 50 50)"/></svg>
+        <b>2/5</b>
+      </div>
+      <div><h1>המשימות להיום</h1><p>עוד 3 · הבאה עד 18:00</p></div>
+    </div>
+    <ul>
+      <li class="done"><span class="box"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M5 12l5 5 9-10"/></svg></span>לקרוא פרק 3</li>
+      <li><span class="box"></span>להגיש תרגיל 1<small>18:00</small></li>
+      <li><span class="box"></span>לקנות מחברת<small>היום</small></li>
+      <li><span class="box"></span>להתקשר לרופא<small>היום</small></li>
+    </ul>
+  </div>
+  <div class="add"><div class="btn" aria-label="משימה חדשה"><svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></div></div>
+  <div class="cams"><i></i><i></i></div>
+</section>
+
+<!-- 4. ASTA VOICE: hold the orb and talk; ASTA's last answer above, quick prompts beside the cameras. -->
+<section class="screen d4" id="cover-4" aria-label="Design 4: ASTA voice">
+  <div class="safe-pad">
+    <div class="status"><span class="on"></span>ASTA · on this phone</div>
+    <div class="hint">Hold to talk · English · <span lang="he">עברית</span> · <span lang="ar">العربية</span></div>
+    <div class="bubble">Next is <b>Data Structures at 15:00</b>. You have 55 minutes — enough for the first part of Homework 1.</div>
+    <div class="orb"><svg width="110" height="110" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+  </div>
+  <div class="chips">
+    <span class="pill">What's next?</span>
+    <span class="pill">Add a task</span>
+    <span class="pill">Snooze 10 min</span>
+  </div>
+  <div class="cams"><i></i><i></i></div>
+</section>
+
+<!-- 5. WIDGET GRID: four glance tiles — next event, due today, reminder, quick add. -->
+<section class="screen d5" id="cover-5" aria-label="Design 5: Widget grid">
+  <div class="safe-pad">
+    <div class="grid">
+      <div class="tile">
+        <span class="label"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1f4f9e" stroke-width="2.4"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Next</span>
+        <h3>Lecture</h3><p>15:00 · room 104</p>
+      </div>
+      <div class="tile">
+        <span class="label"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1f4f9e" stroke-width="2.4" stroke-linecap="round"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h9"/></svg>Due today</span>
+        <div class="big">3</div><p>Lab report at 23:59</p>
+      </div>
+      <div class="tile wide" style="grid-column:1 / -1">
+        <div style="flex:1">
+          <span class="label"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1f4f9e" stroke-width="2.4" stroke-linecap="round"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg>Reminder · 14:30</span>
+          <h3 style="font-size:42px;margin-top:14px">Leave for the lecture</h3>
+          <div class="snooze"><span class="pill">Snooze 10 min</span><span class="pill">Done</span></div>
+        </div>
+      </div>
+      <div class="tile wide" style="grid-column:1 / -1; margin-left:330px">
+        <div class="field">Add a task…</div>
+        <div class="btn" aria-label="Voice"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></div>
+      </div>
+    </div>
+  </div>
+  <div class="cams"><i></i><i></i></div>
+</section>
+
+</body>
+</html>

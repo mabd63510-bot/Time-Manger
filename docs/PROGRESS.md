@@ -83,6 +83,49 @@ short calendar events clip their status text; English fallback strings show bidi
 
 Step 1 differences from the wireframe: the focus heat map shows hours of the day only (no weekday rows); tiles and chart bars are not clickable yet.
 
+## Phone version — test pass, documents fix, ASTA study, cover screen (2026-12-12, local commits, not pushed)
+
+Phone session, working alone while the owner was away. Decisions: `docs/phone/decisions.md`.
+Committed locally in 4 commits (Android app; phone layout; documents fix; these docs). The phone glass look (v0.3–v0.4) is
+NOT committed: the Desktop session extended it to the desktop in the same files, so it should be committed together with that work.
+Tested on the `Flip_Demo` emulator (1080 × 2520, Android 17) running the Capacitor app, against a throw-away backend.
+
+**Tested on the phone (every screen and control):** Home (range switch, quick add, notes new/pin/search/edit/delete,
+reminders bell, language switch to he/ar with RTL); Calendar (list default, Day/Week/Month/List, prev/next/today, new event,
+edit event, new work session); Tasks (column tabs, new, details, edit, start, suggest sessions, complete → Done, prev/next day,
+delete); Settings (profile save, add category, language, connections feed/URL errors, documents, AI status, memory, backup,
+audit filters, delete-all dialog, settings search, run setup again → onboarding); Documents (Android file picker with
+.txt .md .pdf .docx .xlsx .pptx .ics .json, upload, event finder add/edit, paste + find events, import text, search,
+view text, delete); ASTA panel (opens; "AI is off" without a model, correct); Android Back button.
+
+**Fixed:**
+1. **Documents "don't work" — root cause:** every import (file or pasted text) creates proposals in the AI Inbox, but the
+   Inbox screen was removed in commit 18e0a32 and `/inbox` redirects to Home. Proposals piled up as `pending_review`
+   with no way to see, add or dismiss them (8 stuck after one test run), and the page still pointed to "the AI Inbox".
+   Fix: new "To review" list at the top of Settings → Documents and → Connections (`apps/web/src/components/ReviewInbox.tsx`):
+   Add / Not needed / Save as note (for chat exports), conflict prompt for events, 5 at a time; imports now refresh it.
+   Verified on the test phone: Add created the task, Not needed removed the item, Save as note created a note.
+2. **Exports saved nothing on Android:** "Export downloaded (23 KB)" showed but the WebView drops blob downloads.
+   New native plugin `FileSavePlugin.kt` (MediaStore → Downloads); `lib/download.ts` uses it inside the app.
+   Verified: `time-manger-export-…zip` and `time-manger-memory-…json` appear in the phone's Downloads.
+3. Settings section row now scrolls the selected tab into view on phones.
+
+**Automated tests added:** `e2e/review-inbox.spec.ts` (2 tests × desktop + phone viewport), `src/lib/download.test.ts` (5),
+Kotlin `FileSaveRulesTest` (6) and `AiTierRulesTest` (5).
+Results: web unit 125/125; web typecheck pass; Playwright 84 passed / 49 skipped / 1 failed (the known flaky desktop
+drag test `tasks.spec.ts:167`, which also fails on the original code); Android unit tests 35/35.
+
+**ASTA on the phone:** study in `docs/phone/asta-on-phone-study.md`. Decision: Gemma 4 E2B on LiteRT-LM (on-device,
+free, Hebrew/Arabic) with Gemini Nano and the home computer as fallbacks. Built: `AiProbe` capability check (no new
+dependencies). Not built: on-device generation — needs owner approval to add LiteRT-LM and download the 2.6 GB model.
+
+**Cover screen:** 5 designs at the real 948 × 1048 size in `docs/phone/cover-screen/` (PNGs + `cover-designs.html` + README).
+
+**Not verified:** a real Galaxy Z Flip 8 (speed, heat, the cover-screen camera cutout); the standalone APK without the
+laptop (the phone's Python core is still a stub, ADR-0016).
+**Follow-ups found (not fixed, outside the phone scope):** rule-based extraction drops the time ("due … at 12:00" becomes
+a 23:59 deadline); the same deadline from a document can be added twice (as an event from the event finder and as a task from the review list).
+
 ## Open decisions (need owner input)
 
 | ID | Decision | Recommendation |
