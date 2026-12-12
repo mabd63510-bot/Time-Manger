@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LocalRemindersPlugin.class);
         registerPlugin(FileSavePlugin.class);
         registerPlugin(AiProbePlugin.class);
+        registerPlugin(LocalAiPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 

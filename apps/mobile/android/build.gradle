@@ -8,6 +8,8 @@ buildscript {
         classpath 'com.android.tools.build:gradle:9.4.1'
         // Chaquopy 17.2.0 (MIT): Python for Android. Supports Gradle plugin 7.3 - 9.5, Python 3.10 - 3.15.
         classpath 'com.chaquo.python:gradle:17.2.0'
+        // Kotlin 2.4.21 (Apache-2.0) instead of AGP 9.4's built-in 2.2.10: LiteRT-LM 0.20 is built with Kotlin 2.4.
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
     }
 }
 

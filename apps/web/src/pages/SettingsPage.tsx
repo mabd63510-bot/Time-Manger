@@ -16,6 +16,7 @@ import { CategoriesSettings } from "./settings/CategoriesSettings";
 import { DataSettings } from "./settings/DataSettings";
 import { DocumentsPage } from "./DocumentsPage";
 import { ReviewInbox } from "../components/ReviewInbox";
+import { PhoneAiCard } from "../components/PhoneAiCard";
 import { IntegrationsPage } from "./IntegrationsPage";
 import { MemoryPage } from "./MemoryPage";
 import pkg from "../../package.json";
@@ -162,6 +163,7 @@ export function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="ai" className="space-y-6">
+          <PhoneAiCard />
           <AiSettings />
           <MemoryPage />
         </TabsContent>
