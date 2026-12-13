@@ -38,6 +38,7 @@ from app.ingestion.registry import ADAPTERS, TEXT_ONLY, get_adapter
 from app.ingestion.sandbox import ISOLATED_KINDS, check_rate, parse_isolated
 from app.services.base import BaseService, Ctx, snapshot
 from app.services.events import EventService
+from app.services.links import LinkService
 from app.services.schedule import ScheduleService
 
 log = logging.getLogger("time_manger")
@@ -335,6 +336,9 @@ class IngestionService(BaseService):
             doc_id = doc.id
             result["documents"].append(doc.id)
         for entry in self._proposals(item, f"{job.adapter}:{content_hash}"):
+            LinkService(self.ctx).suggest_into(
+                entry["classification"], entry["proposed_payload"], entry.setdefault("evidence", {})
+            )
             row = self.add(
                 InboxItem, source_item_id=si.id, document_id=doc_id, status="pending_review",
                 confidence=None, **entry,

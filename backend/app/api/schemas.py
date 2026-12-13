@@ -110,6 +110,11 @@ class TaskCreate(In):
     recurrence_rule: str | None = Field(default=None, max_length=500)
     parent_task_id: str | None = Field(default=None, max_length=36)
     timezone: str | None = None
+    # Link to the event this task gets you ready for (for a repeating event: which occurrence).
+    event_id: str | None = Field(default=None, max_length=36)
+    event_occurrence_start: UtcDt | None = None
+    # Remind this many minutes before the linked event if the task is not done yet.
+    event_reminder_minutes: int | None = Field(default=None, ge=0, le=60 * 24 * 365)
 
     _chk_rule = field_validator("recurrence_rule")(_task_rule)
     _chk_tz = field_validator("timezone")(_zone)
@@ -127,6 +132,9 @@ class TaskUpdate(In):
     recurrence_rule: str | None = Field(default=None, max_length=500)
     parent_task_id: str | None = Field(default=None, max_length=36)
     timezone: str | None = None
+    event_id: str | None = Field(default=None, max_length=36)  # null unlinks
+    event_occurrence_start: UtcDt | None = None
+    event_reminder_minutes: int | None = Field(default=None, ge=0, le=60 * 24 * 365)
 
     _chk_rule = field_validator("recurrence_rule")(_task_rule)
     _chk_tz = field_validator("timezone")(_zone)
@@ -158,6 +166,27 @@ class TaskOut(Out):
     timezone: str | None
     created_at: UtcDt
     updated_at: UtcDt
+    event_id: str | None = None
+    event_occurrence_start: UtcDt | None = None
+    event: "LinkedEventOut | None" = None
+    event_reminder_minutes: int | None = None
+
+
+class LinkedEventOut(BaseModel):
+    """The event occurrence a task is linked to (for the chip on the task card)."""
+
+    id: str
+    title: str
+    start_at: UtcDt
+    end_at: UtcDt
+    all_day: bool
+    status: str
+    category: str | None
+    category_id: str | None
+    is_recurring: bool
+
+
+TaskOut.model_rebuild()
 
 
 class TaskList(BaseModel):
@@ -266,6 +295,9 @@ class EventUpdate(In):
     timezone: str | None = None
     status: Literal["scheduled", "canceled"] | None = None
     allow_conflict: bool = False
+    # What happens to linked tasks: move their deadlines along with the event, keep them,
+    # unlink them, or (when canceling the event) cancel them too.
+    linked_tasks: Literal["move", "keep", "unlink", "cancel"] | None = None
 
     _chk_rule = field_validator("recurrence_rule")(_event_rule)
     _chk_tz = field_validator("timezone")(_zone)
@@ -304,6 +336,9 @@ class EventOccurrence(BaseModel):
     is_recurring: bool
     location: str | None
     category: str | None
+    category_id: str | None = None
+    linked_total: int = 0  # linked tasks (not canceled) for this occurrence
+    linked_done: int = 0
 
 
 # ---- notes ------------------------------------------------------------------------------
@@ -366,6 +401,11 @@ class PreferencesUpdate(In):
     work_days: list[Annotated[int, Field(ge=1, le=7)]] | None = Field(default=None, max_length=7)
     buffer_minutes: int | None = Field(default=None, ge=0, le=240)
     preferred_time_of_day: TimeOfDay | None = None
+    link_deadline_before_event: bool | None = None
+    link_deadline_minutes: int | None = Field(default=None, ge=0, le=60 * 24 * 30)
+    link_remind: bool | None = None
+    link_remind_minutes: int | None = Field(default=None, ge=0, le=60 * 24 * 30)
+    link_take_category: bool | None = None
 
     _chk_tz = field_validator("timezone")(_zone)
 
@@ -387,6 +427,11 @@ class PreferencesOut(Out):
     work_days: list[int]
     buffer_minutes: int
     preferred_time_of_day: TimeOfDay
+    link_deadline_before_event: bool = True
+    link_deadline_minutes: int = 60
+    link_remind: bool = True
+    link_remind_minutes: int = 1440
+    link_take_category: bool = True
     updated_at: UtcDt
 
 
@@ -413,6 +458,12 @@ class CalendarItem(BaseModel):
     task_id: str | None
     priority: str | None
     category: str | None
+    category_id: str | None = None
+    # Events: the occurrence's linked tasks (not canceled) and how many are done.
+    linked_total: int = 0
+    linked_done: int = 0
+    # Deadlines and work sessions: the event the task is linked to.
+    event_id: str | None = None
 
 
 class ConflictItem(BaseModel):

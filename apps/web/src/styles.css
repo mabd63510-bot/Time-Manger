@@ -96,6 +96,17 @@
   --fc-event-border-color: var(--tm-status-event-fg);
   --fc-event-text-color: var(--tm-status-event-fg);
 }
+/* "Get ready" badge on an event block: linked tasks done / total (green when all are done). */
+.tm-calendar .tm-linked-badge {
+  border: 1px solid currentColor;
+  background-color: var(--tm-color-bg-surface);
+  color: var(--fc-event-text-color);
+}
+.tm-calendar .tm-linked-badge.is-done {
+  border-color: var(--tm-status-completed-fg);
+  background-color: var(--tm-status-completed-bg);
+  color: var(--tm-status-completed-fg);
+}
 /* Deadlines are markers, not work sessions: dashed outline. */
 .tm-calendar .tm-ev-deadline {
   border-style: dashed;

@@ -4,6 +4,8 @@ import { Lock, TriangleAlert } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
+import { LinkedTasksPrompt, type LinkedChoice } from "../../components/LinkedTasksPrompt";
+import { openLinkedCount } from "../../data/links";
 import { RemindersEditor } from "../../components/RemindersEditor";
 import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
@@ -12,6 +14,7 @@ import { useFormat } from "../../i18n/useFormat";
 import { conflictsOf, type ConflictInfo } from "../../lib/conflicts";
 import { buildRule, parseRule, weekdayOf, WEEKDAYS, type RepeatFreq, type Weekday } from "../../lib/eventRepeat";
 import { localInputToIso, parseLocalInput } from "../../lib/tz";
+import { GetReady } from "./GetReady";
 
 export function ConflictList({ conflicts }: { conflicts: ConflictInfo[] }) {
   const { t } = useTranslation();
@@ -222,7 +225,14 @@ function SessionForm({ onClose, onCreated, prefill }: SessionDialogProps) {
 export interface EventDialogProps {
   open: boolean;
   onClose: () => void;
-  onCreated: () => void;
+  /** Saved: the created event when creating. */
+  onCreated: (created?: EventOut) => void;
+  /** Title for a new event (e.g. "New event for this task"). */
+  prefillTitle?: string;
+  /** Edit mode: the occurrence that was clicked (a repeating event's checklist is per occurrence). */
+  occurrence?: { start_at: string; end_at: string } | null;
+  /** Edit mode: linked tasks changed (refresh the calendar badges). */
+  onLinkedChanged?: () => void;
   /** Start/end instants (ISO) of the clicked calendar cell; `allDay` for day cells. */
   prefill?: { start: string; end: string; allDay?: boolean } | null;
   /** An existing event to edit; the dialog then saves changes instead of creating. */
@@ -243,10 +253,12 @@ export function EventDialog(props: EventDialogProps) {
   );
 }
 
-function EventForm({ onClose, onCreated, prefill, editing, canceled, onToggleCancel, onDelete }: EventDialogProps) {
+function EventForm({ onClose, onCreated, prefill, prefillTitle, editing, occurrence, onLinkedChanged, canceled, onToggleCancel, onDelete }: EventDialogProps) {
   const { t } = useTranslation();
   const { timeZone } = usePrefs();
-  const [title, setTitle] = useState(editing?.title ?? "");
+  const [title, setTitle] = useState(editing?.title ?? prefillTitle ?? "");
+  const [movePrompt, setMovePrompt] = useState<{ count: number; allow: boolean } | null>(null);
+  const [linkedChoice, setLinkedChoice] = useState<LinkedChoice | null>(null);
   const [start, setStart] = useState(() =>
     editing ? zonedInput(editing.start_at, timeZone) : prefill ? zonedInput(prefill.start, timeZone) : nextHourInput(timeZone),
   );
@@ -281,7 +293,7 @@ function EventForm({ onClose, onCreated, prefill, editing, canceled, onToggleCan
     if (f === "weekly" && days.length === 0) setDays([weekdayOf(start)]); // start with the chosen day
   };
 
-  async function submit(allow: boolean) {
+  async function submit(allow: boolean, choice: LinkedChoice | null = linkedChoice) {
     setError([]);
     setTitleError(undefined);
     if (!title.trim()) return setTitleError(t("tasks.form.errTitleRequired"));
@@ -311,9 +323,18 @@ function EventForm({ onClose, onCreated, prefill, editing, canceled, onToggleCan
         ...(categoryId ? { category_id: categoryId } : {}),
         allow_conflict: allow,
       };
-      if (editing) await api.events.update(editing.id, body);
-      else await api.events.create(body);
-      onCreated();
+      if (editing) {
+        // Moving an event with open linked tasks asks what happens to their deadlines first.
+        if (!choice && Date.parse(startIso) !== Date.parse(editing.start_at)) {
+          const count = await openLinkedCount(editing.id);
+          if (count > 0) {
+            setMovePrompt({ count, allow });
+            return;
+          }
+        }
+        await api.events.update(editing.id, { ...body, ...(choice ? { linked_tasks: choice } : {}) });
+        onCreated();
+      } else onCreated(await api.events.create(body));
     } catch (e) {
       const c = conflictsOf(e);
       if (c) setConflicts(c);
@@ -329,6 +350,23 @@ function EventForm({ onClose, onCreated, prefill, editing, canceled, onToggleCan
 
   return (
     <>
+      {editing ? (
+        <div className="mb-4">
+          <GetReady
+            event={{
+              id: editing.id,
+              title: editing.title,
+              start_at: occurrence?.start_at ?? editing.start_at,
+              end_at: occurrence?.end_at ?? editing.end_at,
+              all_day: editing.all_day,
+              is_recurring: !!editing.recurrence_rule,
+              category_id: editing.category_id,
+            }}
+            seriesStart={editing.start_at}
+            onChanged={() => onLinkedChanged?.()}
+          />
+        </div>
+      ) : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -436,6 +474,16 @@ function EventForm({ onClose, onCreated, prefill, editing, canceled, onToggleCan
           <RemindersEditor targetType="event" targetId={editing.id} />
         </div>
       ) : null}
+      <LinkedTasksPrompt
+        prompt={movePrompt ? { mode: "move", title: title.trim(), count: movePrompt.count } : null}
+        onCancel={() => setMovePrompt(null)}
+        onChoose={async (c) => {
+          const allow = movePrompt?.allow ?? false;
+          setMovePrompt(null);
+          setLinkedChoice(c);
+          await submit(allow, c);
+        }}
+      />
     </>
   );
 }

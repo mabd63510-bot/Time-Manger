@@ -4,9 +4,14 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
 import { describedBy } from "../../lib/aria";
+import { CalendarDays, Link2, Pencil, Unlink } from "lucide-react";
+import { EventPicker } from "../../components/EventPicker";
 import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
+import { useFormat } from "../../i18n/useFormat";
+import { DEADLINE_OPTIONS, DEFAULT_LINK_PREFS, REMIND_OPTIONS, deadlineBefore, offsetOf, type LinkedEvent } from "../../lib/eventLink";
+import { isoToLocalInput, localInputToIso } from "../../lib/tz";
 import {
   buildTaskPayload,
   deadlineChipValue,
@@ -70,6 +75,36 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
   const set = <K extends keyof TaskFormValues>(k: K, v: TaskFormValues[K]) => setValues((x) => ({ ...x, [k]: v }));
   const err = (k: keyof FormErrors) => (errors[k] ? t(errors[k]!) : undefined);
   const { categories } = useCategories();
+  const fmt = useFormat();
+  const { prefs } = usePrefs();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const initialOffset = task?.event ? offsetOf(task.event.start_at, task.deadline_at) : null;
+  const [deadlineLinked, setDeadlineLinked] = useState(initialOffset !== null);
+  const [deadlineMinutes, setDeadlineMinutes] = useState<number>(initialOffset ?? prefs?.link_deadline_minutes ?? 60);
+  const eventCategory = categories.find((c) => c.id === values.event?.category_id)?.name;
+
+  /** Deadline = this many minutes before the linked event starts. */
+  function applyDeadline(minutes: number, ev = values.event) {
+    if (!ev) return;
+    set("deadline", isoToLocalInput(deadlineBefore(ev.start_at, minutes), timeZone));
+    setPicking(true);
+  }
+
+  /** A new link applies the user's link settings: deadline before the event, reminder, the event's category. */
+  function pick(ev: LinkedEvent) {
+    setPickerOpen(false);
+    const p = prefs ?? DEFAULT_LINK_PREFS;
+    setValues((x) => ({
+      ...x,
+      event: ev,
+      eventRemind: p.link_remind,
+      eventRemindMinutes: p.link_remind_minutes,
+      ...(p.link_take_category && ev.category_id ? { categoryId: ev.category_id, category: "" } : {}),
+    }));
+    setDeadlineLinked(p.link_deadline_before_event);
+    setDeadlineMinutes(p.link_deadline_minutes);
+    if (p.link_deadline_before_event) applyDeadline(p.link_deadline_minutes, ev);
+  }
 
   async function submit(e: FormEvent, again = false) {
     e.preventDefault();
@@ -152,6 +187,110 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
           />
         </Field>
       ) : null}
+      <div className="space-y-2" data-testid="task-event-link">
+        {values.event ? (
+          <>
+            <p className="text-sm font-medium">{t("link.linkedEvent")}</p>
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-accent bg-accent-soft p-3">
+              <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-accent" />
+              <div className="min-w-0 flex-1">
+                <p dir="auto" className="truncate text-sm font-semibold">
+                  {values.event.title}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  <bdi>{fmt.day(values.event.start_at)}</bdi> ·{" "}
+                  <bdi>{values.event.all_day ? t("calendar.allDay") : fmt.timeRange(values.event.start_at, values.event.end_at)}</bdi>
+                  {values.event.status === "canceled" ? <> · {t("link.canceled")}</> : null}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => setPickerOpen(true)}>
+                  <Pencil aria-hidden="true" className="size-4" />
+                  {t("link.change")}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => set("event", null)}>
+                  <Unlink aria-hidden="true" className="size-4" />
+                  {t("link.unlink")}
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    checked={deadlineLinked}
+                    onChange={(e) => {
+                      setDeadlineLinked(e.target.checked);
+                      if (e.target.checked) applyDeadline(deadlineMinutes);
+                    }}
+                  />
+                  {t("link.deadlineBefore")}
+                </label>
+                <Select
+                  aria-label={t("link.deadlineBefore")}
+                  className="h-8 w-auto py-0 text-sm"
+                  value={String(deadlineMinutes)}
+                  disabled={!deadlineLinked}
+                  onChange={(e) => {
+                    setDeadlineMinutes(Number(e.target.value));
+                    applyDeadline(Number(e.target.value));
+                  }}
+                >
+                  {DEADLINE_OPTIONS.map((m) => (
+                    <option key={m} value={m}>
+                      {t(`link.before.m${m}`)}
+                    </option>
+                  ))}
+                </Select>
+                {deadlineLinked && values.deadline ? (
+                  <span className="text-xs text-ink-muted">
+                    → <bdi>{t("link.dueAt", { when: fmt.dayTime(localInputToIso(values.deadline, timeZone) ?? values.event.start_at) })}</bdi>
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" className="size-4 accent-accent" checked={values.eventRemind} onChange={(e) => set("eventRemind", e.target.checked)} />
+                  {t("link.remindIfNotDone")}
+                </label>
+                <Select
+                  aria-label={t("link.remindIfNotDone")}
+                  className="h-8 w-auto py-0 text-sm"
+                  value={String(values.eventRemindMinutes)}
+                  disabled={!values.eventRemind}
+                  onChange={(e) => set("eventRemindMinutes", Number(e.target.value))}
+                >
+                  {[...new Set([...REMIND_OPTIONS, values.eventRemindMinutes])].sort((a, b) => a - b).map((m) => (
+                    <option key={m} value={m}>
+                      {(REMIND_OPTIONS as readonly number[]).includes(m) ? t(`link.before.m${m}`) : t("reminders.offset.before", { minutes: m })}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {values.event.category_id ? (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    checked={values.categoryId === values.event.category_id}
+                    onChange={(e) => setValues((x) => ({ ...x, categoryId: e.target.checked ? (x.event?.category_id ?? "") : "", category: "" }))}
+                  />
+                  {t("link.takeCategory")}
+                  {eventCategory ? <span className="text-ink-muted">({eventCategory})</span> : null}
+                </label>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <Button variant="secondary" size="sm" onClick={() => setPickerOpen(true)}>
+            <Link2 aria-hidden="true" className="size-4" />
+            {t("link.linkToEvent")}
+          </Button>
+        )}
+      </div>
+      <EventPicker open={pickerOpen} current={values.event} newEventTitle={values.title.trim()} onClose={() => setPickerOpen(false)} onPick={pick} />
       <details className="rounded-md border border-subtle p-3" open={!creating}>
         <summary className="cursor-pointer text-sm font-medium">{t("tasks.form.moreOptions")}</summary>
         <div className="mt-3 space-y-3">

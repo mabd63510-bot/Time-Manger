@@ -53,6 +53,7 @@ class ReminderTarget(StrEnum):
     WORK_SESSION = "work_session"
     EVENT = "event"
     DEADLINE = "deadline"
+    LINKED_EVENT = "linked_event"  # a task, anchored on its linked event's start
 
 
 class ReminderStatus(StrEnum):

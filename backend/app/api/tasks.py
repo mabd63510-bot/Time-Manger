@@ -13,10 +13,22 @@ from app.api.schemas import (
     TransitionOut,
     UtcDt,
 )
+from app.db.models import Task
 from app.domain.enums import Priority, TaskStatus
+from app.services.links import LinkService
 from app.services.tasks import TaskService
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+
+def _outs(ctx: CtxDep, tasks: list[Task]) -> list[TaskOut]:
+    """TaskOut with the linked event's summary filled in."""
+    LinkService(ctx).annotate(tasks)
+    return [TaskOut.model_validate(t) for t in tasks]
+
+
+def _out(ctx: CtxDep, task: Task) -> TaskOut:
+    return _outs(ctx, [task])[0]
 
 
 @router.get("", response_model=TaskList)
@@ -27,6 +39,7 @@ def list_tasks(
     category: Annotated[str | None, Query(max_length=64)] = None,
     category_id: Annotated[str | None, Query(max_length=36)] = None,
     parent_id: Annotated[str | None, Query(max_length=36)] = None,
+    event_id: Annotated[str | None, Query(max_length=36)] = None,
     due_start: UtcDt | None = None,
     due_end: UtcDt | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
@@ -34,26 +47,26 @@ def list_tasks(
 ) -> TaskList:
     rows, total = TaskService(ctx).list_tasks(
         status=status, priority=priority, category=category, category_id=category_id,
-        parent_id=parent_id,
+        parent_id=parent_id, event_id=event_id,
         due_start=due_start, due_end=due_end, limit=limit, offset=offset,
     )  # fmt: skip
-    return TaskList(items=[TaskOut.model_validate(r) for r in rows], total=total)
+    return TaskList(items=_outs(ctx, rows), total=total)
 
 
 @router.post("", response_model=TaskOut, status_code=201)
 def create_task(body: TaskCreate, ctx: CtxDep) -> TaskOut:
-    return TaskOut.model_validate(TaskService(ctx).create(body.model_dump()))
+    return _out(ctx, TaskService(ctx).create(body.model_dump()))
 
 
 @router.get("/{task_id}", response_model=TaskOut)
 def get_task(task_id: str, ctx: CtxDep) -> TaskOut:
-    return TaskOut.model_validate(TaskService(ctx).get_fresh(task_id))
+    return _out(ctx, TaskService(ctx).get_fresh(task_id))
 
 
 @router.patch("/{task_id}", response_model=TaskOut)
 def update_task(task_id: str, body: TaskUpdate, ctx: CtxDep) -> TaskOut:
     changes = body.model_dump(exclude_unset=True)
-    return TaskOut.model_validate(TaskService(ctx).update(task_id, changes))
+    return _out(ctx, TaskService(ctx).update(task_id, changes))
 
 
 @router.delete("/{task_id}", status_code=204, dependencies=[ConfirmDep])
@@ -68,8 +81,8 @@ def delete_task(
 def transition_task(task_id: str, body: TransitionIn, ctx: CtxDep) -> TransitionOut:
     task, nxt = TaskService(ctx).transition(task_id, body.to)
     return TransitionOut(
-        task=TaskOut.model_validate(task),
-        next_task=TaskOut.model_validate(nxt) if nxt else None,
+        task=_out(ctx, task),
+        next_task=_out(ctx, nxt) if nxt else None,
     )
 
 
@@ -83,11 +96,11 @@ def list_subtasks(task_id: str, ctx: CtxDep) -> TaskList:
     svc = TaskService(ctx)
     svc.get(task_id)
     rows, total = svc.list_tasks(parent_id=task_id, limit=500)
-    return TaskList(items=[TaskOut.model_validate(r) for r in rows], total=total)
+    return TaskList(items=_outs(ctx, rows), total=total)
 
 
 @router.post("/{task_id}/subtasks", response_model=TaskOut, status_code=201)
 def create_subtask(task_id: str, body: TaskCreate, ctx: CtxDep) -> TaskOut:
     data = body.model_dump()
     data["parent_task_id"] = task_id
-    return TaskOut.model_validate(TaskService(ctx).create(data))
+    return _out(ctx, TaskService(ctx).create(data))

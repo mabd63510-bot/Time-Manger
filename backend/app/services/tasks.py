@@ -12,12 +12,15 @@ from app.domain.transitions import check_task_transition, is_task_overdue
 from app.errors import Conflict, NotFound, ValidationFailed
 from app.services.base import BaseService, snapshot
 from app.services.categories import CategoryService
+from app.services.links import LINK_REMINDER, LinkService
 from app.services.reminders import purge_reminders
 
 EDITABLE = (
     "kind", "title", "description", "priority", "category", "category_id", "deadline_at",
-    "estimated_minutes", "recurrence_rule", "parent_task_id", "timezone",
+    "estimated_minutes", "recurrence_rule", "parent_task_id", "timezone", "event_id",
+    "event_occurrence_start",
 )  # fmt: skip
+_UNSET = object()
 
 
 def _s(value: Any) -> str | None:
@@ -76,6 +79,46 @@ class TaskService(BaseService):
         ):
             raise ValidationFailed("A task that has subtasks cannot become a subtask.")
 
+    def _check_link(self, task: Task | None, changes: dict[str, Any]) -> None:
+        """Validate an event link in ``changes`` and store its occurrence in normal form."""
+        if "event_id" not in changes and "event_occurrence_start" not in changes:
+            return
+        same = task is not None and changes.get("event_id", task.event_id) == task.event_id
+        event_id = changes.get("event_id", task.event_id if task else None)
+        if not event_id:
+            changes["event_id"] = None
+            changes["event_occurrence_start"] = None
+            return
+        occ = changes.get(
+            "event_occurrence_start", task.event_occurrence_start if task and same else None
+        )
+        _, stored, _, _ = LinkService(self.ctx).resolve(event_id, occ)
+        changes["event_id"] = event_id
+        changes["event_occurrence_start"] = stored
+
+    def unlink(self, task: Task) -> None:
+        """Remove the task's event link (with history); the caller commits."""
+        if task.event_id is not None:
+            self._apply_update(task, {"event_id": None, "event_occurrence_start": None})
+
+    def set_status(self, task: Task, to: TaskStatus) -> None:
+        """Validated status change with history and audit; no commit, no next occurrence."""
+        now = self.ctx.now
+        current = TaskStatus(task.status)
+        check_task_transition(current, to, deadline_at=task.deadline_at, now=now)
+        before = snapshot(task)
+        self._history(task, "status", current, to)
+        task.status = to
+        if to == TaskStatus.COMPLETED:
+            task.completed_at, task.canceled_at = now, None
+        elif to == TaskStatus.CANCELED:
+            task.canceled_at, task.completed_at = now, None
+        elif to == TaskStatus.PENDING:
+            task.completed_at = task.canceled_at = None
+        task.updated_at = now
+        self.s.flush()
+        self.record("transition", "task", task.id, before, snapshot(task))
+
     # ---- missed derivation ---------------------------------------------------------------
     def _derive_missed(self, task: Task) -> bool:
         if not is_task_overdue(TaskStatus(task.status), task.deadline_at, self.ctx.now):
@@ -109,6 +152,7 @@ class TaskService(BaseService):
         category: str | None = None,
         category_id: str | None = None,
         parent_id: str | None = None,
+        event_id: str | None = None,
         due_start: datetime | None = None,
         due_end: datetime | None = None,
         limit: int = 100,
@@ -126,6 +170,8 @@ class TaskService(BaseService):
             conds.append(Task.category_id == category_id)
         if parent_id:
             conds.append(Task.parent_task_id == parent_id)
+        if event_id:
+            conds.append(Task.event_id == event_id)
         if due_start:
             conds.append(Task.deadline_at >= due_start)
         if due_end:
@@ -163,6 +209,9 @@ class TaskService(BaseService):
         )
         self._check_parent(None, data.get("parent_task_id"))
         data = dict(data)
+        reminder = data.pop("event_reminder_minutes", None)
+        if data.get("event_id"):
+            self._check_link(None, data)
         CategoryService(self.ctx).link(data)
         task = self.add(
             Task,
@@ -180,16 +229,25 @@ class TaskService(BaseService):
             parent_task_id=data.get("parent_task_id"),
             timezone=data.get("timezone") or self.user_zone().key,
             source_item_id=data.get("source_item_id"),
+            event_id=data.get("event_id"),
+            event_occurrence_start=data.get("event_occurrence_start"),
         )
         self.s.flush()
         self._history(task, "created", None, task.title)
         self.record("create", "task", task.id, None, snapshot(task))
+        if reminder is not None and task.event_id:
+            LinkService(self.ctx).set_reminder(task, reminder)
         self.s.commit()
         return task
 
     def update(self, task_id: str, changes: dict[str, Any]) -> Task:
         task = self.get_fresh(task_id)
+        changes = dict(changes)
+        reminder = changes.pop("event_reminder_minutes", _UNSET)
+        self._check_link(task, changes)
         self._apply_update(task, changes)
+        if reminder is not _UNSET:
+            LinkService(self.ctx).set_reminder(task, reminder)  # type: ignore[arg-type]
         self.s.commit()
         return task
 
@@ -225,6 +283,8 @@ class TaskService(BaseService):
                 setattr(
                     task, key, str(changes[key]) if key in ("kind", "priority") else changes[key]
                 )
+        if "event_id" in changes and task.event_id is None:
+            purge_reminders(self, [(LINK_REMINDER, task.id)])
         task.updated_at = self.ctx.now
         self.s.flush()
         self.record("update", "task", task.id, before, snapshot(task))
@@ -257,7 +317,7 @@ class TaskService(BaseService):
             self.record("delete", "work_session", ws.id, snapshot(ws), None)
         purge_reminders(
             self,
-            [("task", task.id), ("deadline", task.id)]
+            [("task", task.id), ("deadline", task.id), (LINK_REMINDER, task.id)]
             + [("work_session", ws.id) for ws in sessions],
         )
         before = snapshot(task)
@@ -270,21 +330,7 @@ class TaskService(BaseService):
 
     def transition(self, task_id: str, to: TaskStatus) -> tuple[Task, Task | None]:
         task = self.get_fresh(task_id)
-        now = self.ctx.now
-        current = TaskStatus(task.status)
-        check_task_transition(current, to, deadline_at=task.deadline_at, now=now)
-        before = snapshot(task)
-        self._history(task, "status", current, to)
-        task.status = to
-        if to == TaskStatus.COMPLETED:
-            task.completed_at, task.canceled_at = now, None
-        elif to == TaskStatus.CANCELED:
-            task.canceled_at, task.completed_at = now, None
-        elif to == TaskStatus.PENDING:
-            task.completed_at = task.canceled_at = None
-        task.updated_at = now
-        self.s.flush()
-        self.record("transition", "task", task.id, before, snapshot(task))
+        self.set_status(task, to)
         nxt = self._spawn_next(task) if to == TaskStatus.COMPLETED else None
         self._derive_missed(task)  # e.g. reopening a task whose deadline already passed
         self.s.commit()

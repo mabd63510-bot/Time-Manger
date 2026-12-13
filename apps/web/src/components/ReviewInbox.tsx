@@ -1,6 +1,6 @@
 import { api, type InboxOut } from "@time-manger/contracts";
 import { Button, Card, CardTitle, cn } from "@time-manger/ui";
-import { CalendarDays, CircleHelp, FileText, ListChecks, type LucideIcon } from "lucide-react";
+import { CalendarDays, CircleHelp, FileText, Link2, ListChecks, Unlink, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { notifyDataChanged } from "../data/events";
@@ -111,6 +111,14 @@ export function ReviewInbox() {
                   {t("review.when")}: {/^\d{4}-\d{2}-\d{2}$/.test(when) ? fmt.day(`${when}T12:00:00`) : fmt.dayTime(when)}
                 </p>
               ) : null}
+              {it.classification === "task" && typeof it.proposed_payload?.["event_id"] === "string" ? (
+                <SuggestedLink
+                  eventId={it.proposed_payload["event_id"]}
+                  occurrence={typeof it.proposed_payload["event_occurrence_start"] === "string" ? it.proposed_payload["event_occurrence_start"] : null}
+                  disabled={disabled}
+                  onUnlink={() => run(it, () => api.inbox.edit(it.id, { payload: { event_id: null, event_occurrence_start: null } }), t("link.unlinked", { title: it.title }))}
+                />
+              ) : null}
               {quote ? (
                 <p dir="auto" className={cn("line-clamp-2 rounded-sm p-2 text-xs break-words", untrustedBox)}>
                   <span className="font-semibold">{t("inbox.untrusted")}: </span>
@@ -143,5 +151,30 @@ export function ReviewInbox() {
 
       <ConflictDialog conflicts={conflicts?.list ?? null} onCancel={() => setConflicts(null)} onAnyway={() => (conflicts ? add(conflicts.item, true) : undefined)} />
     </Card>
+  );
+}
+
+/** The event ASTA linked a suggested task to (the deadline and reminder follow it on approval); can be unlinked. */
+function SuggestedLink({ eventId, occurrence, disabled, onUnlink }: { eventId: string; occurrence: string | null; disabled: boolean; onUnlink: () => void }) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  const ev = useResource(() => api.events.get(eventId), [eventId]);
+  if (!ev.data) return null;
+  const start = occurrence ?? ev.data.start_at;
+  return (
+    <div data-testid="suggested-link" className="flex flex-wrap items-center gap-2 rounded-md border border-accent bg-accent-soft px-2 py-1.5 text-xs">
+      <Link2 aria-hidden="true" className="size-3.5 shrink-0 text-accent" />
+      <span className="min-w-0 flex-1">
+        <span className="sr-only">{t("link.suggested")}: </span>
+        <span dir="auto" className="font-semibold">
+          {t("link.linkedTo", { title: ev.data.title })}
+        </span>{" "}
+        · <bdi>{fmt.dayTime(start)}</bdi>
+      </span>
+      <Button size="sm" variant="ghost" className="h-7 px-2" disabled={disabled} onClick={onUnlink}>
+        <Unlink aria-hidden="true" className="size-3.5" />
+        {t("link.unlink")}
+      </Button>
+    </div>
   );
 }

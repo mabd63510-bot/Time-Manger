@@ -23,6 +23,10 @@ const base: TaskOut = {
   timezone: null,
   created_at: "2026-12-01T08:00:00Z",
   updated_at: "2026-12-01T08:00:00Z",
+  event_id: null,
+  event_occurrence_start: null,
+  event: null,
+  event_reminder_minutes: null,
 };
 const task = (p: Partial<TaskOut>): TaskOut => ({ ...base, title: p.id ?? "x", ...p });
 const local = (v: string) => localInputToIso(v, TZ)!;

@@ -32,6 +32,7 @@ from app.errors import AppError, Conflict, NotFound
 from app.ingestion.base import sha256_hex
 from app.ingestion.payloads import EventPayload, NotePayload, TaskPayload, UnclassifiedPayload
 from app.services.base import BaseService, Ctx, snapshot
+from app.services.links import LinkService
 
 log = logging.getLogger("time_manger")
 CHUNK_OVERLAP = 300
@@ -361,6 +362,7 @@ class InboxAIService(BaseService):
             "chunk": chunk,
             "reference_date": today.isoformat(),
         }
+        LinkService(self.ctx).suggest_into(kind, payload, evidence)
         row = self.add(
             InboxItem,
             source_item_id=si.id,

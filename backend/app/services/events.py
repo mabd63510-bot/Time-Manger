@@ -11,6 +11,7 @@ from app.errors import NotFound, ValidationFailed
 from app.scheduling.intervals import Interval
 from app.services.base import BaseService, snapshot
 from app.services.categories import CategoryService
+from app.services.links import LinkService
 from app.services.reminders import purge_reminders
 from app.services.schedule import ScheduleService
 
@@ -85,7 +86,9 @@ class EventService(BaseService):
     def update(self, event_id: str, changes: dict[str, Any]) -> CalendarEvent:
         ev = self.get(event_id)
         before = snapshot(ev)
+        old_start = ev.start_at
         allow = changes.pop("allow_conflict", False)
+        linked_choice = changes.pop("linked_tasks", None)
         if "category" in changes or "category_id" in changes:
             CategoryService(self.ctx).link(changes)
         merged = {
@@ -124,11 +127,15 @@ class EventService(BaseService):
         if override:
             after["conflict_override"] = True
         self.record("update", "event", ev.id, before, after)
+        self.s.flush()
+        LinkService(self.ctx).after_event_update(ev, old_start, linked_choice)
         self.s.commit()
         return ev
 
-    def delete(self, event_id: str) -> None:
+    def delete(self, event_id: str, linked_tasks: str | None = None) -> None:
+        """Delete the event; its linked tasks are unlinked (``cancel``: canceled too)."""
         ev = self.get(event_id)
+        LinkService(self.ctx).before_event_delete(ev, linked_tasks)
         self.record("delete", "event", ev.id, snapshot(ev), None)
         purge_reminders(self, [("event", ev.id)])
         self.s.delete(ev)

@@ -14,6 +14,7 @@ import { AiSettings } from "./settings/AiSettings";
 import { AuditSettings } from "./settings/AuditSettings";
 import { CategoriesSettings } from "./settings/CategoriesSettings";
 import { DataSettings } from "./settings/DataSettings";
+import { LinkSettings } from "./settings/LinkSettings";
 import { DocumentsPage } from "./DocumentsPage";
 import { ReviewInbox } from "../components/ReviewInbox";
 import { PhoneAiCard } from "../components/PhoneAiCard";
@@ -112,6 +113,7 @@ export function SettingsPage() {
         <TabsContent value="profile" className="space-y-4">
           {error ? <ErrorState error={error} onRetry={reload} /> : null}
           {prefs ? <PreferencesForm prefs={prefs} /> : null}
+          {prefs ? <LinkSettings prefs={prefs} /> : null}
           <Card className="space-y-2">
             <CardTitle className="flex items-center gap-2">
               <Brain aria-hidden="true" className="size-5" />

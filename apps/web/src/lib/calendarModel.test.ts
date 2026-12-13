@@ -13,6 +13,10 @@ const item = (over: Partial<CalendarItem>): CalendarItem => ({
   task_id: null,
   priority: null,
   category: null,
+  category_id: null,
+  linked_total: 0,
+  linked_done: 0,
+  event_id: null,
   ...over,
 });
 

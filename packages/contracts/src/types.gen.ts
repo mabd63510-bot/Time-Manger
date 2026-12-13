@@ -125,10 +125,14 @@ export interface BusiestHours {
 export interface CalendarItem {
   all_day: boolean;
   category: string | null;
+  category_id: string | null;
   end_at: string;
+  event_id: string | null;
   id: string;
   is_fixed: boolean;
   kind: "event" | "work_session" | "deadline";
+  linked_done: number;
+  linked_total: number;
   priority: string | null;
   start_at: string;
   status: string;
@@ -395,10 +399,13 @@ export interface EventList {
 export interface EventOccurrence {
   all_day: boolean;
   category: string | null;
+  category_id: string | null;
   end_at: string;
   event_id: string;
   is_fixed: boolean;
   is_recurring: boolean;
+  linked_done: number;
+  linked_total: number;
   location: string | null;
   start_at: string;
   title: string;
@@ -430,6 +437,7 @@ export interface EventUpdate {
   description?: string | null;
   end_at?: string | null;
   is_fixed?: boolean | null;
+  linked_tasks?: "move" | "keep" | "unlink" | "cancel" | null;
   location?: string | null;
   recurrence_rule?: string | null;
   start_at?: string | null;
@@ -669,6 +677,18 @@ export interface InfeasibilityOut {
   shortfall_minutes: number;
 }
 
+export interface LinkedEventOut {
+  all_day: boolean;
+  category: string | null;
+  category_id: string | null;
+  end_at: string;
+  id: string;
+  is_recurring: boolean;
+  start_at: string;
+  status: string;
+  title: string;
+}
+
 export type Locale = "en" | "he" | "ar";
 
 export const LocaleValues = ["en","he","ar"] as const;
@@ -746,6 +766,11 @@ export interface NoteUpdate {
 export interface PreferencesOut {
   buffer_minutes: number;
   default_slot_minutes: 15 | 30 | 60;
+  link_deadline_before_event: boolean;
+  link_deadline_minutes: number;
+  link_remind: boolean;
+  link_remind_minutes: number;
+  link_take_category: boolean;
   locale: Locale;
   preferred_time_of_day: TimeOfDay;
   timezone: string;
@@ -759,6 +784,11 @@ export interface PreferencesOut {
 export interface PreferencesUpdate {
   buffer_minutes?: number | null;
   default_slot_minutes?: 15 | 30 | 60 | null;
+  link_deadline_before_event?: boolean | null;
+  link_deadline_minutes?: number | null;
+  link_remind?: boolean | null;
+  link_remind_minutes?: number | null;
+  link_take_category?: boolean | null;
   locale?: Locale | null;
   preferred_time_of_day?: TimeOfDay | null;
   timezone?: string | null;
@@ -852,9 +882,9 @@ export type ReminderStatus = "active" | "snoozed" | "dismissed";
 
 export const ReminderStatusValues = ["active","snoozed","dismissed"] as const;
 
-export type ReminderTarget = "task" | "work_session" | "event" | "deadline";
+export type ReminderTarget = "task" | "work_session" | "event" | "deadline" | "linked_event";
 
-export const ReminderTargetValues = ["task","work_session","event","deadline"] as const;
+export const ReminderTargetValues = ["task","work_session","event","deadline","linked_event"] as const;
 
 export interface ReminderUpdate {
   offset_minutes?: number | null;
@@ -962,6 +992,9 @@ export interface TaskCreate {
   deadline_at?: string | null;
   description?: string;
   estimated_minutes?: number | null;
+  event_id?: string | null;
+  event_occurrence_start?: string | null;
+  event_reminder_minutes?: number | null;
   kind?: TaskKind;
   parent_task_id?: string | null;
   priority?: Priority;
@@ -998,6 +1031,10 @@ export interface TaskOut {
   deadline_at: string | null;
   description: string;
   estimated_minutes: number | null;
+  event: LinkedEventOut | null;
+  event_id: string | null;
+  event_occurrence_start: string | null;
+  event_reminder_minutes: number | null;
   id: string;
   kind: TaskKind;
   parent_task_id: string | null;
@@ -1020,6 +1057,9 @@ export interface TaskUpdate {
   deadline_at?: string | null;
   description?: string | null;
   estimated_minutes?: number | null;
+  event_id?: string | null;
+  event_occurrence_start?: string | null;
+  event_reminder_minutes?: number | null;
   kind?: TaskKind | null;
   parent_task_id?: string | null;
   priority?: Priority | null;

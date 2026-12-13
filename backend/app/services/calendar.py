@@ -18,6 +18,7 @@ from app.db.models import (
 from app.scheduling.availability import ImpossibleReport, Slot, find_slots, free_slots
 from app.scheduling.intervals import Interval, pairwise_conflicts
 from app.services.base import BaseService
+from app.services.links import LinkService
 from app.services.preferences import PreferencesService
 from app.services.schedule import ScheduleService, conflict_dict
 from app.services.sessions import SessionService
@@ -35,8 +36,10 @@ class CalendarService(BaseService):
         sched = ScheduleService(self.ctx)
         items: list[dict[str, Any]] = []
         intervals: list[Interval] = []
+        linked = LinkService(self.ctx).grouped()
         for ev, s, e in sched.event_occurrences(start, end, include_canceled=True):
             canceled = ev.status == "canceled"
+            total, done = LinkService.counts(linked.get(ev.id, []), ev, s)
             items.append(
                 {
                     "kind": "event",
@@ -50,6 +53,9 @@ class CalendarService(BaseService):
                     "task_id": None,
                     "priority": None,
                     "category": ev.category,
+                    "category_id": ev.category_id,
+                    "linked_total": total,
+                    "linked_done": done,
                 }  # fmt: skip
             )
             if not ev.all_day and not canceled:
@@ -73,6 +79,8 @@ class CalendarService(BaseService):
                     "task_id": ws.task_id,
                     "priority": task.priority if task else None,
                     "category": task.category if task else None,
+                    "category_id": task.category_id if task else None,
+                    "event_id": task.event_id if task else None,
                 }  # fmt: skip
             )
             intervals.append(Interval(ws.start_at, ws.end_at, "work_session", ws.id))
@@ -98,6 +106,8 @@ class CalendarService(BaseService):
                     "task_id": ws.task_id,
                     "priority": task.priority if task else None,
                     "category": task.category if task else None,
+                    "category_id": task.category_id if task else None,
+                    "event_id": task.event_id if task else None,
                 }  # fmt: skip
             )
         for t in titles.values():
@@ -115,6 +125,8 @@ class CalendarService(BaseService):
                         "task_id": t.id,
                         "priority": t.priority,
                         "category": t.category,
+                        "category_id": t.category_id,
+                        "event_id": t.event_id,
                     }  # fmt: skip
                 )
         items.sort(key=lambda i: (i["start_at"], i["kind"], i["id"]))

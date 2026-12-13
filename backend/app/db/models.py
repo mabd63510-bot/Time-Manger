@@ -66,6 +66,22 @@ class UserPreferences(Scoped, Base):
     preferred_time_of_day: Mapped[str] = mapped_column(
         String(12), nullable=False, default="any", server_default="any"
     )
+    # Defaults for a task linked to an event (each can still be changed on the task itself).
+    link_deadline_before_event: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="1"
+    )
+    link_deadline_minutes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=60, server_default="60"
+    )
+    link_remind: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="1"
+    )
+    link_remind_minutes: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1440, server_default="1440"
+    )
+    link_take_category: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="1"
+    )
 
 
 class ImportJob(Scoped, Base):
@@ -198,6 +214,12 @@ class Task(Scoped, Base):
     source_item_id: Mapped[str | None] = mapped_column(
         ForeignKey("source_items.id", ondelete="SET NULL")
     )
+    # Optional link to the calendar event this task gets you ready for. For a repeating event
+    # ``event_occurrence_start`` names the one occurrence; for a single event it is None.
+    event_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendar_events.id", ondelete="SET NULL"), index=True
+    )
+    event_occurrence_start: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class TaskHistory(Scoped, Base):

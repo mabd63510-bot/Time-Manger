@@ -19,6 +19,7 @@ from app.ingestion.payloads import (
 )
 from app.services.base import BaseService, snapshot
 from app.services.events import EventService
+from app.services.links import LinkService
 from app.services.notes import NoteService
 from app.services.tasks import TaskService
 
@@ -135,15 +136,22 @@ class InboxService(BaseService):
         source_item_id = row.source_item_id
         if kind == "task":
             assert isinstance(model, TaskPayload)
-            created = TaskService(self.ctx).create(
-                {
-                    "title": model.title, "description": model.description,
-                    "priority": model.priority, "category": model.category,
-                    "deadline_at": self._deadline(model),
-                    "estimated_minutes": model.estimated_minutes,
-                    "source_item_id": source_item_id,
-                }
-            )  # fmt: skip
+            data: dict[str, Any] = {
+                "title": model.title, "description": model.description,
+                "priority": model.priority, "category": model.category,
+                "deadline_at": self._deadline(model),
+                "estimated_minutes": model.estimated_minutes,
+                "source_item_id": source_item_id,
+            }  # fmt: skip
+            if model.event_id:
+                link = {**data, "event_id": model.event_id,
+                        "event_occurrence_start": model.event_occurrence_start}  # fmt: skip
+                try:  # the link's defaults: deadline before the event, its category, a reminder
+                    link["event_reminder_minutes"] = LinkService(self.ctx).defaults(link)
+                    data = link
+                except (NotFound, ValidationFailed):  # the event is gone: approve without it
+                    pass
+            created = TaskService(self.ctx).create(data)
         elif kind == "event":
             assert isinstance(model, EventPayload)
             created = EventService(self.ctx).create(

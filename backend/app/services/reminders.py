@@ -24,6 +24,7 @@ PER_TARGET_CAP = 20  # reminders considered per task/session/event in one /remin
 _TARGET_MODEL: dict[ReminderTarget, type] = {
     ReminderTarget.TASK: Task,
     ReminderTarget.DEADLINE: Task,
+    ReminderTarget.LINKED_EVENT: Task,
     ReminderTarget.WORK_SESSION: WorkSession,
     ReminderTarget.EVENT: CalendarEvent,
 }
@@ -84,10 +85,25 @@ class ReminderService(BaseService):
         return getattr(target, "title", None)
 
     # ---- trigger computation -------------------------------------------------------------
-    def _anchor(self, target: Any) -> datetime | None:
+    def _anchor(self, target: Any, target_type: str | None = None) -> datetime | None:
         if isinstance(target, Task):
+            if target_type == ReminderTarget.LINKED_EVENT:
+                return self._linked_start(target)
             return target.deadline_at
         return target.start_at
+
+    def _linked_start(self, task: Task) -> datetime | None:
+        """Start of the event occurrence a task is linked to (None if unlinked or canceled)."""
+        if task.event_id is None:
+            return None
+        ev = self._cache.get((CalendarEvent, task.event_id)) or self.get_scoped(
+            CalendarEvent, task.event_id
+        )
+        if ev is None or ev.status == "canceled":
+            return None
+        if ev.recurrence_rule and task.event_occurrence_start is not None:
+            return task.event_occurrence_start
+        return ev.start_at
 
     def trigger_at(self, rem: Reminder) -> datetime | None:
         """When the reminder fires next (None if its target or anchor is gone)."""
@@ -100,7 +116,7 @@ class ReminderService(BaseService):
         offset = timedelta(minutes=rem.offset_minutes)
         if isinstance(target, CalendarEvent) and target.recurrence_rule:
             return self._recurring_trigger(rem, target, offset)
-        anchor = self._anchor(target)
+        anchor = self._anchor(target, rem.target_type)
         return None if anchor is None else anchor - offset
 
     def _recurring_trigger(
@@ -250,6 +266,12 @@ class ReminderService(BaseService):
 
     # ---- commands ------------------------------------------------------------------------
     def _check_anchor(self, target_type: str, target: Any, offset: int | None) -> None:
+        if target_type == ReminderTarget.LINKED_EVENT:
+            if offset is None or getattr(target, "event_id", None) is None:
+                raise ValidationFailed(
+                    "A linked_event reminder needs offset_minutes and a task linked to an event."
+                )
+            return
         if offset is None:
             return
         if self._anchor(target) is None:

@@ -34,6 +34,9 @@ export interface FcEventInput {
     taskId: string | null;
     startIso: string;
     endIso: string;
+    /** Events: linked tasks of this occurrence ("Get ready" checklist) and how many are done. */
+    linkedTotal: number;
+    linkedDone: number;
   };
 }
 
@@ -54,6 +57,8 @@ export function toFcEvents(items: readonly CalendarItem[], tz: string, editable:
       taskId: i.task_id,
       startIso: i.start_at,
       endIso: i.end_at,
+      linkedTotal: i.linked_total ?? 0,
+      linkedDone: i.linked_done ?? 0,
     },
   }));
 }

@@ -9,11 +9,14 @@ import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { api, type CalendarItem, type EventOut, type SessionStatus } from "@time-manger/contracts";
 import { Button, Card, Dialog, IconButton, PageHeader, SegmentedControl, statusIcons } from "@time-manger/ui";
-import { CalendarPlus, ChevronLeft, ChevronRight, Flag, Plus } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { CalendarPlus, ChevronLeft, ChevronRight, Flag, ListChecks, Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { AppStatusBadge } from "../components/AppStatusBadge";
 import { ConfirmDialog, ErrorState, InlineError } from "../components/common";
+import { LinkedTasksPrompt, type LinkedChoice, type LinkedPromptMode } from "../components/LinkedTasksPrompt";
+import { openLinkedCount } from "../data/links";
 import { RemindersEditor } from "../components/RemindersEditor";
 import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
@@ -29,6 +32,14 @@ type View = "timeGridDay" | "timeGridWeek" | "dayGridMonth" | "listWeek";
 type Slot = 15 | 30 | 60;
 
 const FIRST_DAY = { sunday: 0, monday: 1, saturday: 6 } as const;
+
+interface LinkedPrompt {
+  mode: LinkedPromptMode;
+  title: string;
+  count: number;
+  run: (choice: LinkedChoice) => Promise<void>;
+  back: () => void;
+}
 
 interface PendingConflict {
   conflicts: ConflictInfo[];
@@ -50,7 +61,14 @@ export function CalendarPage() {
   const drag = true; // drag and resize are always on; the pop-up edits exact times
   const [title, setTitle] = useState("");
   const [range, setRange] = useState<{ start: string; end: string } | null>(null);
-  const [selectedKey, setSelectedKey] = useState("");
+  // Opened from a task's event chip (?event=<id>&at=<occurrence start>): start on that day with the event open.
+  const [params, setParams] = useSearchParams();
+  const [deep] = useState(() => {
+    const event = params.get("event");
+    const at = params.get("at");
+    return event ? { event, at: at && !Number.isNaN(Date.parse(at)) ? at : null } : null;
+  });
+  const [selectedKey, setSelectedKey] = useState(deep ? `event:${deep.event}` : "");
   const [sessionOpen, setSessionOpen] = useState(false);
   const [prefill, setPrefill] = useState<{ start: string; end: string } | null>(null);
   const [eventOpen, setEventOpen] = useState(false);
@@ -59,7 +77,12 @@ export function CalendarPage() {
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editing, setEditing] = useState<EventOut | null>(null);
-  const [popupOpen, setPopupOpen] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(deep !== null);
+  /** The clicked occurrence (a repeating event shares one id across its occurrences). */
+  const [occurrence, setOccurrence] = useState<{ start_at: string; end_at: string } | null>(
+    deep?.at ? { start_at: deep.at, end_at: deep.at } : null,
+  );
+  const [linkedPrompt, setLinkedPrompt] = useState<LinkedPrompt | null>(null);
 
   const cal = useResource(
     () => (range ? api.calendar(range.start, range.end) : Promise.resolve(null)),
@@ -104,6 +127,39 @@ export function CalendarPage() {
     setPopupOpen(false);
     setEditing(null);
     setSelectedKey("");
+    setOccurrence(null);
+  }
+
+  useEffect(() => {
+    if (!deep) return;
+    setParams({}, { replace: true });
+    api.events.get(deep.event).then(setEditing, (e: unknown) => setError(errorMessage(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the link this page was opened with
+  }, []);
+
+  /** Ask what happens to open linked tasks first (if the event has any), then run the action. */
+  async function withLinkedTasks(
+    mode: LinkedPromptMode,
+    id: string,
+    title: string,
+    run: (choice: LinkedChoice | null) => Promise<void>,
+    back: () => void = () => undefined,
+  ) {
+    const count = await openLinkedCount(id);
+    if (count === 0) return run(null);
+    setLinkedPrompt({
+      mode,
+      title,
+      count,
+      run: async (choice) => {
+        setLinkedPrompt(null);
+        await run(choice);
+      },
+      back: () => {
+        setLinkedPrompt(null);
+        back();
+      },
+    });
   }
 
   async function openEdit(id: string | undefined = selected?.kind === "event" ? selected.id : undefined) {
@@ -118,14 +174,22 @@ export function CalendarPage() {
 
   /** Cancel keeps the event (greyed out, no reminders); the same call with "scheduled" undoes it. */
   async function setEventStatus(status: "canceled" | "scheduled") {
-    if (selected?.kind === "event") await setEventStatusFor(selected.id, status);
+    if (selected?.kind === "event") await setEventStatusFor(selected.id, status, selected.title);
   }
 
-  async function setEventStatusFor(id: string | undefined, status: "canceled" | "scheduled") {
+  async function setEventStatusFor(id: string | undefined, status: "canceled" | "scheduled", title = "") {
     if (!id) return;
+    if (status === "canceled") {
+      return withLinkedTasks("cancel", id, title, (choice) => applyEventStatus(id, status, choice === "cancel" ? "cancel" : choice ? "keep" : null));
+    }
+    return applyEventStatus(id, status, null);
+  }
+
+  async function applyEventStatus(id: string, status: "canceled" | "scheduled", linked: LinkedChoice | null) {
+    const extra = linked ? { linked_tasks: linked } : {};
     setError(null);
     try {
-      await api.events.update(id, { status });
+      await api.events.update(id, { status, ...extra });
       cal.reload();
     } catch (e) {
       const conflicts = conflictsOf(e);
@@ -134,7 +198,7 @@ export function CalendarPage() {
           conflicts,
           apply: async () => {
             try {
-              await api.events.update(id, { status, allow_conflict: true });
+              await api.events.update(id, { status, allow_conflict: true, ...extra });
               setPending(null);
               cal.reload();
             } catch (err) {
@@ -157,11 +221,18 @@ export function CalendarPage() {
   }
 
   /** Persist a new time for an item; conflicts open the dialog, other errors revert. */
-  async function persistMove(item: Pick<CalendarItem, "kind" | "id">, startIso: string, endIso: string, revert: () => void) {
+  async function persistMove(
+    item: Pick<CalendarItem, "kind" | "id">,
+    startIso: string,
+    endIso: string,
+    revert: () => void,
+    linked: LinkedChoice | null = null,
+    oldStart: string | null = null,
+  ) {
     const send = (allow: boolean) =>
       item.kind === "work_session"
         ? api.sessions.update(item.id, { start_at: startIso, end_at: endIso, allow_conflict: allow })
-        : api.events.update(item.id, { start_at: startIso, end_at: endIso, allow_conflict: allow });
+        : api.events.update(item.id, { start_at: startIso, end_at: endIso, allow_conflict: allow, ...(linked ? { linked_tasks: linked } : {}) });
     setError(null);
     try {
       if (item.kind === "event") {
@@ -174,6 +245,26 @@ export function CalendarPage() {
         if (master.is_fixed) {
           revert(); // fixed events are never moved
           return;
+        }
+        // Only a new start moves deadlines; a resize that keeps the start asks nothing.
+        if (!linked && oldStart && Date.parse(oldStart) !== Date.parse(startIso)) {
+          const count = await openLinkedCount(item.id);
+          if (count > 0) {
+            setLinkedPrompt({
+              mode: "move",
+              title: master.title,
+              count,
+              run: async (choice) => {
+                setLinkedPrompt(null);
+                await persistMove(item, startIso, endIso, revert, choice, oldStart);
+              },
+              back: () => {
+                setLinkedPrompt(null);
+                revert();
+              },
+            });
+            return;
+          }
         }
       }
       await send(false);
@@ -210,6 +301,7 @@ export function CalendarPage() {
 
   function onDropOrResize(arg: EventDropArg | EventResizeDoneArg) {
     const { start, end, extendedProps } = arg.event;
+    const oldStart = arg.oldEvent.start ? wallToInstant(arg.oldEvent.start, timeZone).toISOString() : null;
     const p = extendedProps as FcEventInput["extendedProps"];
     if (!start || !end || (p.kind !== "work_session" && p.kind !== "event")) {
       arg.revert();
@@ -220,6 +312,8 @@ export function CalendarPage() {
       wallToInstant(start, timeZone).toISOString(),
       wallToInstant(end, timeZone).toISOString(),
       () => arg.revert(),
+      null,
+      oldStart,
     );
   }
 
@@ -234,11 +328,32 @@ export function CalendarPage() {
     }
   }
 
-  async function removeSelected() {
+  /** Delete: an event with open linked tasks asks whether to keep or cancel them (they are unlinked, never deleted). */
+  async function askDelete() {
+    if (selected?.kind !== "event") return setDeleteOpen(true);
+    const { id, title } = selected;
+    const count = await openLinkedCount(id);
+    if (count === 0) return setDeleteOpen(true);
+    setLinkedPrompt({
+      mode: "delete",
+      title,
+      count,
+      run: async (choice) => {
+        setLinkedPrompt(null);
+        await removeSelected(choice === "cancel" ? "cancel" : "keep");
+      },
+      back: () => {
+        setLinkedPrompt(null);
+        closePopup();
+      },
+    });
+  }
+
+  async function removeSelected(linked?: "keep" | "cancel") {
     if (!selected) return;
     try {
       if (selected.kind === "work_session") await api.sessions.remove(selected.id);
-      else if (selected.kind === "event") await api.events.remove(selected.id);
+      else if (selected.kind === "event") await api.events.remove(selected.id, linked);
       setDeleteOpen(false);
       closePopup();
       cal.reload();
@@ -270,6 +385,17 @@ export function CalendarPage() {
           </div>
           <div>{itemLabel(p.kind, p.status)}</div>
         </div>
+        {p.kind === "event" && p.linkedTotal > 0 ? (
+          <span
+            data-testid="linked-badge"
+            className={`tm-linked-badge ms-auto inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[0.65rem] font-semibold ${p.linkedDone === p.linkedTotal ? "is-done" : ""}`}
+          >
+            <ListChecks aria-hidden="true" className="size-3" />
+            <bdi>
+              {p.linkedDone}/{p.linkedTotal}
+            </bdi>
+          </span>
+        ) : null}
       </div>
     );
   }
@@ -277,7 +403,8 @@ export function CalendarPage() {
   /** Short (15/30 min) items can clip their label, so the full text is also the accessible name. */
   function onEventMount(arg: EventMountArg) {
     const p = arg.event.extendedProps as FcEventInput["extendedProps"];
-    const full = `${arg.event.title}, ${itemLabel(p.kind, p.status, ", ")}, ${fmt.timeRange(p.startIso, p.endIso)}`;
+    const ready = p.kind === "event" && p.linkedTotal > 0 ? `, ${t("link.getReady")}: ${t("link.progress", { done: p.linkedDone, total: p.linkedTotal })}` : "";
+    const full = `${arg.event.title}, ${itemLabel(p.kind, p.status, ", ")}, ${fmt.timeRange(p.startIso, p.endIso)}${ready}`;
     arg.el.setAttribute("title", full);
     arg.el.setAttribute("aria-label", full);
     arg.el.setAttribute("role", "button");
@@ -332,7 +459,7 @@ export function CalendarPage() {
             </>
           ) : null}
           {selected.kind !== "deadline" ? (
-            <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}>
+            <Button size="sm" variant="ghost" onClick={() => void askDelete()}>
               {t("common.delete")}
             </Button>
           ) : null}
@@ -431,6 +558,7 @@ export function CalendarPage() {
             ref={calRef}
             plugins={[dayGridPlugin, timeGridPlugin, listPlugin, interactionPlugin]}
             initialView={view}
+            initialDate={deep?.at ? instantToWall(deep.at, timeZone) : undefined}
             headerToolbar={false}
             height="auto"
             locales={[heLocale, arLocale]}
@@ -466,6 +594,7 @@ export function CalendarPage() {
             eventClick={(arg) => {
               const p = arg.event.extendedProps as FcEventInput["extendedProps"];
               setSelectedKey(`${p.kind}:${p.rawId}`);
+              setOccurrence({ start_at: p.startIso, end_at: p.endIso });
               setPopupOpen(true); // a pop-up window opens for the clicked item
               if (p.kind === "event") void openEdit(p.rawId);
             }}
@@ -497,6 +626,8 @@ export function CalendarPage() {
       <EventDialog
         open={editing !== null}
         editing={editing}
+        occurrence={occurrence && occurrence.start_at !== occurrence.end_at ? occurrence : occurrence ? { start_at: occurrence.start_at, end_at: new Date(Date.parse(occurrence.start_at) + (editing ? Date.parse(editing.end_at) - Date.parse(editing.start_at) : 0)).toISOString() } : null}
+        onLinkedChanged={cal.reload}
         canceled={selected?.status === "canceled"}
         onClose={closePopup}
         onCreated={() => {
@@ -506,16 +637,21 @@ export function CalendarPage() {
         onToggleCancel={() => {
           const undo = selected?.status === "canceled";
           closePopup();
-          void setEventStatusFor(editing?.id, undo ? "scheduled" : "canceled");
+          void setEventStatusFor(editing?.id, undo ? "scheduled" : "canceled", editing?.title);
         }}
         onDelete={() => {
           setEditing(null);
-          setDeleteOpen(true);
+          void askDelete();
         }}
       />
       <Dialog open={popupOpen && selected !== null && selected.kind !== "event"} onClose={closePopup} title={selected?.title ?? ""}>
         {popupOpen && selected && selected.kind !== "event" ? itemPanel : null}
       </Dialog>
+      <LinkedTasksPrompt
+        prompt={linkedPrompt}
+        onChoose={(c) => linkedPrompt?.run(c)}
+        onCancel={() => linkedPrompt?.back()}
+      />
       <ConflictDialog
         conflicts={pending?.conflicts ?? null}
         onAnyway={() => pending?.apply()}
@@ -530,7 +666,7 @@ export function CalendarPage() {
           setDeleteOpen(false);
           closePopup();
         }}
-        onConfirm={removeSelected}
+        onConfirm={() => removeSelected()}
       />
     </div>
   );

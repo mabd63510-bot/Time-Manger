@@ -52,6 +52,10 @@ class TaskPayload(_Payload):
     # (23:59) in the user's time zone unless ``deadline_at`` is set explicitly.
     deadline_date: date | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, le=60 * 24 * 30)
+    # The calendar event this task gets you ready for (guessed by ASTA or picked by the user);
+    # for a repeating event, which occurrence. Approval checks it still exists.
+    event_id: str | None = Field(default=None, max_length=36)
+    event_occurrence_start: AwareDatetime | None = None
 
 
 class EventPayload(_Payload):

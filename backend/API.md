@@ -165,6 +165,29 @@ reject `COUNT` (use `UNTIL`), and spawn the next occurrence when completed. Per-
   at most 20 reminders per item are considered, and the response has `truncated: true` when any cap
   (20 per item, `limit`, 5000-row scan) hid a reminder.
 
+## Tasks linked to events ("Get ready" checklist)
+
+- A task can link to the event it gets you ready for: `event_id`, plus `event_occurrence_start` for a
+  repeating event (required there, and it must be a real occurrence; `null` for a single event). An event
+  can have many tasks. `PATCH /tasks/{id} {"event_id": null}` unlinks (with history). `GET /tasks?event_id=`
+  filters. `TaskOut.event` summarizes the linked occurrence (title, start/end, status, category).
+- `event_reminder_minutes` on create/update sets (or with `null` removes) one reminder of type
+  `linked_event`: that many minutes before the linked occurrence starts, silent once the task is done or
+  canceled, or when the event is canceled.
+- `GET /calendar` events and `GET /events/occurrences` carry `linked_total` / `linked_done` for each
+  occurrence (canceled tasks don't count); deadline and session items carry the task's `event_id`.
+- `PATCH /events/{id}` takes `linked_tasks`: `move` (shift open tasks' deadlines by the start change; a
+  missed task whose new deadline is in the future becomes pending), `keep`, `unlink`, or `cancel` (with
+  `status: canceled`: cancel open tasks too). Moving a repeating series always moves its tasks'
+  occurrence starts. `DELETE /events/{id}?linked_tasks=keep|cancel` unlinks its tasks (never deletes
+  them) and with `cancel` also cancels the open ones.
+- Preferences: `link_deadline_before_event` + `link_deadline_minutes`, `link_remind` +
+  `link_remind_minutes`, `link_take_category`. They are the defaults the web app applies when you link,
+  and what approval applies to an AI Inbox task that carries `event_id` (only for fields still empty).
+- AI Inbox task proposals may carry `event_id` (and `event_occurrence_start`): when a proposal clearly
+  names one of your events in the next 21 days, it is linked (`evidence.event_link = "guessed"`). Edit the
+  payload with `event_id: null` to unlink before approving; an event deleted meanwhile is dropped.
+
 ## Scheduling suggestions (proposals only)
 
 `POST /schedule/suggestions` `{task_id, remaining_minutes?, start?, end?, min_session_minutes=30,

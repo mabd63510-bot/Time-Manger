@@ -1,4 +1,5 @@
 import type { Priority, TaskCreate, TaskKind, TaskOut } from "@time-manger/contracts";
+import { linkPayload, type LinkedEvent } from "./eventLink";
 import { addDays, instantToWall, isoToLocalInput, localInputToIso, startOfDay, toLocalInput } from "./tz";
 
 export type DeadlineChip = "today" | "tomorrow" | "nextWeek";
@@ -27,6 +28,11 @@ export interface TaskFormValues {
   estimatedMinutes: string;
   recurrence: RecurrencePreset;
   customRule: string;
+  /** The event (occurrence) this task gets you ready for; null = not linked. */
+  event: LinkedEvent | null;
+  /** Remind before the linked event if the task isn't done, this many minutes before it. */
+  eventRemind: boolean;
+  eventRemindMinutes: number;
 }
 
 export type FormErrors = Partial<Record<"title" | "description" | "category" | "deadline" | "estimatedMinutes" | "recurrence" | "customRule", string>>;
@@ -42,6 +48,9 @@ export const emptyTaskForm: TaskFormValues = {
   estimatedMinutes: "",
   recurrence: "none",
   customRule: "",
+  event: null,
+  eventRemind: true,
+  eventRemindMinutes: 1440,
 };
 
 const PRESET_RULES = { daily: "FREQ=DAILY", weekly: "FREQ=WEEKLY", monthly: "FREQ=MONTHLY" } as const;
@@ -110,7 +119,7 @@ export function validateTaskForm(v: TaskFormValues): FormErrors {
 }
 
 /** Payload for create (all fields) built from a validated form. Null fields clear values on PATCH. */
-export function buildTaskPayload(v: TaskFormValues, tz: string): TaskCreate & { category_id: string | null; category?: string | null; deadline_at: string | null; estimated_minutes: number | null; recurrence_rule: string | null } {
+export function buildTaskPayload(v: TaskFormValues, tz: string): TaskCreate & { category_id: string | null; category?: string | null; deadline_at: string | null; estimated_minutes: number | null; recurrence_rule: string | null; event_id: string | null; event_occurrence_start: string | null; event_reminder_minutes: number | null } {
   const category = v.category.trim();
   const est = v.estimatedMinutes.trim();
   return {
@@ -124,6 +133,8 @@ export function buildTaskPayload(v: TaskFormValues, tz: string): TaskCreate & { 
     deadline_at: v.deadline.trim() ? localInputToIso(v.deadline, tz) : null,
     estimated_minutes: est ? Number(est) : null,
     recurrence_rule: buildRrule(v.recurrence, v.customRule),
+    ...linkPayload(v.event),
+    event_reminder_minutes: v.event && v.eventRemind ? v.eventRemindMinutes : null,
   };
 }
 
@@ -140,5 +151,19 @@ export function taskToForm(task: TaskOut, tz: string): TaskFormValues {
     estimatedMinutes: task.estimated_minutes ? String(task.estimated_minutes) : "",
     recurrence: preset,
     customRule: custom,
+    event: task.event
+      ? {
+          id: task.event.id,
+          title: task.event.title,
+          start_at: task.event.start_at,
+          end_at: task.event.end_at,
+          all_day: task.event.all_day,
+          is_recurring: task.event.is_recurring,
+          category_id: task.event.category_id,
+          status: task.event.status,
+        }
+      : null,
+    eventRemind: task.event_reminder_minutes != null,
+    eventRemindMinutes: task.event_reminder_minutes ?? 1440,
   };
 }

@@ -660,10 +660,32 @@
             ],
             "title": "Category"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "end_at": {
             "format": "date-time",
             "title": "End At",
             "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
           },
           "id": {
             "title": "Id",
@@ -681,6 +703,16 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "linked_done": {
+            "default": 0,
+            "title": "Linked Done",
+            "type": "integer"
+          },
+          "linked_total": {
+            "default": 0,
+            "title": "Linked Total",
+            "type": "integer"
           },
           "priority": {
             "anyOf": [
@@ -2174,6 +2206,17 @@
             ],
             "title": "Category"
           },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
           "end_at": {
             "format": "date-time",
             "title": "End At",
@@ -2190,6 +2233,16 @@
           "is_recurring": {
             "title": "Is Recurring",
             "type": "boolean"
+          },
+          "linked_done": {
+            "default": 0,
+            "title": "Linked Done",
+            "type": "integer"
+          },
+          "linked_total": {
+            "default": 0,
+            "title": "Linked Total",
+            "type": "integer"
           },
           "location": {
             "anyOf": [
@@ -2430,6 +2483,23 @@
               }
             ],
             "title": "Is Fixed"
+          },
+          "linked_tasks": {
+            "anyOf": [
+              {
+                "enum": [
+                  "move",
+                  "keep",
+                  "unlink",
+                  "cancel"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Linked Tasks"
           },
           "location": {
             "anyOf": [
@@ -3838,6 +3908,76 @@
         "title": "InfeasibilityOut",
         "type": "object"
       },
+      "LinkedEventOut": {
+        "description": "The event occurrence a task is linked to (for the chip on the task card).",
+        "properties": {
+          "all_day": {
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "category_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
+          },
+          "end_at": {
+            "format": "date-time",
+            "title": "End At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_recurring": {
+            "title": "Is Recurring",
+            "type": "boolean"
+          },
+          "start_at": {
+            "format": "date-time",
+            "title": "Start At",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "start_at",
+          "end_at",
+          "all_day",
+          "status",
+          "category",
+          "category_id",
+          "is_recurring"
+        ],
+        "title": "LinkedEventOut",
+        "type": "object"
+      },
       "Locale": {
         "enum": [
           "en",
@@ -4255,6 +4395,31 @@
             "title": "Default Slot Minutes",
             "type": "integer"
           },
+          "link_deadline_before_event": {
+            "default": true,
+            "title": "Link Deadline Before Event",
+            "type": "boolean"
+          },
+          "link_deadline_minutes": {
+            "default": 60,
+            "title": "Link Deadline Minutes",
+            "type": "integer"
+          },
+          "link_remind": {
+            "default": true,
+            "title": "Link Remind",
+            "type": "boolean"
+          },
+          "link_remind_minutes": {
+            "default": 1440,
+            "title": "Link Remind Minutes",
+            "type": "integer"
+          },
+          "link_take_category": {
+            "default": true,
+            "title": "Link Take Category",
+            "type": "boolean"
+          },
           "locale": {
             "$ref": "#/components/schemas/Locale"
           },
@@ -4335,6 +4500,65 @@
               }
             ],
             "title": "Default Slot Minutes"
+          },
+          "link_deadline_before_event": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Deadline Before Event"
+          },
+          "link_deadline_minutes": {
+            "anyOf": [
+              {
+                "maximum": 43200.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Deadline Minutes"
+          },
+          "link_remind": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Remind"
+          },
+          "link_remind_minutes": {
+            "anyOf": [
+              {
+                "maximum": 43200.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Remind Minutes"
+          },
+          "link_take_category": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Take Category"
           },
           "locale": {
             "anyOf": [
@@ -4867,7 +5091,8 @@
           "task",
           "work_session",
           "event",
-          "deadline"
+          "deadline",
+          "linked_event"
         ],
         "title": "ReminderTarget",
         "type": "string"
@@ -5462,6 +5687,43 @@
             ],
             "title": "Estimated Minutes"
           },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "event_occurrence_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Occurrence Start"
+          },
+          "event_reminder_minutes": {
+            "anyOf": [
+              {
+                "maximum": 525600.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Reminder Minutes"
+          },
           "kind": {
             "$ref": "#/components/schemas/TaskKind",
             "default": "task"
@@ -5685,6 +5947,50 @@
             ],
             "title": "Estimated Minutes"
           },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkedEventOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "event_occurrence_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Occurrence Start"
+          },
+          "event_reminder_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Reminder Minutes"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -5850,6 +6156,43 @@
               }
             ],
             "title": "Estimated Minutes"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 36,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "event_occurrence_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Occurrence Start"
+          },
+          "event_reminder_minutes": {
+            "anyOf": [
+              {
+                "maximum": 525600.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Reminder Minutes"
           },
           "kind": {
             "anyOf": [
@@ -7986,6 +8329,26 @@
             "schema": {
               "title": "Event Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "linked_tasks",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "keep",
+                    "cancel"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Linked Tasks"
             }
           },
           {
@@ -10284,6 +10647,23 @@
                 }
               ],
               "title": "Parent Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Id"
             }
           },
           {

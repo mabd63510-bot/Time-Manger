@@ -1,6 +1,6 @@
 """Work sessions, events, calendar and availability routers."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Response
 
@@ -27,6 +27,7 @@ from app.domain.enums import SessionStatus
 from app.scheduling.availability import ImpossibleReport
 from app.services.calendar import AvailabilityService, CalendarService
 from app.services.events import EventService
+from app.services.links import LinkService
 from app.services.sessions import SessionService
 
 sessions = APIRouter(prefix="/work-sessions", tags=["work-sessions"])
@@ -94,6 +95,7 @@ def list_events(
 @events.get("/occurrences", response_model=list[EventOccurrence])
 def event_occurrences(ctx: CtxDep, rng: RangeDep) -> list[EventOccurrence]:
     """Events in the range with recurrences expanded in their time zone (DST-correct)."""
+    linked = LinkService(ctx).grouped()
     return [
         EventOccurrence(
             event_id=ev.id,
@@ -105,8 +107,12 @@ def event_occurrences(ctx: CtxDep, rng: RangeDep) -> list[EventOccurrence]:
             is_recurring=bool(ev.recurrence_rule),
             location=ev.location,
             category=ev.category,
+            category_id=ev.category_id,
+            linked_total=counts[0],
+            linked_done=counts[1],
         )  # fmt: skip
         for ev, s, e in EventService(ctx).occurrences(rng.start, rng.end)
+        for counts in [LinkService.counts(linked.get(ev.id, []), ev, s)]
     ]
 
 
@@ -130,8 +136,10 @@ def update_event(event_id: str, body: EventUpdate, ctx: CtxDep) -> EventOut:
 
 
 @events.delete("/{event_id}", status_code=204, dependencies=[ConfirmDep])
-def delete_event(event_id: str, ctx: CtxDep) -> Response:
-    EventService(ctx).delete(event_id)
+def delete_event(
+    event_id: str, ctx: CtxDep, linked_tasks: Literal["keep", "cancel"] | None = None
+) -> Response:
+    EventService(ctx).delete(event_id, linked_tasks)
     return Response(status_code=204)
 
 

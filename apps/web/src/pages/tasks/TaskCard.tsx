@@ -14,6 +14,7 @@ import {
 } from "@time-manger/ui";
 import {
   CalendarArrowUp,
+  CalendarDays,
   CalendarPlus,
   Check,
   Clock,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import { AppStatusBadge } from "../../components/AppStatusBadge";
 import { CategoryBadge } from "../../components/CategoryBadge";
 import { RemindersEditor } from "../../components/RemindersEditor";
@@ -258,6 +260,28 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
         ) : null}
         <dt className="sr-only">{t("tasks.due")}</dt>
         <dd>{due}</dd>
+        {task.event ? (
+          <>
+            <dt className="sr-only">{t("link.linkedEvent")}</dt>
+            <dd className="min-w-0 max-w-full">
+              <Link
+                to={`/calendar?event=${encodeURIComponent(task.event.id)}&at=${encodeURIComponent(task.event.start_at)}`}
+                data-testid="event-chip"
+                aria-label={t("link.chipLabel", { title: task.event.title, when: fmt.dayTime(task.event.start_at) })}
+                className={cn(
+                  "inline-flex max-w-full items-center gap-1 rounded-full border border-accent bg-accent-soft px-2 py-0.5 font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                  task.event.status === "canceled" && "border-subtle text-ink-muted line-through",
+                )}
+              >
+                <CalendarDays aria-hidden="true" className="size-3.5 shrink-0" />
+                <span dir="auto" className="truncate">
+                  {task.event.title}
+                </span>
+                <bdi className="shrink-0 font-normal">· {task.event.all_day ? fmt.day(task.event.start_at) : fmt.dayTime(task.event.start_at)}</bdi>
+              </Link>
+            </dd>
+          </>
+        ) : null}
         {session ? (
           <>
             <dt className="sr-only">{t("tasks.board.session")}</dt>

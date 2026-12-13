@@ -54,6 +54,7 @@ import type {
   CalendarOut,
   CountItem,
   EventCreate,
+  EventOccurrence,
   EventOut,
   EventUpdate,
   FindIn,
@@ -205,7 +206,9 @@ export function createClient(options: ClientOptions = {}) {
     request,
     health: () => get<{ status: string; version: string; ai: string }>("/health"),
     tasks: {
-      list: (q: { status?: TaskStatus; priority?: Priority; category?: string; parent_id?: string } = {}) =>
+      list: (
+        q: { status?: TaskStatus; priority?: Priority; category?: string; parent_id?: string; event_id?: string } = {},
+      ) =>
         get<TaskList>("/tasks", { limit: 500, ...q }),
       get: (id: string) => get<TaskOut>(`/tasks/${id}`),
       create: (body: TaskCreate) => post<TaskOut>("/tasks", body),
@@ -228,7 +231,10 @@ export function createClient(options: ClientOptions = {}) {
       create: (body: EventCreate) => post<EventOut>("/events", body),
       get: (id: string) => get<EventOut>(`/events/${id}`),
       update: (id: string, body: EventUpdate) => patch<EventOut>(`/events/${id}`, body),
-      remove: (id: string) => del(`/events/${id}`),
+      /** Delete an event; its linked tasks are unlinked (`cancel`: canceled too). */
+      remove: (id: string, linked_tasks?: "keep" | "cancel") => del(`/events/${id}`, { linked_tasks }),
+      /** Events in the range with repeats expanded (for the event picker), with linked-task counts. */
+      occurrences: (start: string, end: string) => get<EventOccurrence[]>("/events/occurrences", { start, end }),
     },
     calendar: (start: string, end: string) => get<CalendarOut>("/calendar", { start, end }),
     availability: (start: string, end: string, slot_minutes?: 15 | 30 | 60) =>
