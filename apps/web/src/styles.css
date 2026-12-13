@@ -231,6 +231,10 @@
 .tm-glass-scope .bg-surface {
   background-color: var(--tm-glass-card-bg);
 }
+/* A switch that is on keeps its accent fill (the see-through card colour above would hide it). */
+.tm-glass-scope [role="switch"][data-state="checked"] {
+  background-color: var(--tm-color-accent);
+}
 .tm-glass-scope .bg-canvas {
   background-color: var(--tm-glass-soft-bg);
 }

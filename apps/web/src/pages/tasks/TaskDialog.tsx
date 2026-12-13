@@ -193,7 +193,7 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
             <p className="text-sm font-medium">{t("link.linkedEvent")}</p>
             <div className="flex flex-wrap items-center gap-3 rounded-md border border-accent bg-accent-soft p-3">
               <CalendarDays aria-hidden="true" className="size-5 shrink-0 text-accent" />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-[10rem] flex-1">
                 <p dir="auto" className="truncate text-sm font-semibold">
                   {values.event.title}
                 </p>
@@ -246,7 +246,7 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
                 </Select>
                 {deadlineLinked && values.deadline ? (
                   <span className="text-xs text-ink-muted">
-                    → <bdi>{t("link.dueAt", { when: fmt.dayTime(localInputToIso(values.deadline, timeZone) ?? values.event.start_at) })}</bdi>
+                    <bdi>{t("link.dueAt", { when: fmt.dayTime(localInputToIso(values.deadline, timeZone) ?? values.event.start_at) })}</bdi>
                   </span>
                 ) : null}
               </div>

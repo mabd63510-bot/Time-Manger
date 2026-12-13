@@ -64,6 +64,10 @@ test("link a new task to an event, see the chip, then tick it in the event's Get
   await page.keyboard.press("Escape");
   const block = page.locator('.fc-event[data-kind="event"]', { hasText: eventTitle }).first();
   await expect(block.getByTestId("linked-badge")).toHaveText("1/2");
+  // Clean up: these tasks carry a due "before the event" reminder whose banner would cover other tests' clicks.
+  for (const x of (await apiGet<{ items: TaskRow[] }>(request, `/tasks?event_id=${ev.id}`)).items) {
+    expect((await request.delete(`/api/v1/tasks/${x.id}?confirm=true`, { headers: { "X-Time-Manger-Client": "web" } })).ok()).toBeTruthy();
+  }
 });
 
 test("moving a linked event asks first and moves the deadline along", async ({ page, request }) => {

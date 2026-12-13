@@ -1,7 +1,7 @@
 import { ApiError, api, type EventOut, type SessionOut, type TaskOut } from "@time-manger/contracts";
 import { Button, Dialog, Input, Select } from "@time-manger/ui";
 import { Lock, TriangleAlert } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
 import { LinkedTasksPrompt, type LinkedChoice } from "../../components/LinkedTasksPrompt";
@@ -258,6 +258,14 @@ function EventForm({ onClose, onCreated, prefill, prefillTitle, editing, occurre
   const { timeZone } = usePrefs();
   const [title, setTitle] = useState(editing?.title ?? prefillTitle ?? "");
   const [movePrompt, setMovePrompt] = useState<{ count: number; allow: boolean } | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  // The browser focuses the first field when the dialog opens; with the checklist above the form
+  // that would be its "New to-do" box. Keep the focus on the title, as before.
+  useEffect(() => {
+    if (!editing) return;
+    const id = requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(id);
+  }, [editing]);
   const [linkedChoice, setLinkedChoice] = useState<LinkedChoice | null>(null);
   const [start, setStart] = useState(() =>
     editing ? zonedInput(editing.start_at, timeZone) : prefill ? zonedInput(prefill.start, timeZone) : nextHourInput(timeZone),
@@ -376,7 +384,7 @@ function EventForm({ onClose, onCreated, prefill, prefillTitle, editing, occurre
         noValidate
       >
         <Field id="ev-title" label={t("tasks.form.title")} error={titleError}>
-          <Input id="ev-title" dir="auto" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+          <Input id="ev-title" ref={titleRef} dir="auto" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           <label className="flex items-center gap-2">
