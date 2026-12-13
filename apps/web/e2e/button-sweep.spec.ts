@@ -8,7 +8,7 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the
 test.setTimeout(240_000);
 
 const RISKY =
-  /delete|remove|restore|reset|erase|clear|wipe|forget|export|backup|disconnect|sign out|log out|import|upload|sync|refresh feed|send|approve|reject|complete|cancel task|mark all|didn.t happen|attended|done|move to today|finish|start over|skip setup|run|confirm|install|download|switch language|english|עברית|العربية/i;
+  /delete|remove|restore|reset|erase|clear|wipe|forget|export|backup|disconnect|sign out|log out|import|upload|sync|refresh feed|send|approve|reject|complete|cancel task|mark all|didn.t happen|attended|done|move to today|do today|finish|start over|skip setup|run|confirm|install|download|switch language|english|עברית|العربية/i;
 
 const places = [
   { path: "/", heading: "Home" },

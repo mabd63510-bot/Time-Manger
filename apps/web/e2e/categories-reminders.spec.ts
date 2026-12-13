@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { apiGet, apiPost, getPrefs, localInput, openScreen, uid } from "./helpers";
+import { apiGet, apiPost, getPrefs, localInput, openScreen, showTaskDay, taskMenu, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
@@ -26,6 +26,7 @@ test("categories: create, rename, recolor and delete in Settings; a task shows t
   const dialog = page.getByRole("dialog");
   const title = `Cat ${uid()}`;
   await dialog.getByLabel("Title").fill(title);
+  await dialog.getByRole("button", { name: "Today", exact: true }).click();
   await dialog.getByText("More options").click();
   await dialog.getByLabel("Category").selectOption({ label: name });
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -52,10 +53,13 @@ test("categories: create, rename, recolor and delete in Settings; a task shows t
 test("reminders: a due reminder shows an in-app notification, can be snoozed and dismissed", async ({ page, request }) => {
   const prefs = await getPrefs(request);
   const title = `Remind ${uid()}`;
-  const task = await apiPost<{ id: string }>(request, "/tasks", { title, deadline_at: new Date(Date.now() + 7 * 86400_000).toISOString() });
+  const deadline = new Date(Date.now() + 7 * 86400_000).toISOString();
+  const task = await apiPost<{ id: string }>(request, "/tasks", { title, deadline_at: deadline });
   await openScreen(page, "/tasks", "Tasks");
-  await card(page, title).getByRole("button", { name: "Details" }).click();
-  const editor = card(page, title).getByTestId("reminders-editor");
+  await showTaskDay(page, deadline, prefs.timezone);
+  await taskMenu(page, card(page, title), "Details");
+  const details = page.getByRole("dialog");
+  const editor = details.getByTestId("reminders-editor");
   await expect(editor).toContainText("No reminders.");
 
   // A reminder at a specific time in the past is due right away; the app polls and shows it at once after saving.
@@ -66,6 +70,8 @@ test("reminders: a due reminder shows an in-app notification, can be snoozed and
   const toast = page.getByTestId("reminder-toast");
   await expect(toast).toContainText(`Reminder: ${title}`);
   await expect(page.getByRole("button", { name: /Reminders \(1 due\)/ })).toBeVisible();
+  await details.getByRole("button", { name: "Close" }).last().click();
+  await expect(details).toBeHidden();
 
   // The list dialog: snooze hides it from the due list.
   await toast.getByRole("button", { name: "View" }).click();
@@ -80,6 +86,7 @@ test("reminders: a due reminder shows an in-app notification, can be snoozed and
   expect(reminders.items.map((r) => r.status)).toEqual(["snoozed"]);
 
   // Dismiss from the task editor.
+  await taskMenu(page, card(page, title), "Details");
   await editor.getByRole("button", { name: "Dismiss" }).click();
   await expect(editor.getByTestId("reminder-row")).toContainText("Dismissed");
 });
@@ -88,8 +95,8 @@ test("reminders: a task without a deadline explains why it cannot have reminders
   const title = `NoDue ${uid()}`;
   await apiPost(request, "/tasks", { title });
   await openScreen(page, "/tasks", "Tasks");
-  await card(page, title).getByRole("button", { name: "Details" }).click();
-  await expect(card(page, title)).toContainText("Add a deadline to this task");
+  await taskMenu(page, card(page, title), "Details");
+  await expect(page.getByRole("dialog")).toContainText("Add a deadline to this task");
 });
 
 test("reminders: a calendar event can have a reminder before its start", async ({ page, request }) => {
@@ -108,13 +115,11 @@ test("reminders: a calendar event can have a reminder before its start", async (
 
 test("suggestions: a task with an estimate gets proposals and confirming creates the sessions", async ({ page, request }) => {
   const title = `Suggest ${uid()}`;
-  const task = await apiPost<{ id: string }>(request, "/tasks", {
-    title,
-    estimated_minutes: 90,
-    deadline_at: new Date(Date.now() + 20 * 86400_000).toISOString(),
-  });
+  const deadline = new Date(Date.now() + 20 * 86400_000).toISOString();
+  const task = await apiPost<{ id: string }>(request, "/tasks", { title, estimated_minutes: 90, deadline_at: deadline });
   await openScreen(page, "/tasks", "Tasks");
-  await card(page, title).getByRole("button", { name: "Suggest work sessions" }).click();
+  await showTaskDay(page, deadline, (await getPrefs(request)).timezone);
+  await taskMenu(page, card(page, title), "Suggest work sessions");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Find sessions" }).click();
   const result = dialog.getByTestId("suggest-result");
@@ -130,9 +135,11 @@ test("suggestions: a task with an estimate gets proposals and confirming creates
 
 test("suggestions: an impossible request shows the infeasibility report and offers nothing to confirm", async ({ page, request }) => {
   const title = `Impossible ${uid()}`;
-  await apiPost(request, "/tasks", { title, estimated_minutes: 600, deadline_at: new Date(Date.now() + 30 * 60_000).toISOString() });
+  const deadline = new Date(Date.now() + 30 * 60_000).toISOString();
+  await apiPost(request, "/tasks", { title, estimated_minutes: 600, deadline_at: deadline });
   await openScreen(page, "/tasks", "Tasks");
-  await card(page, title).getByRole("button", { name: "Suggest work sessions" }).click();
+  await showTaskDay(page, deadline, (await getPrefs(request)).timezone);
+  await taskMenu(page, card(page, title), "Suggest work sessions");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Find sessions" }).click();
   const result = dialog.getByTestId("suggest-result");
@@ -146,7 +153,7 @@ test("suggestions: a task without an estimate asks for minutes instead of guessi
   const title = `NoEstimate ${uid()}`;
   await apiPost(request, "/tasks", { title });
   await openScreen(page, "/tasks", "Tasks");
-  await card(page, title).getByRole("button", { name: "Suggest work sessions" }).click();
+  await taskMenu(page, card(page, title), "Suggest work sessions");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Find sessions" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();

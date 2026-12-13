@@ -1,23 +1,65 @@
-import { ApiError, api, type TaskOut, type TaskStatus } from "@time-manger/contracts";
-import { Button, Card, CardTitle, Input, PriorityIndicator } from "@time-manger/ui";
-import { CalendarPlus, ChevronDown, ChevronUp, Pencil, Repeat, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { ApiError, api, type SessionOut, type TaskOut, type TaskStatus } from "@time-manger/contracts";
+import {
+  Button,
+  Dialog,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Input,
+  Label,
+  PriorityIndicator,
+  cn,
+  focusRing,
+} from "@time-manger/ui";
+import {
+  CalendarArrowUp,
+  CalendarPlus,
+  Check,
+  Clock,
+  Ellipsis,
+  Flag,
+  Info,
+  Pause,
+  Pencil,
+  Play,
+  Repeat,
+  RotateCcw,
+  Timer,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AppStatusBadge } from "../../components/AppStatusBadge";
 import { CategoryBadge } from "../../components/CategoryBadge";
 import { RemindersEditor } from "../../components/RemindersEditor";
 import { useCategories } from "../../data/categories";
+import { usePrefs } from "../../data/prefs";
 import { ErrorState, InlineError } from "../../components/common";
 import { useResource, errorMessage } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
-import { actionKey, TASK_ACTIONS, toStatusKey } from "../../lib/status";
+import { actionKey, statusLabelKey, TASK_ACTIONS, toStatusKey } from "../../lib/status";
+import { isEndOfDay } from "../../lib/taskBoard";
+import { moveTaskToDay } from "./moveTask";
+import { instantToWall, wallToInstant } from "../../lib/tz";
 
 export interface TaskCardProps {
   task: TaskOut;
+  /** "card" = a board card; "mini" = a one-line item in the Overdue / No date strips. */
+  variant?: "card" | "mini";
+  /** The day the board shows; a deadline on that day is shown as a time only. */
+  day?: { start: Date; end: Date };
+  /** The task's work session on that day, if any. */
+  session?: SessionOut | undefined;
   onChanged: (message?: string) => void;
   onEdit: (task: TaskOut) => void;
   onDelete: (task: TaskOut) => void;
   onSuggest?: (task: TaskOut) => void;
+  onMove?: (task: TaskOut) => void;
+  onDetails?: (task: TaskOut) => void;
+  /** Mini items: move the deadline to today. */
+  onDoToday?: (task: TaskOut) => void;
 }
 
 /** Shows why the API refused a transition (409 invalid_transition lists what is allowed). */
@@ -33,20 +75,50 @@ function useTransitionError() {
   };
 }
 
-export function TaskCard({ task, onChanged, onEdit, onDelete, onSuggest }: TaskCardProps) {
+const ACTION_ICON: Partial<Record<TaskStatus, ReactNode>> = {
+  in_progress: <Play aria-hidden="true" className="size-4" />,
+  completed: <Check aria-hidden="true" className="size-4" />,
+  canceled: <X aria-hidden="true" className="size-4" />,
+};
+
+/** The round marker at the start of a card: priority colour while open, a green tick when done. */
+function Marker({ task }: { task: TaskOut }) {
+  if (task.status === "completed")
+    return (
+      <span aria-hidden="true" className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-status-completed text-white">
+        <Check className="size-3.5" strokeWidth={3} />
+      </span>
+    );
+  const ring =
+    task.status === "canceled" || task.status === "missed"
+      ? "border-strong"
+      : task.priority === "urgent" || task.priority === "high"
+        ? "border-status-missed"
+        : task.priority === "medium"
+          ? "border-status-pending"
+          : "border-strong";
+  return <span aria-hidden="true" className={cn("mt-0.5 size-5 shrink-0 rounded-full border-2", ring)} />;
+}
+
+export function TaskCard({ task, variant = "card", day, session, onChanged, onEdit, onDelete, onSuggest, onMove, onDetails, onDoToday }: TaskCardProps) {
   const { byId } = useCategories();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const fmt = useFormat();
+  const { timeZone } = usePrefs();
   const describe = useTransitionError();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
   const status: TaskStatus = task.status;
   const [now] = useState(() => Date.now());
   const actions = TASK_ACTIONS[status].filter(
     // A missed task can be reopened only while its deadline is still ahead.
     (to) => !(status === "missed" && to === "pending" && (!task.deadline_at || Date.parse(task.deadline_at) <= now)),
   );
+  // One clear next step on the card; everything else lives under ⋯.
+  const main: TaskStatus[] =
+    variant === "mini" ? [] : status === "pending" ? ["in_progress", "completed"] : status === "in_progress" || status === "missed" ? ["completed"] : [];
+  const extra = actions.filter((to) => !main.includes(to));
+  const open = status === "pending" || status === "in_progress" || status === "missed";
 
   async function move(to: TaskStatus) {
     setBusy(true);
@@ -66,94 +138,215 @@ export function TaskCard({ task, onChanged, onEdit, onDelete, onSuggest }: TaskC
     }
   }
 
+  const dueOnDay = !!task.deadline_at && !!day && Date.parse(task.deadline_at) >= day.start.getTime() && Date.parse(task.deadline_at) < day.end.getTime();
+  let due: ReactNode;
+  if (status === "completed" && task.completed_at) due = t("tasks.board.doneAt", { time: fmt.time(task.completed_at) });
+  else if (!task.deadline_at) due = t("tasks.noDeadline");
+  else if (dueOnDay)
+    due = (
+      <span className="inline-flex items-center gap-1">
+        <Flag aria-hidden="true" className="size-3.5" />
+        <span className="sr-only">{t("tasks.due")}</span>
+        {isEndOfDay(task.deadline_at, timeZone) ? t("tasks.board.endOfDay") : fmt.time(task.deadline_at)}
+      </span>
+    );
+  else if (variant === "mini") due = t("tasks.board.wasDue", { when: fmt.day(task.deadline_at) });
+  else due = t(status === "missed" ? "tasks.board.wasDue" : "tasks.board.dueOn", { when: fmt.dayTime(task.deadline_at) });
+
+  const menu = (
+    <DropdownMenu dir={i18n.dir()} modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="ghost" className="size-8 shrink-0 p-0" aria-label={t("tasks.board.more")} title={t("tasks.board.more")}>
+          <Ellipsis aria-hidden="true" className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={4}>
+        {extra.map((to) => (
+          <MenuItem key={to} icon={to === "pending" ? status === "in_progress" ? <Pause className="size-4" /> : <RotateCcw className="size-4" /> : ACTION_ICON[to]} onSelect={() => void move(to)}>
+            {t(actionKey(status, to))}
+          </MenuItem>
+        ))}
+        {onSuggest && open ? (
+          <MenuItem icon={<CalendarPlus className="size-4" />} onSelect={() => onSuggest(task)}>
+            {t("suggest.button")}
+          </MenuItem>
+        ) : null}
+        {onMove && open ? (
+          <MenuItem icon={<CalendarArrowUp className="size-4" />} onSelect={() => onMove(task)}>
+            {t("tasks.board.moveDay")}
+          </MenuItem>
+        ) : null}
+        <MenuItem icon={<Pencil className="size-4" />} onSelect={() => onEdit(task)}>
+          {t("common.edit")}
+        </MenuItem>
+        {onDetails ? (
+          <MenuItem icon={<Info className="size-4" />} onSelect={() => onDetails(task)}>
+            {t("tasks.details")}
+          </MenuItem>
+        ) : null}
+        <MenuItem icon={<Trash2 className="size-4" />} danger onSelect={() => onDelete(task)}>
+          {t("common.delete")}
+        </MenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const statusText =
+    status === "missed" || status === "canceled" ? (
+      <AppStatusBadge status={toStatusKey(status)} />
+    ) : (
+      <span className="sr-only" data-status={status}>
+        {t(statusLabelKey(status))}
+      </span>
+    );
+
+  if (variant === "mini") {
+    return (
+      <div
+        data-testid="task-card"
+        data-task-id={task.id}
+        data-status={status}
+        className="flex max-w-[22rem] shrink-0 items-center gap-2 rounded-lg border border-subtle bg-surface py-1.5 ps-3 pe-1.5 text-sm"
+      >
+        <Marker task={task} />
+        <div className="min-w-0">
+          <h3 className="truncate font-medium" dir="auto" title={task.title}>
+            {task.title}
+          </h3>
+          <p className="flex items-center gap-1.5 text-xs whitespace-nowrap text-ink-muted">
+            {statusText}
+            {task.deadline_at ? <span>{due}</span> : null}
+          </p>
+        </div>
+        {onDoToday ? (
+          <Button size="sm" variant="ghost" className="shrink-0 px-2 font-semibold text-accent" disabled={busy} onClick={() => onDoToday(task)}>
+            {t("tasks.board.doToday")}
+          </Button>
+        ) : null}
+        {menu}
+        {error ? <InlineError>{error}</InlineError> : null}
+      </div>
+    );
+  }
+
   const recurring = !!task.recurrence_rule;
   return (
-    <Card data-testid="task-card" data-task-id={task.id} data-status={status}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <CardTitle as="h2" className="min-w-0 text-base">
+    <article
+      data-testid="task-card"
+      data-task-id={task.id}
+      data-status={status}
+      aria-labelledby={`task-${task.id}`}
+      className="rounded-lg border border-subtle bg-surface p-3 text-ink"
+    >
+      <div className="flex items-start gap-2">
+        <Marker task={task} />
+        <h3 id={`task-${task.id}`} className={cn("min-w-0 flex-1 text-[0.95rem] leading-snug font-semibold", status === "completed" && "text-ink-muted line-through")}>
           <span dir="auto">{task.title}</span>
-        </CardTitle>
-        <AppStatusBadge status={toStatusKey(status)} />
+        </h3>
+        <PriorityIndicator level={task.priority} label={t(`priority.${task.priority}`)} className="shrink-0" />
       </div>
-      <dl className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-        <div className="flex items-center gap-2">
-          <dt className="text-ink-muted">{t("tasks.priority")}</dt>
-          <dd>
-            <PriorityIndicator level={task.priority} label={t(`priority.${task.priority}`)} />
-          </dd>
-        </div>
+      <dl className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-ink-muted">
+        <dt className="sr-only">{t("tasks.status")}</dt>
+        <dd>{statusText}</dd>
         {task.category ? (
-          <div className="flex items-center gap-2">
-            <dt className="text-ink-muted">{t("tasks.category")}</dt>
+          <>
+            <dt className="sr-only">{t("tasks.category")}</dt>
             <dd>
               <CategoryBadge category={task.category_id ? byId.get(task.category_id) : undefined} label={task.category} />
             </dd>
-          </div>
+          </>
         ) : null}
-        <div className="flex items-center gap-2">
-          <dt className="text-ink-muted">{t("tasks.due")}</dt>
-          <dd>{task.deadline_at ? fmt.dayTime(task.deadline_at) : t("tasks.noDeadline")}</dd>
-        </div>
+        <dt className="sr-only">{t("tasks.due")}</dt>
+        <dd>{due}</dd>
+        {session ? (
+          <>
+            <dt className="sr-only">{t("tasks.board.session")}</dt>
+            <dd className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 font-medium text-accent">
+              <Clock aria-hidden="true" className="size-3.5" />
+              {t("tasks.board.session")} <span dir="ltr">{fmt.timeRange(session.start_at, session.end_at)}</span>
+            </dd>
+          </>
+        ) : null}
         {task.estimated_minutes ? (
-          <div className="flex items-center gap-2">
-            <dt className="text-ink-muted">{t("tasks.estimate")}</dt>
-            <dd>{t("tasks.minutes", { n: task.estimated_minutes })}</dd>
-          </div>
+          <>
+            <dt className="sr-only">{t("tasks.estimate")}</dt>
+            <dd className="inline-flex items-center gap-1">
+              <Timer aria-hidden="true" className="size-3.5" />
+              {t("tasks.minutes", { n: task.estimated_minutes })}
+            </dd>
+          </>
         ) : null}
         {recurring ? (
-          <div className="flex items-center gap-2">
+          <>
             <dt className="sr-only">{t("tasks.form.recurrence")}</dt>
-            <dd className="inline-flex items-center gap-1 text-xs font-medium">
+            <dd className="inline-flex items-center gap-1">
               <Repeat aria-hidden="true" className="size-3.5" />
               {t("tasks.repeats")}
             </dd>
-          </div>
+          </>
         ) : null}
       </dl>
       {task.description ? (
-        <p dir="auto" className="mt-2 text-sm whitespace-pre-line">
+        <p dir="auto" className="mt-1.5 line-clamp-2 text-xs whitespace-pre-line text-ink-muted">
           {task.description}
         </p>
       ) : null}
-
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {actions.map((to) => (
-          <Button key={to} size="sm" variant={to === "completed" ? "primary" : "secondary"} disabled={busy} onClick={() => void move(to)}>
-            {t(actionKey(status, to))}
-          </Button>
-        ))}
-        {onSuggest && (status === "pending" || status === "in_progress" || status === "missed") ? (
-          <Button size="sm" variant="secondary" onClick={() => onSuggest(task)}>
-            <CalendarPlus aria-hidden="true" className="size-4" />
-            {t("suggest.button")}
-          </Button>
-        ) : null}
-        <Button size="sm" variant="ghost" onClick={() => onEdit(task)}>
-          <Pencil aria-hidden="true" className="size-4" />
-          {t("common.edit")}
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => onDelete(task)}>
-          <Trash2 aria-hidden="true" className="size-4" />
-          {t("common.delete")}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ms-auto"
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open ? <ChevronUp aria-hidden="true" className="size-4" /> : <ChevronDown aria-hidden="true" className="size-4" />}
-          {t("tasks.details")}
-        </Button>
+      <div className="mt-2.5 flex items-center gap-2">
+        {main
+          .filter((to) => actions.includes(to))
+          .map((to) => (
+            <Button key={to} size="sm" variant={to === "completed" ? "primary" : "secondary"} disabled={busy} onClick={() => void move(to)}>
+              {ACTION_ICON[to]}
+              {t(actionKey(status, to))}
+            </Button>
+          ))}
+        <span className="flex-1" />
+        {menu}
       </div>
       {error ? (
         <div className="mt-2">
           <InlineError>{error}</InlineError>
         </div>
       ) : null}
-      {open ? <TaskDetails task={task} onChanged={onChanged} /> : null}
-    </Card>
+    </article>
+  );
+}
+
+function MenuItem({ icon, danger, onSelect, children }: { icon?: ReactNode; danger?: boolean; onSelect: () => void; children: ReactNode }) {
+  return (
+    <DropdownMenuItem
+      onSelect={onSelect}
+      className={cn(
+        "flex h-10 cursor-pointer items-center gap-2.5 px-3 text-sm outline-none data-[highlighted]:bg-accent-soft",
+        danger ? "text-status-missed" : "text-ink",
+        focusRing,
+      )}
+    >
+      <span aria-hidden="true" className="grid size-4 place-items-center">
+        {icon}
+      </span>
+      {children}
+    </DropdownMenuItem>
+  );
+}
+
+/** Subtasks, change history and reminders of one task, in a pop-up. */
+export function TaskDetailsDialog({ task, onClose, onChanged }: { task: TaskOut | null; onClose: () => void; onChanged: (m?: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog
+      open={task !== null}
+      onClose={onClose}
+      title={task?.title ?? ""}
+      className="w-[min(44rem,calc(100vw-1.5rem))]"
+      footer={
+        <Button variant="secondary" onClick={onClose}>
+          {t("common.close")}
+        </Button>
+      }
+    >
+      {task ? <TaskDetails task={task} onChanged={onChanged} /> : null}
+    </Dialog>
   );
 }
 
@@ -192,7 +385,12 @@ function TaskDetails({ task, onChanged }: { task: TaskOut; onChanged: (m?: strin
 
   const subtasks = subs.data?.items ?? [];
   return (
-    <div className="mt-3 grid gap-4 border-t border-subtle pt-3 md:grid-cols-2">
+    <div className="grid gap-4 md:grid-cols-2">
+      {task.description ? (
+        <p dir="auto" className="text-sm whitespace-pre-line md:col-span-2">
+          {task.description}
+        </p>
+      ) : null}
       <section aria-label={t("tasks.subtasks")} className="space-y-2">
         <h3 className="text-sm font-semibold">{t("tasks.subtasks")}</h3>
         {subs.error ? <ErrorState error={subs.error} onRetry={subs.reload} /> : null}
@@ -248,5 +446,82 @@ function TaskDetails({ task, onChanged }: { task: TaskOut; onChanged: (m?: strin
         <p className="text-xs text-ink-muted md:col-span-2">{t("reminders.needsDeadline")}</p>
       )}
     </div>
+  );
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const dateValue = (instant: Date | string, tz: string) => {
+  const w = instantToWall(instant, tz);
+  return `${w.getUTCFullYear()}-${pad(w.getUTCMonth() + 1)}-${pad(w.getUTCDate())}`;
+};
+
+/** "Move to another day": pick a date; the task keeps its clock time. */
+export function MoveDayDialog({ task, onClose, onMoved }: { task: TaskOut | null; onClose: () => void; onMoved: (message: string) => void }) {
+  const { t } = useTranslation();
+  const fmt = useFormat();
+  const { timeZone } = usePrefs();
+  const [value, setValue] = useState("");
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (task && shownFor !== task.id) {
+    setShownFor(task.id);
+    setValue(dateValue(task.deadline_at ?? new Date(), timeZone));
+    setError(null);
+  }
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!task) return;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!m) {
+      setError(t("tasks.board.pickDay"));
+      return;
+    }
+    const start = wallToInstant(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])), timeZone);
+    setBusy(true);
+    try {
+      await moveTaskToDay(task, start, timeZone);
+      setShownFor(null);
+      onMoved(t("tasks.board.movedTo", { title: task.title, day: fmt.long(start) }));
+    } catch (ex) {
+      setError(errorMessage(ex));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={task !== null}
+      onClose={() => {
+        setShownFor(null);
+        onClose();
+      }}
+      title={t("tasks.board.moveDay")}
+      description={task?.title}
+    >
+      <form className="space-y-3" onSubmit={(e) => void save(e)}>
+        <div className="space-y-1">
+          <Label htmlFor="move-day">{t("tasks.board.newDay")}</Label>
+          <Input id="move-day" type="date" value={value} onChange={(e) => setValue(e.target.value)} />
+        </div>
+        {error ? <InlineError>{error}</InlineError> : null}
+        <div className="flex justify-end gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setShownFor(null);
+              onClose();
+            }}
+          >
+            {t("common.cancel")}
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {t("tasks.board.moveSave")}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

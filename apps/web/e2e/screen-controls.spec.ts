@@ -93,11 +93,15 @@ test("tasks: day navigation and the priority and category filters", async ({ pag
 
   const day = page.getByTestId("board-day");
   const today = await day.innerText();
+  // A task due tomorrow belongs to tomorrow only.
+  await expect(card(`Tomorrow ${tag}`)).toHaveCount(0);
   await page.getByRole("button", { name: "Next day" }).click();
   await expect(day).not.toHaveText(today);
   await expect(card(`Tomorrow ${tag}`)).toBeVisible();
+  await expect(card(`High ${tag}`)).toHaveCount(0);
   await page.getByRole("button", { name: "Previous day" }).click();
   await expect(day).toHaveText(today);
+  await expect(card(`Tomorrow ${tag}`)).toHaveCount(0);
   await page.getByRole("button", { name: "Next day" }).click();
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(day).toHaveText(today);

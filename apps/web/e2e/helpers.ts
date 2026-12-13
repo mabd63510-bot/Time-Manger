@@ -110,3 +110,43 @@ export async function closeEventFinder(page: Page): Promise<void> {
   if (await dialog.isVisible()) await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 }
+
+/** ISO instant for `hh:mm` on the day `dayShift` days from today, in the IANA zone `tz`. */
+export function localDayAt(tz: string, dayShift: number, hm: string): string {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date())
+    .split("-")
+    .map(Number);
+  const [h, mi] = hm.split(":").map(Number);
+  const wall = Date.UTC(y!, m! - 1, d! + dayShift, h!, mi!);
+  const offset = (ms: number) => {
+    const p: Record<string, number> = {};
+    for (const x of new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(ms)))
+      if (x.type !== "literal") p[x.type] = Number(x.value);
+    return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!) - ms;
+  };
+  return new Date(wall - offset(wall - offset(wall))).toISOString();
+}
+
+/** Whole days from today to the day of `iso`, both in the zone `tz`. */
+export function daysFromToday(iso: string, tz: string): number {
+  const ymd = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return Math.round((Date.parse(`${ymd(new Date(iso))}T00:00:00Z`) - Date.parse(`${ymd(new Date())}T00:00:00Z`)) / 86_400_000);
+}
+
+/** On the Tasks board, step from today to the day of `iso` (a task shows on its deadline day). */
+export async function showTaskDay(page: Page, iso: string, tz: string): Promise<void> {
+  const days = daysFromToday(iso, tz);
+  const day = page.getByTestId("board-day");
+  for (let i = 0; i < Math.abs(days); i++) {
+    const before = await day.innerText();
+    await page.getByRole("button", { name: days > 0 ? "Next day" : "Previous day" }).click();
+    await expect(day).not.toHaveText(before);
+  }
+}
+
+/** Pick an action from a task card's ⋯ menu. */
+export async function taskMenu(page: Page, card: import("@playwright/test").Locator, action: string): Promise<void> {
+  await card.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: action, exact: true }).click();
+}

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect, type Page } from "@playwright/test";
-import { AXE_TAGS, LANGS, apiPost, openScreen, setLang, uid } from "./helpers";
+import { AXE_TAGS, LANGS, apiPost, getPrefs, openScreen, setLang, showTaskDay, taskMenu, uid } from "./helpers";
 
 // axe on every Phase 2 screen in en, he and ar (0 violations of any impact, stricter than serious/critical).
 const screens = [
@@ -74,12 +74,19 @@ Notes.`) });
 
 test("axe: suggestion dialog with a result and the task details with reminders (en)", async ({ page, request }) => {
   const title = `AxeSuggest ${uid()}`;
-  await apiPost(request, "/tasks", { title, estimated_minutes: 60, deadline_at: new Date(Date.now() + 15 * 86400_000).toISOString() });
+  const deadline = new Date(Date.now() + 15 * 86400_000).toISOString();
+  await apiPost(request, "/tasks", { title, estimated_minutes: 60, deadline_at: deadline });
   await openScreen(page, "/tasks", "Tasks");
+  await showTaskDay(page, deadline, (await getPrefs(request)).timezone);
   const card = page.locator('[data-testid="task-card"]', { hasText: title });
-  await card.getByRole("button", { name: "Details" }).click();
+  await taskMenu(page, card, "Details");
+  await expect(page.getByRole("dialog").getByTestId("reminders-editor")).toBeVisible();
   await axe(page);
-  await card.getByRole("button", { name: "Suggest work sessions" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+  await card.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await axe(page);
+  await page.getByRole("menuitem", { name: "Suggest work sessions" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Find sessions" }).click();
   await expect(page.getByTestId("suggest-result")).toBeVisible();
   await axe(page);

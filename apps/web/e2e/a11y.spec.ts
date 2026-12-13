@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "@playwright/test";
-import { AXE_TAGS, apiPost, desktopOnly, openScreen, screens, todayAtUtc, uid } from "./helpers";
+import { AXE_TAGS, apiPost, desktopOnly, openScreen, screens, taskMenu, todayAtUtc, uid } from "./helpers";
 
 const mobileScreens = new Set(["dashboard", "calendar", "tasks"]);
 
@@ -36,12 +36,15 @@ test("axe: dashboard and calendar in Hebrew (RTL)", async ({ page }) => {
 
 test("axe: tasks with data, expanded details and the task dialog open", async ({ page, request }, info) => {
   test.skip(desktopOnly(info), "desktop covers the data screens");
-  const task = await apiPost<{ id: string }>(request, "/tasks", { title: `A11y task ${uid()}`, priority: "urgent", category: "study" });
+  const title = `A11y task ${uid()}`;
+  const task = await apiPost<{ id: string }>(request, "/tasks", { title, priority: "urgent", category: "study" });
   await apiPost(request, `/tasks/${task.id}/subtasks`, { title: "A11y subtask" });
   await openScreen(page, "/tasks", "Tasks");
-  await page.getByRole("button", { name: "Details" }).first().click();
+  await taskMenu(page, page.locator('[data-testid="task-card"]', { hasText: title }), "Details");
+  await expect(page.getByRole("dialog")).toContainText("A11y subtask");
   let results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
   await page.getByRole("button", { name: "New task" }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
   results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();

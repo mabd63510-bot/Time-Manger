@@ -1,14 +1,20 @@
 import { test, expect, type Page } from "@playwright/test";
-import { apiGet, apiPost, openScreen, tokenBackground, uid } from "./helpers";
+import { apiGet, apiPost, getPrefs, localDayAt, openScreen, taskMenu, tokenBackground, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
 const card = (page: Page, title: string) => page.locator('[data-testid="task-card"]', { hasText: title });
 
-async function createViaUi(page: Page, title: string) {
+const col = (page: Page, name: string) => page.getByTestId(`col-${name}`);
+const inCol = (page: Page, name: string, title: string) => col(page, name).locator('[data-testid="task-card"]', { hasText: title });
+const status = (page: Page, title: string) => card(page, title).locator("span[data-status]").first();
+
+/** Create a task in the dialog; `today` gives it today's date so it sits in To do (else it has no date). */
+async function createViaUi(page: Page, title: string, today = false) {
   await page.getByRole("button", { name: "New task" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(title);
+  if (today) await dialog.getByRole("button", { name: "Today", exact: true }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
   await expect(card(page, title)).toBeVisible();
@@ -18,7 +24,8 @@ test("create a task, reload, it is still there (persistence)", async ({ page }) 
   const title = `Persist ${uid()}`;
   await openScreen(page, "/tasks", "Tasks");
   await createViaUi(page, title);
-  await expect(card(page, title).locator("span[data-status]")).toHaveText("Pending");
+  await expect(status(page, title)).toHaveText("Pending");
+  await expect(page.getByTestId("strip-undated").locator('[data-testid="task-card"]', { hasText: title })).toBeVisible();
   await page.reload();
   await expect(card(page, title)).toBeVisible();
 });
@@ -31,11 +38,10 @@ test("create with priority, category, deadline, estimate and recurrence; edit ke
   await page.getByRole("button", { name: "New task" }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(title);
+  await dialog.getByRole("button", { name: "Today", exact: true }).click();
   await dialog.getByText("More options").click();
-  await dialog.getByRole("button", { name: "Pick date" }).click();
   await dialog.getByLabel("Priority").selectOption("urgent");
   await dialog.getByLabel("Category").selectOption({ label: category });
-  await dialog.getByLabel("Deadline").fill("2031-05-01T10:00");
   await dialog.getByLabel("Estimated minutes").fill("90");
   await dialog.getByLabel("Repeat").selectOption("weekly");
   await dialog.getByRole("button", { name: "Save" }).click();
@@ -46,7 +52,8 @@ test("create with priority, category, deadline, estimate and recurrence; edit ke
   await expect(c).toContainText("90 min");
   await expect(c).toContainText("Repeats");
 
-  await c.getByRole("button", { name: "Edit" }).click();
+  await expect(inCol(page, "todo", title)).toBeVisible();
+  await taskMenu(page, c, "Edit");
   await expect(dialog.getByLabel("Estimated minutes")).toHaveValue("90");
   await expect(dialog.getByLabel("Repeat")).toHaveValue("weekly");
   await dialog.getByLabel("Estimated minutes").fill("45");
@@ -74,52 +81,66 @@ test("form validation shows errors and rejects COUNT in a custom rule", async ({
   await expect(dialog).toBeHidden();
 });
 
-test("complete and cancel show the real status badge text and status token class", async ({ page }) => {
+test("start, complete, reopen, cancel and restore move the card and show its status", async ({ page }) => {
   const title = `Flow ${uid()}`;
   await openScreen(page, "/tasks", "Tasks");
-  await createViaUi(page, title);
+  await createViaUi(page, title, true);
   const c = card(page, title);
-  const badge = c.locator("span[data-status]");
+  await expect(inCol(page, "todo", title)).toBeVisible();
 
   await c.getByRole("button", { name: "Start" }).click();
-  await expect(badge).toHaveText("In progress");
+  await expect(inCol(page, "in_progress", title)).toBeVisible();
+  await expect(status(page, title)).toHaveText("In progress");
 
   await c.getByRole("button", { name: "Complete" }).click();
-  await expect(badge).toHaveText("Completed");
-  await expect(badge).toHaveAttribute("data-status", "completed");
-  await expect(badge).toHaveClass(/text-status-completed/);
-  expect(await badge.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenBackground(page, "bg-status-completed-soft"));
-  // Only "Reopen" is offered for a completed task.
-  await expect(c.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await expect(inCol(page, "done", title)).toBeVisible();
+  await expect(status(page, title)).toHaveText("Completed");
+  await expect(c).toHaveAttribute("data-status", "completed");
+  // A done card has no main buttons; only "Reopen" is offered in its menu.
   await expect(c.getByRole("button", { name: "Start" })).toHaveCount(0);
+  await c.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Start" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Reopen" }).click();
+  await expect(inCol(page, "todo", title)).toBeVisible();
+  await expect(status(page, title)).toHaveText("Pending");
 
-  await c.getByRole("button", { name: "Reopen" }).click();
-  await expect(badge).toHaveText("Pending");
-
-  await c.getByRole("button", { name: "Cancel task" }).click();
+  // Canceled tasks fold away under Done ("1 canceled or missed on this day") with a real status badge.
+  await taskMenu(page, c, "Cancel task");
+  await expect(inCol(page, "todo", title)).toHaveCount(0);
+  await col(page, "done").getByRole("button", { name: /canceled or missed on this day/ }).click();
+  const badge = status(page, title);
   await expect(badge).toHaveText("Canceled");
   await expect(badge).toHaveClass(/text-status-canceled/);
-  await c.getByRole("button", { name: "Restore" }).click();
-  await expect(badge).toHaveText("Pending");
+  expect(await badge.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenBackground(page, "bg-status-canceled-soft"));
+  await expect(badge.locator("svg")).toBeVisible();
+  await taskMenu(page, c, "Restore");
+  await expect(inCol(page, "todo", title)).toBeVisible();
 
-  // History records the changes.
-  await c.getByRole("button", { name: "Details" }).click();
-  await expect(c.getByRole("list", { name: "History" })).toContainText("status");
+  // History records the changes (Details opens in a pop-up).
+  await taskMenu(page, c, "Details");
+  const details = page.getByRole("dialog");
+  await expect(details.getByRole("list", { name: "History" })).toContainText("status");
+  await details.getByRole("button", { name: "Close" }).last().click();
+  await expect(details).toBeHidden();
 });
 
-test("all five statuses come from the API with text and icon", async ({ page, request }) => {
+test("all five statuses come from the API and each has its place on today's board", async ({ page, request }) => {
   const tag = uid();
-  const pending = await apiPost<{ id: string }>(request, "/tasks", { title: `S-pending ${tag}` });
+  await apiPost(request, "/tasks", { title: `S-pending ${tag}` });
   const inProgress = await apiPost<{ id: string }>(request, "/tasks", { title: `S-progress ${tag}` });
   const done = await apiPost<{ id: string }>(request, "/tasks", { title: `S-done ${tag}` });
   const canceled = await apiPost<{ id: string }>(request, "/tasks", { title: `S-canceled ${tag}` });
   await apiPost(request, `/tasks/${inProgress.id}/transition`, { to: "in_progress" });
   await apiPost(request, `/tasks/${done.id}/transition`, { to: "completed" });
   await apiPost(request, `/tasks/${canceled.id}/transition`, { to: "canceled" });
-  await apiPost(request, "/tasks", { title: `S-missed ${tag}`, deadline_at: new Date(Date.now() - 60_000).toISOString() }); // missed today: shown under Canceled
-  expect(pending.id).toBeTruthy();
+  await apiPost(request, "/tasks", { title: `S-missed ${tag}`, deadline_at: new Date(Date.now() - 60_000).toISOString() }); // missed: waits in Overdue
 
   await openScreen(page, "/tasks", "Tasks");
+  await expect(page.getByTestId("strip-undated").locator('[data-testid="task-card"]', { hasText: `S-pending ${tag}` })).toBeVisible();
+  await expect(inCol(page, "in_progress", `S-progress ${tag}`)).toBeVisible();
+  await expect(inCol(page, "done", `S-done ${tag}`)).toBeVisible();
+  await expect(page.getByTestId("strip-overdue").locator('[data-testid="task-card"]', { hasText: `S-missed ${tag}` })).toBeVisible();
+  await col(page, "done").getByRole("button", { name: /canceled or missed on this day/ }).click();
   const expected: [string, string][] = [
     [`S-pending ${tag}`, "Pending"],
     [`S-progress ${tag}`, "In progress"],
@@ -127,58 +148,76 @@ test("all five statuses come from the API with text and icon", async ({ page, re
     [`S-canceled ${tag}`, "Canceled"],
     [`S-missed ${tag}`, "Missed"],
   ];
-  for (const [title, label] of expected) {
-    const badge = card(page, title).locator("span[data-status]");
-    await expect(badge).toHaveText(label);
-    await expect(badge.locator("svg")).toBeVisible();
-  }
+  for (const [title, label] of expected) await expect(status(page, title)).toHaveText(label);
+  // Missed and canceled show a visible badge with text and icon.
+  for (const title of [`S-missed ${tag}`, `S-canceled ${tag}`]) await expect(status(page, title).locator("svg")).toBeVisible();
 });
 
-test("the board has To do, Done and Canceled columns; finishing a task moves it", async ({ page, request }) => {
+test("the board has To do, In progress and Done columns; buttons and dragging move cards", async ({ page, request }) => {
   const tag = uid();
-  await apiPost(request, "/tasks", { title: `F-open ${tag}` });
+  const { timezone } = await getPrefs(request);
+  const today = localDayAt(timezone, 0, "23:59");
+  await apiPost(request, "/tasks", { title: `F-open ${tag}`, deadline_at: today });
   const t2 = await apiPost<{ id: string }>(request, "/tasks", { title: `F-done ${tag}` });
   await apiPost(request, `/tasks/${t2.id}/transition`, { to: "completed" });
-  const t3 = await apiPost<{ id: string }>(request, "/tasks", { title: `F-cancel ${tag}` });
-  await apiPost(request, `/tasks/${t3.id}/transition`, { to: "canceled" });
   await openScreen(page, "/tasks", "Tasks");
-  const col = (name: string) => page.getByTestId(`col-${name}`);
-  await expect(col("todo").getByRole("heading", { name: /To do/ })).toBeVisible();
+  for (const [name, heading] of [["todo", "To do"], ["in_progress", "In progress"], ["done", "Done"]] as const)
+    await expect(col(page, name).getByRole("heading", { name: new RegExp(heading) })).toBeVisible();
   await expect(card(page, `F-open ${tag}`)).toHaveCount(1);
-  await expect(col("todo").locator('[data-testid="task-card"]', { hasText: `F-open ${tag}` })).toBeVisible();
-  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-done ${tag}` })).toBeVisible();
-  await expect(col("canceled").locator('[data-testid="task-card"]', { hasText: `F-cancel ${tag}` })).toBeVisible();
+  await expect(inCol(page, "todo", `F-open ${tag}`)).toBeVisible();
+  await expect(inCol(page, "done", `F-done ${tag}`)).toBeVisible();
 
   // Completing from To do moves the card to Done.
-  await col("todo").locator('[data-testid="task-card"]', { hasText: `F-open ${tag}` }).getByRole("button", { name: "Complete" }).click();
-  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-open ${tag}` })).toBeVisible();
+  await inCol(page, "todo", `F-open ${tag}`).getByRole("button", { name: "Complete" }).click();
+  await expect(inCol(page, "done", `F-open ${tag}`)).toBeVisible();
 
   // Dragging a card to another column changes its status.
   const dragTitle = `F-drag ${tag}`;
-  await apiPost(request, "/tasks", { title: dragTitle });
+  await apiPost(request, "/tasks", { title: dragTitle, deadline_at: today });
   await page.reload();
-  const dragged = col("todo").getByTestId("board-item").filter({ hasText: dragTitle });
-  await dragged.dragTo(col("canceled"));
-  await expect(col("canceled").locator('[data-testid="task-card"]', { hasText: dragTitle })).toBeVisible();
-  await expect(page.getByText(`${dragTitle} moved to Canceled.`)).toBeVisible();
-  // Canceled -> Done reopens and completes it.
+  await col(page, "todo").getByTestId("board-item").filter({ hasText: dragTitle }).dragTo(col(page, "in_progress"));
+  await expect(inCol(page, "in_progress", dragTitle)).toBeVisible();
+  await expect(page.getByText(`${dragTitle} moved to In progress.`)).toBeVisible();
+  await col(page, "in_progress").getByTestId("board-item").filter({ hasText: dragTitle }).getByRole("heading").dragTo(col(page, "done").getByRole("heading").first());
+  await expect(inCol(page, "done", dragTitle)).toBeVisible();
+  // Done -> In progress reopens and starts it.
   await page.reload();
-  await col("canceled").getByTestId("board-item").filter({ hasText: dragTitle }).getByRole("heading").dragTo(col("done").getByRole("heading").first());
-  await expect(col("done").locator('[data-testid="task-card"]', { hasText: dragTitle })).toBeVisible();
+  await col(page, "done").getByTestId("board-item").filter({ hasText: dragTitle }).getByRole("heading").dragTo(col(page, "in_progress").getByRole("heading").first());
+  await expect(inCol(page, "in_progress", dragTitle)).toBeVisible();
 
-  // Done and Canceled are per day: yesterday's columns do not show today's work.
+  // Done is per day: yesterday's column does not show today's work.
   await page.getByRole("button", { name: "Previous day" }).click();
-  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-done ${tag}` })).toHaveCount(0);
+  await expect(inCol(page, "done", `F-done ${tag}`)).toHaveCount(0);
   await page.getByRole("button", { name: "Today", exact: true }).click();
-  await expect(col("done").locator('[data-testid="task-card"]', { hasText: `F-done ${tag}` })).toBeVisible();
+  await expect(inCol(page, "done", `F-done ${tag}`)).toBeVisible();
+});
+
+test("Do today and Move to another day change the deadline day", async ({ page, request }) => {
+  const tag = uid();
+  const { timezone } = await getPrefs(request);
+  await apiPost(request, "/tasks", { title: `NoDate ${tag}` });
+  const later = await apiPost<{ id: string }>(request, "/tasks", { title: `Later ${tag}`, deadline_at: localDayAt(timezone, 0, "23:30") });
+  await openScreen(page, "/tasks", "Tasks");
+  // Do today: the undated task gets today's date (end of the day) and joins To do.
+  await page.getByTestId("strip-undated").locator('[data-testid="task-card"]', { hasText: `NoDate ${tag}` }).getByRole("button", { name: "Do today" }).click();
+  await expect(inCol(page, "todo", `NoDate ${tag}`)).toBeVisible();
+  // Move to another day keeps the clock time.
+  await taskMenu(page, card(page, `Later ${tag}`), "Move to another day");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("New day").fill(new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(localDayAt(timezone, 2, "12:00"))));
+  await dialog.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(card(page, `Later ${tag}`)).toHaveCount(0);
+  const moved = await apiGet<{ deadline_at: string }>(request, `/tasks/${later.id}`);
+  expect(Date.parse(moved.deadline_at)).toBe(Date.parse(localDayAt(timezone, 2, "23:30")));
 });
 
 test("subtasks can be added and completed", async ({ page }) => {
   const title = `Parent ${uid()}`;
   await openScreen(page, "/tasks", "Tasks");
   await createViaUi(page, title);
-  const c = card(page, title);
-  await c.getByRole("button", { name: "Details" }).click();
+  await taskMenu(page, card(page, title), "Details");
+  const c = page.getByRole("dialog");
   await c.getByLabel("New subtask").fill("Sub one");
   await c.getByRole("button", { name: "Add" }).click();
   await expect(c.getByText("Sub one")).toBeVisible();
@@ -191,14 +230,14 @@ test("delete asks for confirmation and removes the task", async ({ page }) => {
   await openScreen(page, "/tasks", "Tasks");
   await createViaUi(page, title);
   const c = card(page, title);
-  await c.getByRole("button", { name: "Delete" }).click();
+  await taskMenu(page, c, "Delete");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Delete this task?");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(c).toBeVisible();
 
-  await c.getByRole("button", { name: "Delete" }).click();
+  await taskMenu(page, c, "Delete");
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(card(page, title)).toHaveCount(0);
   await page.reload();
@@ -210,7 +249,7 @@ test("deleting a task with subtasks asks what to do with them", async ({ page, r
   const parent = await apiPost<{ id: string }>(request, "/tasks", { title });
   await apiPost(request, `/tasks/${parent.id}/subtasks`, { title: `Child ${uid()}` });
   await openScreen(page, "/tasks", "Tasks");
-  await card(page, title).getByRole("button", { name: "Delete" }).click();
+  await taskMenu(page, card(page, title), "Delete");
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(dialog).toContainText("has subtasks");
@@ -234,7 +273,8 @@ test("new task is simple: one field, deadline chips, add another", async ({ page
   await dialog.getByRole("button", { name: "Add another" }).click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel("Title")).toHaveValue("");
-  await expect(card(page, a)).toBeVisible();
+  // Due tomorrow, so it is not on today's board.
+  await expect(card(page, a)).toHaveCount(0);
   await dialog.getByLabel("Title").fill(b);
   await dialog.getByLabel("Title").press("Enter"); // Enter saves
   await expect(dialog).toBeHidden();
