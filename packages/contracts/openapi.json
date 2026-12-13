@@ -660,6 +660,28 @@
             ],
             "title": "Category"
           },
+          "category_color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Color"
+          },
+          "category_icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Icon"
+          },
           "category_id": {
             "anyOf": [
               {
@@ -851,6 +873,26 @@
         "title": "CategoryCreate",
         "type": "object"
       },
+      "CategoryOrderIn": {
+        "additionalProperties": false,
+        "description": "Every category id, in the new order (ids left out keep their place after these).",
+        "properties": {
+          "ids": {
+            "items": {
+              "maxLength": 36,
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "CategoryOrderIn",
+        "type": "object"
+      },
       "CategoryOut": {
         "properties": {
           "color_token": {
@@ -890,6 +932,11 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "position": {
+            "default": 0,
+            "title": "Position",
+            "type": "integer"
           },
           "updated_at": {
             "format": "date-time",
@@ -7502,8 +7549,55 @@
         ]
       }
     },
+    "/api/v1/categories/order": {
+      "put": {
+        "description": "Save the order the user arranged (pickers, filters and Settings follow it).",
+        "operationId": "reorder_categories_api_v1_categories_order_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryOrderIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryOut"
+                  },
+                  "title": "Response Reorder Categories Api V1 Categories Order Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reorder Categories",
+        "tags": [
+          "categories"
+        ]
+      }
+    },
     "/api/v1/categories/{category_id}": {
       "delete": {
+        "description": "Delete a category; its tasks and events move to ``move_to`` or become uncategorized.",
         "operationId": "delete_category_api_v1_categories__category_id__delete",
         "parameters": [
           {
@@ -7513,6 +7607,23 @@
             "schema": {
               "title": "Category Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "move_to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 36,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Move To"
             }
           },
           {

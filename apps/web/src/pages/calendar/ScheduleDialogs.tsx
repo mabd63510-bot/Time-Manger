@@ -3,11 +3,11 @@ import { Button, Dialog, Input, Select } from "@time-manger/ui";
 import { Lock, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { CategoryPicker } from "../../components/CategoryPicker";
 import { Field, InlineError } from "../../components/common";
 import { LinkedTasksPrompt, type LinkedChoice } from "../../components/LinkedTasksPrompt";
 import { openLinkedCount } from "../../data/links";
 import { RemindersEditor } from "../../components/RemindersEditor";
-import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
@@ -282,7 +282,6 @@ function EventForm({ onClose, onCreated, prefill, prefillTitle, editing, occurre
   const [fixed, setFixed] = useState(editing?.is_fixed ?? true);
   const [location, setLocation] = useState(editing?.location ?? "");
   const [categoryId, setCategoryId] = useState(editing?.category_id ?? "");
-  const { categories } = useCategories();
   const [error, setError] = useState<string[]>([]);
   const [titleError, setTitleError] = useState<string | undefined>();
   const [conflicts, setConflicts] = useState<ConflictInfo[] | null>(null);
@@ -436,16 +435,9 @@ function EventForm({ onClose, onCreated, prefill, prefillTitle, editing, occurre
         <Field id="ev-location" label={t("calendar.form.location")}>
           <Input id="ev-location" dir="auto" value={location} onChange={(e) => setLocation(e.target.value)} />
         </Field>
-        <Field id="ev-category" label={t("tasks.category")}>
-          <Select id="ev-category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">{t("categories.noneOption")}</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <div data-testid="ev-category">
+          <CategoryPicker value={categoryId} onChange={setCategoryId} />
+        </div>
         {error.length > 0 ? <InlineError>{error.join(" ")}</InlineError> : null}
         {conflicts ? <ConflictList conflicts={conflicts} /> : null}
         {editing && canceled ? (

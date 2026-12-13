@@ -262,7 +262,9 @@ export function createClient(options: ClientOptions = {}) {
       list: () => get<CategoryOut[]>("/categories"),
       create: (body: CategoryCreate) => post<CategoryOut>("/categories", body),
       update: (id: string, body: CategoryUpdate) => patch<CategoryOut>(`/categories/${id}`, body),
-      remove: (id: string) => del(`/categories/${id}`),
+      /** Delete; its tasks and events move to `moveTo` or become uncategorized. */
+      remove: (id: string, moveTo?: string | null) => del(`/categories/${id}`, moveTo ? { move_to: moveTo } : undefined),
+      reorder: (ids: string[]) => request<CategoryOut[]>("PUT", "/categories/order", { body: { ids } }),
     },
     reminders: {
       list: (q: { target_type?: string; target_id?: string; status?: string } = {}) =>

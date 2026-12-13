@@ -8,8 +8,8 @@ import listPlugin from "@fullcalendar/list";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { api, type CalendarItem, type EventOut, type SessionStatus } from "@time-manger/contracts";
-import { Button, Card, Dialog, IconButton, PageHeader, SegmentedControl, statusIcons } from "@time-manger/ui";
-import { CalendarPlus, ChevronLeft, ChevronRight, Flag, ListChecks, Plus } from "lucide-react";
+import { Button, Card, Dialog, IconButton, PageHeader, SegmentedControl } from "@time-manger/ui";
+import { Ban, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Flag, ListChecks, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -18,13 +18,17 @@ import { ConfirmDialog, ErrorState, InlineError } from "../components/common";
 import { LinkedTasksPrompt, type LinkedChoice, type LinkedPromptMode } from "../components/LinkedTasksPrompt";
 import { openLinkedCount } from "../data/links";
 import { RemindersEditor } from "../components/RemindersEditor";
+import { useCategories } from "../data/categories";
 import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
 import { intlLocale, isLocale, localeDir } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
 import { SESSION_ACTIONS, slotRange, toFcEvents, type FcEventInput } from "../lib/calendarModel";
-import { calendarStatusClass, statusLabelKey, toStatusKey } from "../lib/status";
+import { CategoryIcon } from "../components/CategoryIcon";
+import { calendarCategoryClass } from "../lib/categoryStyle";
+import { statusLabelKey, toStatusKey } from "../lib/status";
 import { instantToWall, wallToInstant } from "../lib/tz";
+import { CategoryPicker } from "../components/CategoryPicker";
 import { ConflictDialog, EventDialog, SessionDialog } from "./calendar/ScheduleDialogs";
 import { conflictsOf, type ConflictInfo } from "../lib/conflicts";
 
@@ -51,6 +55,7 @@ export function CalendarPage() {
   const { t, i18n } = useTranslation();
   const fmt = useFormat();
   const { prefs, timeZone } = usePrefs();
+  const { byId: categoryById } = useCategories();
   const locale = isLocale(i18n.language) ? i18n.language : "en";
   const calRef = useRef<FullCalendar>(null);
   const [view, setView] = useState<View>(() =>
@@ -371,19 +376,42 @@ export function CalendarPage() {
     return statusLabel === kindLabel ? kindLabel : `${kindLabel}${sep}${statusLabel}`;
   }
 
+  /** Status as an icon (tinted blocks): tick = done, alert = missed, ban = canceled, clock = work session, flag = deadline. */
+  function statusIcon(p: FcEventInput["extendedProps"]) {
+    const key = toStatusKey(p.status);
+    if (key === "completed") return Check;
+    if (key === "missed") return CircleAlert;
+    if (key === "canceled") return Ban;
+    if (p.kind === "deadline") return Flag;
+    if (p.kind === "work_session") return Clock;
+    return null;
+  }
+
   function renderEvent(arg: EventContentArg) {
     const p = arg.event.extendedProps as FcEventInput["extendedProps"];
-    const key = toStatusKey(p.status);
-    const Icon = p.kind === "deadline" ? Flag : statusIcons[key];
+    const Status = statusIcon(p);
+    const cat = p.categoryId ? categoryById.get(p.categoryId) : undefined;
+    // Icons carry the usual states; words only for the ones that need attention or are unusual.
+    const showStatus = ["missed", "canceled", "in_progress"].includes(toStatusKey(p.status));
     return (
       <div className="flex items-start gap-1 overflow-hidden px-1 text-xs leading-tight">
-        <Icon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
+        {Status ? <Status aria-hidden="true" data-testid="status-icon" className="mt-0.5 size-3 shrink-0" /> : null}
         <div className="min-w-0">
-          {arg.timeText && p.kind !== "deadline" ? <div className="font-semibold">{arg.timeText}</div> : null}
-          <div dir="auto" className="font-medium">
+          <div dir="auto" className="tm-ev-title font-semibold">
             {arg.event.title}
           </div>
-          <div>{itemLabel(p.kind, p.status)}</div>
+          <div className="flex flex-wrap items-center gap-x-1">
+            {arg.timeText && p.kind !== "deadline" ? <span>{arg.timeText}</span> : null}
+            {cat ? (
+              <span className="inline-flex min-w-0 items-center gap-0.5" data-testid="block-category">
+                <CategoryIcon name={p.categoryIcon} className="size-3 shrink-0" />
+                <span dir="auto" className="truncate">
+                  {cat.name}
+                </span>
+              </span>
+            ) : null}
+          </div>
+          {showStatus ? <div className="tm-ev-status">{itemLabel(p.kind, p.status)}</div> : null}
         </div>
         {p.kind === "event" && p.linkedTotal > 0 ? (
           <span
@@ -400,17 +428,29 @@ export function CalendarPage() {
     );
   }
 
+  /** Quick "Category" from the calendar popup of a work session or deadline: sets the task's category. */
+  async function setTaskCategory(taskId: string, categoryId: string) {
+    try {
+      await api.tasks.update(taskId, { category_id: categoryId || null });
+      cal.reload();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
   /** Short (15/30 min) items can clip their label, so the full text is also the accessible name. */
   function onEventMount(arg: EventMountArg) {
     const p = arg.event.extendedProps as FcEventInput["extendedProps"];
     const ready = p.kind === "event" && p.linkedTotal > 0 ? `, ${t("link.getReady")}: ${t("link.progress", { done: p.linkedDone, total: p.linkedTotal })}` : "";
-    const full = `${arg.event.title}, ${itemLabel(p.kind, p.status, ", ")}, ${fmt.timeRange(p.startIso, p.endIso)}${ready}`;
+    const catName = p.categoryId ? categoryById.get(p.categoryId)?.name : undefined;
+    const full = `${arg.event.title}, ${itemLabel(p.kind, p.status, ", ")}, ${catName ?? t("categories.noneOption")}, ${fmt.timeRange(p.startIso, p.endIso)}${ready}`;
     arg.el.setAttribute("title", full);
     arg.el.setAttribute("aria-label", full);
     arg.el.setAttribute("role", "button");
     arg.el.setAttribute("tabindex", "0");
     arg.el.dataset["status"] = p.status;
     arg.el.dataset["kind"] = p.kind;
+    arg.el.dataset["category"] = p.categoryColor ?? "none";
   }
 
   const itemPanel = selected ? (
@@ -464,6 +504,16 @@ export function CalendarPage() {
             </Button>
           ) : null}
         </div>
+        {selected.kind !== "event" && selected.task_id ? (
+          <div className="basis-full" data-testid="quick-category">
+            <CategoryPicker
+              allowNew={false}
+              label={t("categories.quick")}
+              value={selected.category_id ?? ""}
+              onChange={(id) => void setTaskCategory(selected.task_id!, id)}
+            />
+          </div>
+        ) : null}
         <div className="basis-full">
           <RemindersEditor
             key={`${selected.kind}:${selected.id}`}
@@ -590,7 +640,7 @@ export function CalendarPage() {
             events={fcEvents}
             eventClassNames={(arg) => {
               const p = arg.event.extendedProps as FcEventInput["extendedProps"];
-              return ["tm-ev", calendarStatusClass(p.status), `tm-kind-${p.kind}`, ...(p.kind === "deadline" ? ["tm-ev-deadline"] : [])];
+              return ["tm-ev", calendarCategoryClass(p.categoryColor), `tm-st-${toStatusKey(p.status)}`, `tm-kind-${p.kind}`, ...(p.kind === "deadline" ? ["tm-ev-deadline"] : [])];
             }}
             eventContent={renderEvent}
             eventDidMount={onEventMount}

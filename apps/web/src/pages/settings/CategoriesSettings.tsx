@@ -1,45 +1,21 @@
 import { api, type CategoryOut } from "@time-manger/contracts";
-import { Button, Card, CardTitle, Dialog, Input, cn, focusRing } from "@time-manger/ui";
-import { ListChecks, Pencil, Plus, Search, Tag, Trash2 } from "lucide-react";
+import { Button, Card, CardTitle, Dialog, Input, Select, cn, focusRing } from "@time-manger/ui";
+import { ArrowDown, ArrowUp, ListChecks, Pencil, Plus, Search, Tag, Trash2 } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { CategoryBadge } from "../../components/CategoryBadge";
+import { ColorChoices, IconChoices } from "../../components/CategoryPicker";
 import { ConfirmDialog, Field, InlineError } from "../../components/common";
 import { useCategories } from "../../data/categories";
 import { apiErrorText } from "../../lib/apiError";
-import { CATEGORY_TOKENS, categoryClass, type CategoryToken } from "../../lib/tokens-pending";
-
-function ColorPicker({ value, onChange, name }: { value: CategoryToken | ""; onChange: (v: CategoryToken) => void; name: string }) {
-  const { t } = useTranslation();
-  return (
-    <fieldset className="space-y-1">
-      <legend className="text-sm font-medium">{t("categories.color")}</legend>
-      <div className="flex flex-wrap gap-2">
-        {CATEGORY_TOKENS.map((tok, i) => (
-          <label key={tok} className="cursor-pointer">
-            <input type="radio" name={name} value={tok} checked={value === tok} onChange={() => onChange(tok)} className="peer sr-only" />
-            <span
-              className={cn(
-                "inline-flex h-9 min-w-16 items-center justify-center gap-1 rounded-md border-2 border-subtle px-2 text-sm font-semibold",
-                categoryClass(tok),
-                "peer-checked:border-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus",
-              )}
-            >
-              <Tag aria-hidden="true" className="size-3.5" />
-              {t("categories.colorN", { n: i + 1 })}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
+import type { CategoryToken } from "../../lib/tokens-pending";
 
 export function CategoriesSettings() {
   const { t } = useTranslation();
   const { categories, reload } = useCategories();
   const [name, setName] = useState("");
   const [color, setColor] = useState<CategoryToken | "">("");
+  const [icon, setIcon] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<CategoryOut | null>(null);
   const [deleting, setDeleting] = useState<CategoryOut | null>(null);
@@ -68,19 +44,22 @@ export function CategoriesSettings() {
     setError(null);
     if (!name.trim()) return setError(t("categories.errName"));
     try {
-      await api.categories.create({ name: name.trim(), ...(color ? { color_token: color } : {}) });
+      await api.categories.create({ name: name.trim(), ...(color ? { color_token: color } : {}), ...(icon ? { icon } : {}) });
       setName("");
       setColor("");
+      setIcon("");
       reload();
     } catch (ex) {
       setError(apiErrorText(t, ex));
     }
   }
 
-  async function remove() {
+  async function remove(moveTo: string) {
     if (!deleting) return;
     try {
-      await api.categories.remove(deleting.id);
+      await api.categories.remove(deleting.id, moveTo || null);
+      const to = categories.find((c) => c.id === moveTo);
+      setNotice(to ? t("categories.deletedMoved", { name: deleting.name, to: to.name }) : null);
       setDeleting(null);
       reload();
     } catch (ex) {
@@ -88,6 +67,22 @@ export function CategoriesSettings() {
       setError(apiErrorText(t, ex));
     }
   }
+
+  /** Move a category one place up or down; the order is the order in pickers and filters. */
+  async function move(id: string, by: -1 | 1) {
+    const ids = categories.map((c) => c.id);
+    const i = ids.indexOf(id);
+    const j = i + by;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    try {
+      await api.categories.reorder(ids);
+      reload();
+    } catch (ex) {
+      setError(apiErrorText(t, ex));
+    }
+  }
+  const canReorder = !selecting && !query.trim() && categories.length > 1;
 
   async function removeMany() {
     let done = 0;
@@ -151,16 +146,27 @@ export function CategoriesSettings() {
       ) : null}
       <div aria-live="polite">{notice ? <p className="text-sm">{notice}</p> : null}</div>
       {categories.length > 0 && shown.length === 0 ? <p className="text-sm text-ink-muted">{t("categories.findNone")}</p> : null}
+      {canReorder ? <p className="text-xs text-ink-muted">{t("categories.orderHint")}</p> : null}
       <ul className={cn("grid gap-2", categories.length > LONG && "max-h-[28rem] overflow-y-auto overscroll-contain pe-1 md:grid-cols-2")} aria-label={t("categories.title")}>
-        {shown.map((c) => (
+        {shown.map((c, i) => (
           <li key={c.id} className="flex items-center gap-2" data-testid="category-row">
             {selecting ? (
               <input type="checkbox" className="size-4 shrink-0 accent-accent" aria-label={t("categories.pick", { name: c.name })} checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
             ) : null}
             <span className="min-w-0 flex-1">
-              <CategoryBadge category={c} />
+              <CategoryBadge variant="solid" category={c} />
             </span>
             <span className="flex shrink-0 gap-1">
+              {canReorder ? (
+                <>
+                  <Button size="sm" variant="ghost" className="px-2" aria-label={t("categories.moveUp", { name: c.name })} title={t("categories.moveUp", { name: c.name })} disabled={i === 0} onClick={() => void move(c.id, -1)}>
+                    <ArrowUp aria-hidden="true" className="size-4" />
+                  </Button>
+                  <Button size="sm" variant="ghost" className="px-2" aria-label={t("categories.moveDown", { name: c.name })} title={t("categories.moveDown", { name: c.name })} disabled={i === shown.length - 1} onClick={() => void move(c.id, 1)}>
+                    <ArrowDown aria-hidden="true" className="size-4" />
+                  </Button>
+                </>
+              ) : null}
               <Button size="sm" variant="ghost" aria-label={`${t("common.edit")}: ${c.name}`} onClick={() => setEditing(c)}>
                 <Pencil aria-hidden="true" className="size-4" />
                 {t("common.edit")}
@@ -179,7 +185,8 @@ export function CategoriesSettings() {
         <Field id="cat-name" label={t("categories.name")} hint={t("categories.colorHint")}>
           <Input id="cat-name" dir="auto" maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <ColorPicker name="cat-new-color" value={color} onChange={setColor} />
+        <ColorChoices value={color} onChange={(v) => setColor(v as CategoryToken)} hint={false} />
+        <IconChoices value={icon} onChange={setIcon} />
         {error ? <InlineError>{error}</InlineError> : null}
         <Button type="submit">
           <Plus aria-hidden="true" className="size-4" />
@@ -195,14 +202,7 @@ export function CategoriesSettings() {
           reload();
         }}
       />
-      <ConfirmDialog
-        open={deleting !== null}
-        title={t("categories.deleteTitle")}
-        description={deleting ? t("categories.deleteText", { name: deleting.name }) : ""}
-        confirmLabel={t("common.delete")}
-        onCancel={() => setDeleting(null)}
-        onConfirm={remove}
-      />
+      <DeleteDialog item={deleting} others={categories.filter((c) => c.id !== deleting?.id)} onCancel={() => setDeleting(null)} onConfirm={(to) => void remove(to)} />
       <ConfirmDialog
         open={askMany}
         title={pickedIds.length === 1 ? t("categories.deleteTitle") : t("categories.deleteManyTitle", { count: pickedIds.length })}
@@ -228,12 +228,13 @@ function EditForm({ item, onClose, onSaved }: { item: CategoryOut; onClose: () =
   const { t } = useTranslation();
   const [name, setName] = useState(item.name);
   const [color, setColor] = useState<CategoryToken>(item.color_token);
+  const [icon, setIcon] = useState(item.icon ?? "tag");
   const [error, setError] = useState<string | null>(null);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!name.trim()) return setError(t("categories.errName"));
     try {
-      await api.categories.update(item.id, { name: name.trim(), color_token: color });
+      await api.categories.update(item.id, { name: name.trim(), color_token: color, icon });
       onSaved();
     } catch (ex) {
       setError(apiErrorText(t, ex));
@@ -244,13 +245,78 @@ function EditForm({ item, onClose, onSaved }: { item: CategoryOut; onClose: () =
       <Field id="cat-edit-name" label={t("categories.name")}>
         <Input id="cat-edit-name" dir="auto" maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      <ColorPicker name="cat-edit-color" value={color} onChange={setColor} />
+      <ColorChoices value={color} onChange={(v) => setColor(v as CategoryToken)} hint={false} />
+      <IconChoices value={icon} onChange={setIcon} />
+      <div className="flex items-center gap-2 text-sm">
+        <span className="text-ink-muted">{t("categories.preview")}:</span>
+        <CategoryBadge variant="solid" category={{ ...item, name: name.trim() || item.name, color_token: color, icon }} />
+        <CategoryBadge category={{ ...item, name: name.trim() || item.name, color_token: color, icon }} />
+      </div>
       {error ? <InlineError>{error}</InlineError> : null}
       <div className={cn("flex flex-wrap justify-end gap-2 border-t border-subtle pt-4", focusRing && "")}>
         <Button variant="secondary" onClick={onClose}>
           {t("common.cancel")}
         </Button>
         <Button type="submit">{t("common.save")}</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Delete asks what happens to the category's tasks and events: move them to another category, or leave them grey. */
+function DeleteDialog({ item, others, onCancel, onConfirm }: { item: CategoryOut | null; others: CategoryOut[]; onCancel: () => void; onConfirm: (moveTo: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={item !== null} onClose={onCancel} title={t("categories.deleteTitle")}>
+      {item ? <DeleteForm key={item.id} item={item} others={others} onCancel={onCancel} onConfirm={onConfirm} /> : null}
+    </Dialog>
+  );
+}
+
+function DeleteForm({ item, others, onCancel, onConfirm }: { item: CategoryOut; others: CategoryOut[]; onCancel: () => void; onConfirm: (moveTo: string) => void }) {
+  const { t } = useTranslation();
+  const [mode, setMode] = useState<"leave" | "move">("leave");
+  const [target, setTarget] = useState(others[0]?.id ?? "");
+  return (
+    <form
+      className="space-y-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onConfirm(mode === "move" ? target : "");
+      }}
+    >
+      <p className="text-sm">{t("categories.deleteText", { name: item.name })}</p>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">{t("categories.deleteWhat")}</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="cat-delete-mode" className="size-4 accent-accent" checked={mode === "leave"} onChange={() => setMode("leave")} />
+          {t("categories.deleteLeave")}
+        </label>
+        {others.length > 0 ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="cat-delete-mode" className="size-4 accent-accent" checked={mode === "move"} onChange={() => setMode("move")} />
+            {t("categories.deleteMove")}
+          </label>
+        ) : null}
+      </fieldset>
+      {mode === "move" ? (
+        <Field id="cat-move-to" label={t("categories.moveTarget")}>
+          <Select id="cat-move-to" value={target} onChange={(e) => setTarget(e.target.value)}>
+            {others.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      ) : null}
+      <div className="flex flex-wrap justify-end gap-2 border-t border-subtle pt-4">
+        <Button variant="secondary" onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+        <Button type="submit" variant="primary">
+          {t("common.delete")}
+        </Button>
       </div>
     </form>
   );

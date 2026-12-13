@@ -67,35 +67,96 @@
   outline: 2px solid var(--tm-color-focus);
   outline-offset: 2px;
 }
-.tm-calendar .tm-ev-completed {
-  --fc-event-bg-color: var(--tm-status-completed-bg);
-  --fc-event-border-color: var(--tm-status-completed-fg);
-  --fc-event-text-color: var(--tm-status-completed-fg);
+/* "Tinted blocks" (docs/design/category-colors, suggestion 2): a block is filled with its CATEGORY's light
+   color; the status is an icon in the block (clock = work session, flag = deadline, tick = done) plus the
+   treatments below. Items with no category are grey with a dashed line, so they read as "unsorted". */
+.tm-calendar .tm-cat-1 {
+  --fc-event-bg-color: var(--tm-category-1-bg);
+  --fc-event-border-color: var(--tm-category-1-fg);
+  --fc-event-text-color: var(--tm-category-1-fg);
 }
-.tm-calendar .tm-ev-pending {
-  --fc-event-bg-color: var(--tm-status-pending-bg);
-  --fc-event-border-color: var(--tm-status-pending-fg);
-  --fc-event-text-color: var(--tm-status-pending-fg);
+.tm-calendar .tm-cat-2 {
+  --fc-event-bg-color: var(--tm-category-2-bg);
+  --fc-event-border-color: var(--tm-category-2-fg);
+  --fc-event-text-color: var(--tm-category-2-fg);
 }
-.tm-calendar .tm-ev-in-progress {
-  --fc-event-bg-color: var(--tm-status-in-progress-bg);
-  --fc-event-border-color: var(--tm-status-in-progress-fg);
-  --fc-event-text-color: var(--tm-status-in-progress-fg);
+.tm-calendar .tm-cat-3 {
+  --fc-event-bg-color: var(--tm-category-3-bg);
+  --fc-event-border-color: var(--tm-category-3-fg);
+  --fc-event-text-color: var(--tm-category-3-fg);
 }
-.tm-calendar .tm-ev-missed {
-  --fc-event-bg-color: var(--tm-status-missed-bg);
-  --fc-event-border-color: var(--tm-status-missed-fg);
-  --fc-event-text-color: var(--tm-status-missed-fg);
+.tm-calendar .tm-cat-4 {
+  --fc-event-bg-color: var(--tm-category-4-bg);
+  --fc-event-border-color: var(--tm-category-4-fg);
+  --fc-event-text-color: var(--tm-category-4-fg);
 }
-.tm-calendar .tm-ev-canceled {
-  --fc-event-bg-color: var(--tm-status-canceled-bg);
-  --fc-event-border-color: var(--tm-status-canceled-fg);
-  --fc-event-text-color: var(--tm-status-canceled-fg);
+.tm-calendar .tm-cat-5 {
+  --fc-event-bg-color: var(--tm-category-5-bg);
+  --fc-event-border-color: var(--tm-category-5-fg);
+  --fc-event-text-color: var(--tm-category-5-fg);
 }
-.tm-calendar .tm-ev-event {
-  --fc-event-bg-color: var(--tm-status-event-bg);
-  --fc-event-border-color: var(--tm-status-event-fg);
-  --fc-event-text-color: var(--tm-status-event-fg);
+.tm-calendar .tm-cat-6 {
+  --fc-event-bg-color: var(--tm-category-6-bg);
+  --fc-event-border-color: var(--tm-category-6-fg);
+  --fc-event-text-color: var(--tm-category-6-fg);
+}
+.tm-calendar .tm-cat-7 {
+  --fc-event-bg-color: var(--tm-category-7-bg);
+  --fc-event-border-color: var(--tm-category-7-fg);
+  --fc-event-text-color: var(--tm-category-7-fg);
+}
+.tm-calendar .tm-cat-8 {
+  --fc-event-bg-color: var(--tm-category-8-bg);
+  --fc-event-border-color: var(--tm-category-8-fg);
+  --fc-event-text-color: var(--tm-category-8-fg);
+}
+.tm-calendar .tm-cat-none {
+  --fc-event-bg-color: var(--tm-color-bg-surface);
+  --fc-event-border-color: var(--tm-neutral-fg);
+  --fc-event-text-color: var(--tm-neutral-fg);
+}
+.tm-calendar .tm-cat-none:not(.fc-list-event) {
+  border-style: dashed;
+}
+/* Work sessions: reserved time for a task, striped so they never look like a fixed event. */
+.tm-calendar .tm-kind-work_session:not(.fc-list-event) {
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--fc-event-border-color) 12%, transparent) 6px 12px
+  );
+  border-style: dashed;
+}
+/* Deadlines are markers, not blocks of time: white with the category outline and a flag. */
+.tm-calendar .tm-ev-deadline:not(.fc-list-event) {
+  --fc-event-bg-color: var(--tm-color-bg-surface);
+  border-width: 1.5px;
+  border-inline-start-width: 1.5px;
+  border-radius: 10px;
+}
+/* Done: tick icon, struck-through title, faded. */
+.tm-calendar .tm-st-completed {
+  opacity: 0.72;
+}
+.tm-calendar .tm-st-completed .tm-ev-title {
+  text-decoration: line-through;
+}
+/* Missed stays clearly marked: red edge and a red "Missed" label, whatever the category. */
+.tm-calendar .tm-st-missed:not(.fc-list-event) {
+  border-color: var(--tm-status-missed-fg);
+  border-inline-start-width: 4px;
+}
+.tm-calendar .tm-st-missed .tm-ev-status,
+.tm-calendar .tm-st-canceled .tm-ev-status {
+  color: var(--tm-status-missed-fg);
+  font-weight: 600;
+}
+/* Canceled: struck through and faded. */
+.tm-calendar .tm-st-canceled {
+  opacity: 0.6;
+}
+.tm-calendar .tm-st-canceled .tm-ev-title {
+  text-decoration: line-through;
 }
 /* "Get ready" badge on an event block: linked tasks done / total (green when all are done). */
 .tm-calendar .tm-linked-badge {
@@ -107,11 +168,6 @@
   border-color: var(--tm-status-completed-fg);
   background-color: var(--tm-status-completed-bg);
   color: var(--tm-status-completed-fg);
-}
-/* Deadlines are markers, not work sessions: dashed outline (blocks only, as above). */
-.tm-calendar .tm-ev-deadline:not(.fc-list-event) {
-  border-style: dashed;
-  border-width: 2px;
 }
 .tm-calendar .fc-daygrid-day-number,
 .tm-calendar .fc-col-header-cell-cushion,
@@ -373,4 +429,71 @@ dialog[open]::backdrop {
   .tm-glass-scope .bg-canvas {
     background-color: var(--tm-color-bg-canvas);
   }
+}
+/* Phone list view: let the time wrap so the title (and its category) get the width. */
+@media (max-width: 767px) {
+  .tm-calendar .fc-list-event-time {
+    width: 5.5rem;
+    white-space: normal;
+  }
+}
+
+/* Home design A: while Home shows an event happening now, the accent (Now card, buttons, the selected
+   menu item, ASTA button) and a glow in the wallpaper take that event's category color. Without an event
+   the calm blue stays. Category colors keep 4.5:1+ with white text and on their light tint. */
+:root[data-home-theme="1"] {
+  --tm-color-accent: var(--tm-category-1-fg);
+  --tm-color-accent-soft: var(--tm-category-1-bg);
+  --tm-glass-selected-ink: var(--tm-category-1-fg);
+  --tm-home-glow: var(--tm-category-1-fg);
+}
+:root[data-home-theme="2"] {
+  --tm-color-accent: var(--tm-category-2-fg);
+  --tm-color-accent-soft: var(--tm-category-2-bg);
+  --tm-glass-selected-ink: var(--tm-category-2-fg);
+  --tm-home-glow: var(--tm-category-2-fg);
+}
+:root[data-home-theme="3"] {
+  --tm-color-accent: var(--tm-category-3-fg);
+  --tm-color-accent-soft: var(--tm-category-3-bg);
+  --tm-glass-selected-ink: var(--tm-category-3-fg);
+  --tm-home-glow: var(--tm-category-3-fg);
+}
+:root[data-home-theme="4"] {
+  --tm-color-accent: var(--tm-category-4-fg);
+  --tm-color-accent-soft: var(--tm-category-4-bg);
+  --tm-glass-selected-ink: var(--tm-category-4-fg);
+  --tm-home-glow: var(--tm-category-4-fg);
+}
+:root[data-home-theme="5"] {
+  --tm-color-accent: var(--tm-category-5-fg);
+  --tm-color-accent-soft: var(--tm-category-5-bg);
+  --tm-glass-selected-ink: var(--tm-category-5-fg);
+  --tm-home-glow: var(--tm-category-5-fg);
+}
+:root[data-home-theme="6"] {
+  --tm-color-accent: var(--tm-category-6-fg);
+  --tm-color-accent-soft: var(--tm-category-6-bg);
+  --tm-glass-selected-ink: var(--tm-category-6-fg);
+  --tm-home-glow: var(--tm-category-6-fg);
+}
+:root[data-home-theme="7"] {
+  --tm-color-accent: var(--tm-category-7-fg);
+  --tm-color-accent-soft: var(--tm-category-7-bg);
+  --tm-glass-selected-ink: var(--tm-category-7-fg);
+  --tm-home-glow: var(--tm-category-7-fg);
+}
+:root[data-home-theme="8"] {
+  --tm-color-accent: var(--tm-category-8-fg);
+  --tm-color-accent-soft: var(--tm-category-8-bg);
+  --tm-glass-selected-ink: var(--tm-category-8-fg);
+  --tm-home-glow: var(--tm-category-8-fg);
+}
+:root[data-home-theme] {
+  --tm-glass-selected-bg: color-mix(in srgb, var(--tm-home-glow) 14%, transparent);
+  --tm-glass-wallpaper:
+    radial-gradient(circle at 10% 6%, color-mix(in srgb, var(--tm-home-glow) 30%, transparent) 0, transparent 45%),
+    radial-gradient(circle at 92% 40%, color-mix(in srgb, var(--tm-home-glow) 18%, transparent) 0, transparent 44%),
+    radial-gradient(circle at 15% 80%, color-mix(in srgb, var(--tm-home-glow) 16%, transparent) 0, transparent 42%),
+    var(--tm-glass-base);
 }

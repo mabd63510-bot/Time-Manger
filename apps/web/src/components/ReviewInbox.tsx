@@ -1,6 +1,6 @@
 import { api, type InboxOut } from "@time-manger/contracts";
 import { Button, Card, CardTitle, cn } from "@time-manger/ui";
-import { CalendarDays, CircleHelp, FileText, Link2, ListChecks, Unlink, type LucideIcon } from "lucide-react";
+import { CalendarDays, CircleHelp, FileText, Link2, ListChecks, Sparkles, Unlink, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { notifyDataChanged } from "../data/events";
@@ -10,6 +10,9 @@ import { apiErrorText } from "../lib/apiError";
 import { conflictsOf, type ConflictInfo } from "../lib/conflicts";
 import { kindClass, untrustedBox } from "../lib/tokens-pending";
 import { ConflictDialog } from "../pages/calendar/ScheduleDialogs";
+import { useCategories } from "../data/categories";
+import { CategoryBadge } from "./CategoryBadge";
+import { CategoryPicker } from "./CategoryPicker";
 import { InlineError } from "./common";
 
 const kindIcons: Record<InboxOut["classification"], LucideIcon> = { task: ListChecks, event: CalendarDays, note: FileText, unclassified: CircleHelp };
@@ -119,6 +122,22 @@ export function ReviewInbox() {
                   onUnlink={() => run(it, () => api.inbox.edit(it.id, { payload: { event_id: null, event_occurrence_start: null } }), t("link.unlinked", { title: it.title }))}
                 />
               ) : null}
+              {it.classification === "task" || it.classification === "event" ? (
+                <SuggestedCategory
+                  item={it}
+                  disabled={disabled}
+                  onPick={(name) =>
+                    run(
+                      it,
+                      async () => {
+                        await api.inbox.edit(it.id, { payload: { category: name } });
+                        list.reload();
+                      },
+                      name ? t("categories.setTo", { name }) : t("categories.cleared"),
+                    )
+                  }
+                />
+              ) : null}
               {quote ? (
                 <p dir="auto" className={cn("line-clamp-2 rounded-sm p-2 text-xs break-words", untrustedBox)}>
                   <span className="font-semibold">{t("inbox.untrusted")}: </span>
@@ -151,6 +170,47 @@ export function ReviewInbox() {
 
       <ConflictDialog conflicts={conflicts?.list ?? null} onCancel={() => setConflicts(null)} onAnyway={() => (conflicts ? add(conflicts.item, true) : undefined)} />
     </Card>
+  );
+}
+
+/** ASTA's category guess for a suggestion (sparkle), with "Change" to pick another before adding it. */
+function SuggestedCategory({ item, disabled, onPick }: { item: InboxOut; disabled: boolean; onPick: (name: string | null) => void }) {
+  const { t } = useTranslation();
+  const { categories } = useCategories();
+  const [open, setOpen] = useState(false);
+  const raw = item.proposed_payload?.["category"];
+  const name = typeof raw === "string" ? raw : "";
+  const key = name.normalize("NFC").toLocaleLowerCase();
+  const cat = key ? categories.find((c) => c.name.normalize("NFC").toLocaleLowerCase() === key) : undefined;
+  return (
+    <div className="space-y-2" data-testid="suggested-category">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {cat ? (
+          <>
+            <span className="inline-flex items-center gap-1 text-ink-muted">
+              <Sparkles aria-hidden="true" className="size-3.5" />
+              {t("categories.guess")}:
+            </span>
+            <CategoryBadge variant="solid" category={cat} />
+          </>
+        ) : (
+          <span className="text-ink-muted">{t("categories.noGuess")}</span>
+        )}
+        <Button size="sm" variant="ghost" className="h-7 px-2" aria-expanded={open} disabled={disabled} onClick={() => setOpen((v) => !v)}>
+          {t("categories.change")}
+        </Button>
+      </div>
+      {open ? (
+        <CategoryPicker
+          allowNew={false}
+          value={cat?.id ?? ""}
+          onChange={(id) => {
+            setOpen(false);
+            onPick(categories.find((c) => c.id === id)?.name ?? null);
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 

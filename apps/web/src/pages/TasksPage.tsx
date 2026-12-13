@@ -4,6 +4,7 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, Inbox, 
 import { useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfirmDialog, ErrorState, InlineError } from "../components/common";
+import { useCategories } from "../data/categories";
 import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
 import { intlLocale } from "../i18n";
@@ -48,10 +49,14 @@ export function TasksPage() {
 
   // Subtasks are shown inside their parent's details.
   const top = useMemo(() => (tasks.data?.items ?? []).filter((x) => !x.parent_task_id), [tasks.data]);
-  const categories = useMemo(
-    () => [...new Set(top.map((x) => x.category).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, i18n.language)),
-    [top, i18n.language],
-  );
+  const { categories: allCategories } = useCategories();
+  // In the order set in Settings → Categories; plain labels (no category record) after them by name.
+  const categories = useMemo(() => {
+    const used = new Set(top.map((x) => x.category).filter((c): c is string => !!c));
+    const ordered = allCategories.map((c) => c.name).filter((n) => used.has(n));
+    const rest = [...used].filter((n) => !ordered.includes(n)).sort((a, b) => a.localeCompare(b, i18n.language));
+    return [...ordered, ...rest];
+  }, [top, allCategories, i18n.language]);
   // A chosen category that no task has any more (renamed or deleted) falls back to "All", so the
   // list is never filtered by something the menu no longer shows.
   const activeCategory = categories.includes(category) ? category : "all";

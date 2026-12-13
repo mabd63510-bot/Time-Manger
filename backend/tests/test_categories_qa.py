@@ -50,11 +50,11 @@ def test_fifty_categories_names_and_colors(client):
         r = client.post(f"{P}/categories", json={"name": "New", "color_token": bad})
         assert r.status_code == 422, bad
 
-    # the list is sorted by name, ignoring case, and quick
+    # the list keeps the order they were made in (the user can reorder), and is quick
     t0 = time.perf_counter()
     names = [c["name"] for c in client.get(f"{P}/categories").json()]
     assert time.perf_counter() - t0 < 1.0
-    assert names[:3] == ["<b>bold</b>", "a.b:c", "Cat 00"]
+    assert names[:3] == ["Cat 00", "Cat 01", "Cat 02"] and names[-1] == "Last one"
 
 
 def test_duplicates_ignore_case_in_any_script_and_unicode_form(client):

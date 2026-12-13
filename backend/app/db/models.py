@@ -150,6 +150,8 @@ class Category(Scoped, Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     color_token: Mapped[str] = mapped_column(String(32), nullable=False, default="category-1")
     icon: Mapped[str | None] = mapped_column(String(32))
+    # Order in pickers, filters and Settings (the user can reorder); ties fall back to the name.
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
 
 
 class Reminder(Scoped, Base):

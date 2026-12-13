@@ -18,6 +18,7 @@ from app.db.models import (
 from app.scheduling.availability import ImpossibleReport, Slot, find_slots, free_slots
 from app.scheduling.intervals import Interval, pairwise_conflicts
 from app.services.base import BaseService
+from app.services.categories import DEFAULT_ICON, CategoryService
 from app.services.links import LinkService, matches
 from app.services.preferences import PreferencesService
 from app.services.schedule import ScheduleService, conflict_dict
@@ -147,6 +148,11 @@ class CalendarService(BaseService):
                         "event_id": t.event_id,
                     }  # fmt: skip
                 )
+        cats = {c.id: c for c in CategoryService(self.ctx).list_all()}
+        for item in items:
+            cat = cats.get(item.get("category_id") or "")
+            item["category_color"] = cat.color_token if cat else None
+            item["category_icon"] = (cat.icon or DEFAULT_ICON) if cat else None
         items.sort(key=lambda i: (i["start_at"], i["kind"], i["id"]))
         conflicts = [
             {"a": conflict_dict(a), "b": conflict_dict(b)} for a, b in pairwise_conflicts(intervals)

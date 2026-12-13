@@ -125,6 +125,8 @@ export interface BusiestHours {
 export interface CalendarItem {
   all_day: boolean;
   category: string | null;
+  category_color: string | null;
+  category_icon: string | null;
   category_id: string | null;
   end_at: string;
   event_id: string | null;
@@ -153,12 +155,17 @@ export interface CategoryCreate {
   name: string;
 }
 
+export interface CategoryOrderIn {
+  ids: string[];
+}
+
 export interface CategoryOut {
   color_token: "category-1" | "category-2" | "category-3" | "category-4" | "category-5" | "category-6" | "category-7" | "category-8";
   created_at: string;
   icon: string | null;
   id: string;
   name: string;
+  position: number;
   updated_at: string;
 }
 

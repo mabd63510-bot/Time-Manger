@@ -39,9 +39,10 @@ test("create with priority, category, deadline, estimate and recurrence; edit ke
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(title);
   await dialog.getByRole("button", { name: "Today", exact: true }).click();
+  await dialog.getByTestId("task-category").getByRole("radio", { name: category, exact: true }).click();
   await dialog.getByText("More options").click();
   await dialog.getByLabel("Priority").selectOption("urgent");
-  await dialog.getByLabel("Category").selectOption({ label: category });
+
   await dialog.getByLabel("Estimated minutes").fill("90");
   await dialog.getByLabel("Repeat").selectOption("weekly");
   await dialog.getByRole("button", { name: "Save" }).click();

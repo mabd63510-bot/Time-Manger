@@ -69,7 +69,7 @@ test("axe: calendar with events and sessions, and the session dialog", async ({ 
 test("axe: notes with data and the note dialog", async ({ page, request }, info) => {
   test.skip(desktopOnly(info), "desktop covers the data screens");
   await apiPost(request, "/notes", { title: `A11y note ${uid()}`, body: "text", folder: "F", tags: ["x"], pinned: true });
-  await openScreen(page, "/", "Home");
+  await openScreen(page, "/notes", "Notes");
   let results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
   await page.getByRole("button", { name: "New note" }).first().click();

@@ -37,6 +37,10 @@ export interface FcEventInput {
     /** Events: linked tasks of this occurrence ("Get ready" checklist) and how many are done. */
     linkedTotal: number;
     linkedDone: number;
+    /** Category (tinted blocks): id, color token and icon; null when the item has none. */
+    categoryId: string | null;
+    categoryColor: string | null;
+    categoryIcon: string | null;
   };
 }
 
@@ -59,6 +63,9 @@ export function toFcEvents(items: readonly CalendarItem[], tz: string, editable:
       endIso: i.end_at,
       linkedTotal: i.linked_total ?? 0,
       linkedDone: i.linked_done ?? 0,
+      categoryId: i.category_id ?? null,
+      categoryColor: i.category_color ?? null,
+      categoryIcon: i.category_icon ?? null,
     },
   }));
 }

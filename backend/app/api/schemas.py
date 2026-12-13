@@ -461,6 +461,9 @@ class CalendarItem(BaseModel):
     priority: str | None
     category: str | None
     category_id: str | None = None
+    # The category color token (category-1..8) and icon so blocks can be tinted; None: none.
+    category_color: str | None = None
+    category_icon: str | None = None
     # Events: the occurrence's linked tasks (not canceled) and how many are done.
     linked_total: int = 0
     linked_done: int = 0
@@ -594,6 +597,12 @@ class CategoryCreate(In):
     icon: IconName | None = None
 
 
+class CategoryOrderIn(In):
+    """Every category id, in the new order (ids left out keep their place after these)."""
+
+    ids: list[Annotated[str, StringConstraints(max_length=36)]] = Field(max_length=1000)
+
+
 class CategoryUpdate(In):
     name: Short | None = None
     color_token: ColorToken | None = None
@@ -612,6 +621,7 @@ class CategoryOut(Out):
     name: str
     color_token: ColorToken
     icon: str | None
+    position: int = 0
     created_at: UtcDt
     updated_at: UtcDt
 

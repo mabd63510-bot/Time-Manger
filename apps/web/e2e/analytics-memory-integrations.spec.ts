@@ -6,8 +6,7 @@ test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the
 test("dashboard: real numbers, charts with text alternatives and data tables, range switch, quick add, old address redirects", async ({ page, request }) => {
   const done = await apiPost<{ id: string }>(request, "/tasks", { title: `Done ${uid()}`, estimated_minutes: 30 });
   await apiPost(request, `/tasks/${done.id}/transition`, { to: "completed" });
-  await openScreen(page, "/analytics", "Home"); // the old Analytics address lands on the dashboard
-  await expect(page).toHaveURL(/\/$/);
+  await openScreen(page, "/analytics", "Analytics"); // the numbers and charts moved off Home to their own page
   const stats = page.getByTestId("dashboard-stats");
   await expect(stats.getByText("Tasks completed", { exact: true })).toBeVisible();
   const charts = page.getByTestId("dashboard-charts").locator('[role="img"][aria-label]');
@@ -22,7 +21,8 @@ test("dashboard: real numbers, charts with text alternatives and data tables, ra
   await page.getByRole("button", { name: "3 months", exact: true }).click();
   await expect(page.getByTestId("dashboard-charts")).toBeVisible();
 
-  // Quick add saves a task and understands "tomorrow".
+  // Quick add (on Home) saves a task and understands "tomorrow".
+  await openScreen(page, "/", "Home");
   const title = `Quick ${uid()}`;
   await page.getByLabel("New task").fill(`${title} tomorrow`);
   await page.getByLabel("New task").press("Enter");

@@ -13,7 +13,7 @@ def test_category_crud_and_token_validation(client):
     r = client.post(f"{P}/categories", json={"name": "Study"})
     assert r.status_code == 201
     first = r.json()
-    assert first["color_token"] == "category-1" and first["icon"] is None
+    assert first["color_token"] == "category-1" and first["icon"] == "book"  # guessed from the name
     second = client.post(f"{P}/categories", json={"name": "Work", "icon": "briefcase"}).json()
     assert second["color_token"] == "category-2" and second["icon"] == "briefcase"
     for bad in ("#ff0000", "red", "rgb(1,2,3)", "category-9"):

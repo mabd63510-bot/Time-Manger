@@ -66,6 +66,7 @@ class EventPayload(_Payload):
     all_day: bool = False
     location: str | None = Field(default=None, max_length=300)
     is_fixed: bool = True
+    category: Short | None = None
 
     @model_validator(mode="after")
     def _range(self) -> "EventPayload":

@@ -46,8 +46,7 @@ test("many categories: find, assign in forms, filter tasks, clear an event's cat
   const dialog = page.getByRole("dialog", { name: "New task" });
   await dialog.getByLabel("Title").fill(title);
   await dialog.getByRole("button", { name: "Today", exact: true }).click();
-  await dialog.getByText("More options").click();
-  await dialog.locator("#task-category").selectOption({ label: names[2]! });
+  await dialog.getByTestId("task-category").getByRole("radio", { name: names[2]!, exact: true }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toBeHidden();
   const card = page.locator('[data-testid="task-card"]', { hasText: title });
@@ -59,7 +58,7 @@ test("many categories: find, assign in forms, filter tasks, clear an event's cat
 
   // Event form: "No category" really clears the event's category.
   await page.goto(`/calendar?event=${ev.id}`);
-  await page.locator("#ev-category").selectOption({ label: "No category" });
+  await page.getByTestId("ev-category").getByRole("radio", { name: "No category", exact: true }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(async () => (await apiGet<{ category_id: string | null }>(request, `/events/${ev.id}`)).category_id).toBeNull();
 

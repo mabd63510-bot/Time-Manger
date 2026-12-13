@@ -5,6 +5,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   Input,
   Label,
@@ -26,6 +29,7 @@ import {
   Play,
   Repeat,
   RotateCcw,
+  Tag,
   Timer,
   Trash2,
   X,
@@ -42,6 +46,8 @@ import { ErrorState, InlineError } from "../../components/common";
 import { useResource, errorMessage } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
 import { actionKey, statusLabelKey, TASK_ACTIONS, toStatusKey } from "../../lib/status";
+import { CategoryIcon } from "../../components/CategoryIcon";
+import { categoryBandClass, categorySolidClass } from "../../lib/categoryStyle";
 import { isEndOfDay } from "../../lib/taskBoard";
 import { moveTaskToDay } from "./moveTask";
 import { instantToWall, wallToInstant } from "../../lib/tz";
@@ -83,6 +89,15 @@ const ACTION_ICON: Partial<Record<TaskStatus, ReactNode>> = {
   canceled: <X aria-hidden="true" className="size-4" />,
 };
 
+/** One-line cards: a small square in the category color with its icon (dashed grey for none). */
+function CatSquare({ category }: { category: { color_token: string; icon: string | null } | undefined }) {
+  return (
+    <span aria-hidden="true" className={cn("grid size-6 shrink-0 place-items-center rounded-md", categorySolidClass(category?.color_token))}>
+      <CategoryIcon name={category?.icon} className="size-3.5" />
+    </span>
+  );
+}
+
 /** The round marker at the start of a card: priority colour while open, a green tick when done. */
 function Marker({ task }: { task: TaskOut }) {
   if (task.status === "completed")
@@ -110,6 +125,8 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
   const describe = useTransitionError();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { categories } = useCategories();
+  const cat = task.category_id ? byId.get(task.category_id) : undefined;
   const status: TaskStatus = task.status;
   const [now] = useState(() => Date.now());
   const actions = TASK_ACTIONS[status].filter(
@@ -137,6 +154,18 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
       onChanged();
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Quick "Category ▸" from the ⋯ menu. */
+  async function setCategory(id: string) {
+    setError(null);
+    try {
+      await api.tasks.update(task.id, { category_id: id || null });
+      const name = id ? byId.get(id)?.name : undefined;
+      onChanged(name ? t("categories.setTo", { name }) : t("categories.cleared"));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   }
 
@@ -178,6 +207,35 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
             {t("tasks.board.moveDay")}
           </MenuItem>
         ) : null}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent-soft data-[state=open]:bg-accent-soft">
+            <Tag aria-hidden="true" className="size-4" />
+            {t("categories.quick")}
+            <span aria-hidden="true" className="ms-auto text-ink-muted rtl:rotate-180">
+              ›
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent sideOffset={4} data-testid="category-menu">
+            {[{ id: "", name: t("categories.noneOption"), color_token: null, icon: null }, ...categories].map((c) => {
+              const on = (task.category_id ?? "") === c.id;
+              return (
+                <DropdownMenuItem
+                  key={c.id || "none"}
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-accent-soft"
+                  onSelect={() => void setCategory(c.id)}
+                >
+                  <span aria-hidden="true" className={cn("grid size-6 shrink-0 place-items-center rounded-md", categorySolidClass(c.color_token))}>
+                    <CategoryIcon name={c.icon} className="size-3.5" />
+                  </span>
+                  <span dir="auto" className="min-w-0 flex-1 truncate">
+                    {c.name}
+                  </span>
+                  {on ? <Check aria-label={t("categories.current")} className="size-4 shrink-0" /> : null}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
         <MenuItem icon={<Pencil className="size-4" />} onSelect={() => onEdit(task)}>
           {t("common.edit")}
         </MenuItem>
@@ -210,6 +268,7 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
         data-status={status}
         className="flex max-w-[26rem] shrink-0 items-center gap-2 rounded-lg border border-subtle bg-surface py-1.5 ps-3 pe-1.5 text-sm"
       >
+        <CatSquare category={cat} />
         <Marker task={task} />
         <div className="min-w-0">
           <h3 className="truncate font-medium" dir="auto" title={task.title}>
@@ -238,9 +297,11 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
       data-task-id={task.id}
       data-status={status}
       aria-labelledby={`task-${task.id}`}
-      className="rounded-lg border border-subtle bg-surface p-3 text-ink"
+      data-category={cat?.color_token ?? "none"}
+      className="overflow-hidden rounded-lg border border-subtle bg-surface p-3 text-ink"
     >
-      <div className="flex items-start gap-2">
+      {/* "Tinted blocks": a light band in the category color across the top of the card. */}
+      <div data-testid="card-band" className={cn("-mx-3 -mt-3 flex items-start gap-2 px-3 pt-3", cat ? cn(categoryBandClass(cat.color_token), "pb-2") : "pb-0")}>
         <Marker task={task} />
         <h3 id={`task-${task.id}`} className={cn("min-w-0 flex-1 text-[0.95rem] leading-snug font-semibold", status === "completed" && "text-ink-muted line-through")}>
           <span dir="auto">{task.title}</span>
@@ -254,7 +315,7 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
           <>
             <dt className="sr-only">{t("tasks.category")}</dt>
             <dd>
-              <CategoryBadge category={task.category_id ? byId.get(task.category_id) : undefined} label={task.category} />
+              <CategoryBadge variant="solid" category={cat} label={task.category} />
             </dd>
           </>
         ) : null}

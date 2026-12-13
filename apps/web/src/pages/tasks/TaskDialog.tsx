@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Field, InlineError } from "../../components/common";
 import { describedBy } from "../../lib/aria";
 import { CalendarDays, Link2, Pencil, Unlink } from "lucide-react";
+import { CategoryPicker } from "../../components/CategoryPicker";
 import { EventPicker } from "../../components/EventPicker";
 import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
@@ -189,6 +190,11 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
           />
         </Field>
       ) : null}
+      <div data-testid="task-category">
+        <CategoryPicker value={values.categoryId} onChange={(id) => setValues((x) => ({ ...x, categoryId: id, category: "" }))} />
+        {values.category && !values.categoryId ? <p className="mt-1 text-xs text-ink-muted">{t("tasks.legacyCategory", { name: values.category })}</p> : null}
+        {err("category") ? <InlineError>{err("category")}</InlineError> : null}
+      </div>
       <div className="space-y-2" data-testid="task-event-link">
         {values.event ? (
           <>
@@ -315,16 +321,6 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
             {PRIORITIES.map((p) => (
               <option key={p} value={p}>
                 {t(`priority.${p}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field id="task-category" label={t("tasks.category")} error={err("category")} hint={values.category && !values.categoryId ? t("tasks.legacyCategory", { name: values.category }) : undefined}>
-          <Select id="task-category" value={values.categoryId} onChange={(e) => set("categoryId", e.target.value)}>
-            <option value="">{t("categories.noneOption")}</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
               </option>
             ))}
           </Select>

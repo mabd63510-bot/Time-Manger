@@ -18,6 +18,7 @@ from app.ingestion.payloads import (
     validate_payload,
 )
 from app.services.base import BaseService, snapshot
+from app.services.categories import CategoryService
 from app.services.events import EventService
 from app.services.links import LinkService
 from app.services.notes import NoteService
@@ -138,7 +139,7 @@ class InboxService(BaseService):
             assert isinstance(model, TaskPayload)
             data: dict[str, Any] = {
                 "title": model.title, "description": model.description,
-                "priority": model.priority, "category": model.category,
+                "priority": model.priority, "category": self._category(model.category),
                 "deadline_at": self._deadline(model),
                 "estimated_minutes": model.estimated_minutes,
                 "source_item_id": source_item_id,
@@ -155,8 +156,8 @@ class InboxService(BaseService):
         elif kind == "event":
             assert isinstance(model, EventPayload)
             created = EventService(self.ctx).create(
-                {**model.model_dump(), "allow_conflict": allow_conflict,
-                 "source_item_id": source_item_id}
+                {**model.model_dump(), "category": self._category(model.category),
+                 "allow_conflict": allow_conflict, "source_item_id": source_item_id}
             )  # fmt: skip
         else:
             assert isinstance(model, NotePayload)
@@ -177,6 +178,14 @@ class InboxService(BaseService):
         self.record("approve", "inbox_item", row.id, before, snapshot(row))
         self.s.commit()
         return row, kind, created.id
+
+    def _category(self, name: str | None) -> str | None:
+        """ASTA's category guess counts only if that category exists (it may have been deleted):
+        otherwise the item stays uncategorized instead of getting a stray plain label."""
+        if not name:
+            return None
+        cat = CategoryService(self.ctx).by_name(name)
+        return cat.name if cat else None
 
     def _deadline(self, model: TaskPayload) -> datetime | None:
         if model.deadline_at is not None:

@@ -17,6 +17,9 @@ export {
   DropdownMenuTrigger,
   DropdownMenuItem,
   DropdownMenuContent,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from "./components/dropdown-menu";
 export { EmptyState } from "./components/empty-state";
 export { PageHeader } from "./components/page-header";

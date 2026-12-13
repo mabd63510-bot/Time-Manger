@@ -171,3 +171,35 @@ def test_upgrade_to_0011_moves_the_link_deadline_default_to_the_event_end(tmp_pa
             )
         }
     assert rows == {"w1": ("end", 0), "w2": ("start", 1440)}
+
+
+def test_upgrade_to_0012_orders_categories_by_name_and_guesses_icons(tmp_path):
+    engine = make_engine(tmp_path / "cats.db")
+    run_migrations(engine, "0011_link_deadline_end")
+    n = {"n": NOW}
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "insert into workspaces (id, name, created_at, updated_at) values ('w1','L',:n,:n)"
+            ),
+            n,
+        )
+        for i, (name, icon) in enumerate(
+            (("work", None), ("amdocs", None), ("Study", None), ("gym", "star"))
+        ):
+            c.execute(
+                text(
+                    "insert into categories (id, workspace_id, name, color_token, icon,"
+                    " created_at, updated_at)"
+                    " values (:id, 'w1', :name, 'category-1', :icon, :n, :n)"
+                ),
+                {"id": f"c{i}", "name": name, "icon": icon, **n},
+            )
+    run_migrations(engine)
+    with engine.connect() as c:
+        rows = c.execute(
+            text("select name, position, icon from categories order by position")
+        ).all()
+    assert [tuple(r) for r in rows] == [
+        ("amdocs", 1, "tag"), ("gym", 2, "star"), ("Study", 3, "book"), ("work", 4, "briefcase"),
+    ]  # fmt: skip
