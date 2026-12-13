@@ -1,0 +1,98 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tasks rework – 4 Day board</title>
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .strip { display: flex; gap: 8px; align-items: stretch; }
+  .strip .nav { display: flex; align-items: center; }
+  .dp { flex: 1; padding: 8px 10px; border-radius: 16px; background: var(--card); border: 1px solid var(--edge); text-align: center; }
+  .dp .wd { font-size: 12px; color: var(--ink-2); } .dp .dn { font-size: 18px; font-weight: 600; }
+  .dp .c { font-size: 11.5px; color: var(--ink-2); }
+  .dp.on { background: var(--accent); color: #fff; border-color: var(--accent); } .dp.on .wd, .dp.on .c { color: #e7effb; }
+  .bar { display: flex; gap: 10px; align-items: center; margin: 14px 0; flex-wrap: wrap; }
+  .bar .ttl { font-size: 18px; font-weight: 600; }
+  .bar .end { margin-inline-start: auto; display: flex; gap: 8px; }
+  .lane { display: flex; gap: 10px; align-items: center; padding: 10px 12px; margin-bottom: 10px; overflow-x: auto; }
+  .lane .lh { flex: none; display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: 13px; white-space: nowrap; min-width: 120px; }
+  .lane.over { background: rgb(252 231 231 / 0.75); border-color: rgb(168 42 53 / 0.25); }
+  .lane.over .lh { color: var(--miss-fg); }
+  .mini { flex: none; display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-radius: 12px; background: rgb(255 255 255 / 0.85); border: 1px solid rgb(38 54 74 / 0.08); font-size: 13.5px; }
+  .mini .act { font-size: 12px; color: var(--accent); font-weight: 600; }
+  .board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .col { padding: 12px; }
+  .col h2 { display: flex; align-items: center; gap: 8px; margin: 2px 4px 10px; font-size: 15px; }
+  .col h2 .n { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: rgb(38 54 74 / 0.08); }
+  .card { position: relative; background: var(--card); border: 1px solid var(--edge); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; box-shadow: var(--card-shadow); }
+  .card .top { display: flex; gap: 8px; align-items: flex-start; }
+  .card .tt { flex: 1; font-weight: 600; }
+  .card .meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 10px; font-size: 12.5px; color: var(--ink-2); align-items: center; }
+  .card .acts { display: flex; gap: 8px; align-items: center; }
+  .card .acts .sp { flex: 1; }
+  .card.done .tt { text-decoration: line-through; color: var(--muted); }
+  .menu { position: absolute; z-index: 4; inset-inline-end: 10px; top: 100%; margin-top: -10px; width: 210px; padding: 6px; border-radius: 14px; background: var(--thick); border: 1px solid var(--edge); box-shadow: var(--shadow); }
+  .menu div { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+  .menu div:first-child { background: var(--sel-bg); }
+  .menu .danger { color: var(--miss-fg); }
+  .fold { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-2); padding: 10px 6px 2px; border-top: 1px solid rgb(38 54 74 / 0.08); }
+  .seg { display: none; }
+  @media (max-width: 767px) {
+    .strip { overflow-x: auto; margin-inline: -14px; padding: 0 14px; }
+    .strip .nav { display: none; }
+    .dp { flex: none; width: 54px; padding: 6px 0; }
+    .dp .c { display: none; }
+    .bar .end { display: none; }
+    .lane { margin-inline: 0; }
+    .lane .lh { min-width: 0; }
+    .board { display: block; }
+    .col { padding: 0; background: none; border: 0; box-shadow: none; }
+    .col:not(.first) { display: none; }
+    .col h2 { display: none; }
+    .seg { display: flex; padding: 3px; border-radius: 999px; background: var(--card); border: 1px solid var(--edge); margin-bottom: 10px; }
+    .seg span { flex: 1; text-align: center; padding: 7px 0; border-radius: 999px; font-size: 13.5px; font-weight: 500; }
+    .seg span.on { background: var(--accent); color: #fff; }
+    .menu { display: none; }
+  }
+</style>
+</head>
+<body>
+<script type="module">
+import { t, lang, icon, ltr, TODAY, title, forDay, overdue, noDate, addDays, weekday, dayNum, catChip, prio, dur, sessChip, timeLabel, check, sessionOn, shell, tasks } from "./shared.js";
+
+const L = lang === "he"
+  ? { todo: "לביצוע", prog: "בתהליך", done: "הושלמו", start: "התחלה", complete: "סיום", toToday: "להיום", pick: "לבחור", foldC: "משימה אחת בוטלה או הוחמצה ביום הזה", edit: "עריכה", suggest: "הצעת זמני עבודה", moveDay: "העברה ליום אחר", cancel: "ביטול המשימה", del: "מחיקה", cat: "כל הקטגוריות", pr: "כל העדיפויות", tasksN: (n) => `${n} משימות` }
+  : { todo: "To do", prog: "In progress", done: "Done", start: "Start", complete: "Complete", toToday: "Do today", pick: "Pick", foldC: "1 canceled or missed on this day", edit: "Edit", suggest: "Suggest work sessions", moveDay: "Move to another day", cancel: "Cancel task", del: "Delete", cat: "All categories", pr: "Any priority", tasksN: (n) => `${n} ${n === 1 ? "task" : "tasks"}` };
+const el = shell({ title: t.tasks, tag: lang === "he" ? "הצעה 4 · לוח יומי משופר" : "Suggestion 4 · Better day board",
+  actions: `<button class="btn primary desk-only">${icon("plus")}${t.newTask}</button>` });
+
+const days = [...Array(7)].map((_, i) => addDays(TODAY, i));
+const strip = `<div class="strip"><span class="nav"><button class="btn sm" aria-label="Previous week">${icon("left", "flip")}</button></span>
+  ${days.map((d) => { const f = forDay(d); const n = f.due.length + f.sess.length; return `<div class="dp ${d === TODAY ? "on" : ""}"><div class="wd">${d === TODAY ? t.today : weekday(d)}</div><div class="dn">${dayNum(d)}</div><div class="c">${L.tasksN(n)}</div></div>`; }).join("")}
+  <span class="nav"><button class="btn sm" aria-label="Next week">${icon("right", "flip")}</button></span></div>`;
+
+const mini = (x, act) => `<div class="mini">${check(x)}<span>${title(x)}</span><span class="act">${act}</span></div>`;
+const lanes = `<div class="soft lane over"><span class="lh">${icon("alert")}${t.overdue} · 1</span>${overdue().map((x) => mini(x, L.toToday)).join("")}</div>
+  <div class="soft lane"><span class="lh">${icon("inbox")}${t.nodate} · 3</span>${noDate().map((x) => mini(x, L.toToday)).join("")}</div>`;
+
+const card = (x, opts = {}) => {
+  const s = sessionOn(x, TODAY);
+  const own = x.due?.slice(0, 10) === TODAY;
+  return `<div class="card ${x.status === "done" ? "done" : ""}"><div class="top">${check(x)}<span class="tt">${title(x)}</span>${prio(x)}</div>
+  <div class="meta">${catChip(x)}${x.status === "done" ? `<span>${t.done} ${ltr(x.doneAt)}</span>` : own ? `<span>${icon("flag")} ${timeLabel(x)}</span>` : `<span>${t.due} ${weekday(x.due.slice(0, 10))} ${ltr(x.due.slice(11, 16))}</span>`}${s ? sessChip(s) : ""}${x.est ? `<span>${icon("timer")} ${dur(x.est)}</span>` : ""}</div>
+  ${x.status === "done" ? "" : `<div class="acts">${opts.prog ? `<button class="btn primary sm">${icon("check")}${L.complete}</button>` : `<button class="btn sm">${icon("play")}${L.start}</button><button class="btn primary sm">${icon("check")}${L.complete}</button>`}<span class="sp"></span><button class="btn ghost sm" aria-label="More">${icon("more")}</button></div>`}
+  ${opts.menu ? `<div class="menu"><div>${icon("pencil")}${L.edit}</div><div>${icon("spark")}${L.suggest}</div><div>${icon("cal")}${L.moveDay}</div><div>${icon("x")}${L.cancel}</div><div class="danger">${icon("trash")}${L.del}</div></div>` : ""}</div>`;
+};
+const f = forDay(TODAY);
+const T = (id) => tasks.find((x) => x.id === id);
+const todo = [T(5), T(4), T(3)];
+const board = `<div class="seg"><span class="on">${L.todo} · 3</span><span>${L.prog} · 1</span><span>${L.done} · 1</span></div><div class="board">
+  <section class="soft col first"><h2>${L.todo}<span class="n">3</span></h2>${todo.map((x, i) => card(x, { menu: i === 0 })).join("")}</section>
+  <section class="soft col"><h2>${L.prog}<span class="n">1</span></h2>${card(T(2), { prog: true })}</section>
+  <section class="soft col"><h2>${L.done}<span class="n">1</span></h2>${f.done.map((x) => card(x)).join("")}<div class="fold">${icon("down")}${L.foldC}</div></section></div>`;
+
+el.innerHTML = `${strip}<div class="bar"><span class="ttl">${t.today} · ${weekday(TODAY, "long")} ${dayNum(TODAY)}</span><span class="end"><span class="btn sm">${L.cat}${icon("down")}</span><span class="btn sm">${L.pr}${icon("down")}</span></span></div>${lanes}${board}`;
+</script>
+</body>
+</html>

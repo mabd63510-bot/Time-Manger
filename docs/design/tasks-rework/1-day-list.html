@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Tasks rework – 1 Day list</title>
+<link rel="stylesheet" href="shared.css" />
+<style>
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+  .list { padding: 4px 0; }
+  .row { display: flex; gap: 12px; align-items: flex-start; padding: 11px 16px; border-top: 1px solid rgb(38 54 74 / 0.07); }
+  .row:first-child { border-top: 0; }
+  .row.sel { background: var(--sel-bg); }
+  .row .body { flex: 1; min-width: 0; }
+  .row .ttl { font-weight: 500; }
+  .row .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; align-items: center; font-size: 12.5px; color: var(--ink-2); }
+  .row .when { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--ink-2); white-space: nowrap; padding-top: 2px; }
+  .row .when.late { color: var(--miss-fg); font-weight: 600; }
+  .group { margin-bottom: 4px; }
+  .day-h { display: flex; align-items: center; gap: 8px; }
+  .detail { position: sticky; top: 88px; padding: 20px; }
+  .detail h2 { margin: 6px 0 4px; font-size: 19px; }
+  .detail .kv { display: grid; grid-template-columns: 110px 1fr; gap: 10px 12px; margin: 16px 0; font-size: 14px; }
+  .detail .kv dt { color: var(--ink-2); } .detail .kv dd { margin: 0; }
+  .detail .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sessbox { display: flex; flex-direction: column; gap: 6px; }
+  .sessline { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--sel-ink); font-size: 13.5px; }
+  .prog-bar { height: 6px; border-radius: 3px; background: rgb(38 54 74 / 0.1); overflow: hidden; margin-top: 6px; }
+  .prog-bar i { display: block; height: 100%; width: 45%; background: var(--accent); }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 0; }
+  .quick-phone { display: none; }
+  @media (max-width: 767px) {
+    .layout { display: block; }
+    .detail, .quick-desk { display: none; }
+    .row { padding: 11px 12px; }
+    .quick-phone { display: flex; position: fixed; z-index: 15; inset-inline: 12px; bottom: 84px; inset-inline-end: 72px; padding: 6px 6px; padding-inline-start: 14px; border-radius: 999px; background: var(--thick); border: 1px solid var(--edge); box-shadow: var(--shadow); align-items: center; gap: 8px; }
+    .quick-phone .ph { flex: 1; color: var(--muted); font-size: 14px; }
+    .filters { margin-top: 0; overflow-x: auto; flex-wrap: nowrap; }
+  }
+</style>
+</head>
+<body>
+<script type="module">
+import { t, lang, icon, TODAY, NOW, title, forDay, overdue, noDate, addDays, relDay, fmtDay, catChip, prio, dur, sessChip, overChip, timeLabel, check, sessionOn, shell, tasks } from "./shared.js";
+
+const el = shell({
+  title: t.tasks,
+  tag: lang === "he" ? "הצעה 1 · רשימה לפי ימים" : "Suggestion 1 · Day list",
+  actions: `<button class="btn primary desk-only">${icon("plus")}${t.newTask}</button>`,
+});
+const L = lang === "he"
+  ? { all: "הכול", study: "לימודים", work: "עבודה", personal: "אישי", home: "בית", hi: "רק עדיפות גבוהה", next7: "7 הימים הבאים", doneToday: "הושלמו היום",
+      selDue: "תאריך יעד", selEst: "זמן משוער", selCat: "קטגוריה", selPrio: "עדיפות", selSess: "זמני עבודה", plan: "תכנון זמן עבודה", start: "התחלה", complete: "סיום", edit: "עריכה", spent: "45 דק׳ מתוך 90 דק׳ בוצעו", why: "מופיעה היום בגלל זמן העבודה <span dir=\"ltr\">10:00–11:30</span>, והיעד הוא היום ב־18:00.", tomorrowNote: "", mins: "דק׳" }
+  : { all: "All", study: "Study", work: "Work", personal: "Personal", home: "Home", hi: "High priority only", next7: "Next 7 days", doneToday: "Done today",
+      selDue: "Due", selEst: "Estimate", selCat: "Category", selPrio: "Priority", selSess: "Work sessions", plan: "Plan a session", start: "Start", complete: "Complete", edit: "Edit", spent: "45 of 90 min done", why: "Shows today because of its 10:00–11:30 session; it is due today at 18:00.", mins: "min" };
+
+const row = (x, day, opts = {}) => {
+  const s = day ? sessionOn(x, day) : null;
+  const meta = [catChip(x), x.est ? `<span>${icon("timer")} ${dur(x.est)}</span>` : "", s ? sessChip(s) : "", opts.late ? overChip(x) : "", x.status === "progress" ? `<span class="chip prog">${t.inProgress}</span>` : "", opts.dueOther ? `<span class="tiny">${t.due} ${relDay(x.due.slice(0, 10))} ${x.due.slice(11, 16)}</span>` : ""].filter(Boolean).join("");
+  return `<div class="row ${x.id === 2 ? "sel" : ""}">${check(x)}
+    <div class="body"><div class="ttl ${x.status === "done" ? "strike" : ""}">${title(x)}</div><div class="meta">${meta}</div></div>
+    <div class="when ${opts.late ? "late" : ""}">${opts.late ? "" : opts.dueOther ? "" : x.status === "done" ? x.doneAt : timeLabel(x)}</div>${prio(x)}</div>`;
+};
+const sec = (label, n, body, end = "") => `<div class="sec-h">${label}<span class="n">${n}</span>${end ? `<span class="end">${end}</span>` : ""}</div><div class="glass list">${body}</div>`;
+
+const today = forDay(TODAY);
+let html = `<div class="glass quickadd quick-desk">${icon("plus")}<span class="ph">${t.quick}</span><span class="kbd">N</span></div>
+<div class="filters">${[L.all, L.study, L.work, L.personal, L.home].map((f, i) => `<span class="btn sm ${i === 0 ? "primary" : ""}">${f}</span>`).join("")}<span class="btn sm">${icon("flag")}${L.hi}</span></div>`;
+html += sec(t.overdue, overdue().length, overdue().map((x) => row(x, null, { late: true })).join(""));
+html += sec(`${t.today} · ${fmtDay(TODAY, { weekday: "short", day: "numeric", month: "short" })}`, today.due.length + today.sess.length,
+  [...today.due.map((x) => row(x, TODAY)), ...today.sess.map((x) => row(x, TODAY, { dueOther: true }))].join(""), `${L.doneToday}: 1`);
+html += sec(t.nodate, noDate().length, noDate().map((x) => row(x)).join(""));
+const tm = forDay(addDays(TODAY, 1));
+html += sec(t.tomorrow, tm.due.length + tm.sess.length, [...tm.due.map((x) => row(x, addDays(TODAY, 1))), ...tm.sess.map((x) => row(x, addDays(TODAY, 1), { dueOther: true }))].join(""));
+let up = "";
+for (let i = 2; i <= 6; i++) {
+  const d = addDays(TODAY, i); const f = forDay(d);
+  const items = [...f.due.map((x) => row(x, d)), ...f.sess.map((x) => row(x, d, { dueOther: true }))];
+  if (items.length) up += `<div class="sec-h" style="margin-top:14px;text-transform:none;letter-spacing:0">${relDay(d)}<span class="n">${items.length}</span></div><div class="glass list">${items.join("")}</div>`;
+}
+html += `<div class="sec-h">${t.upcoming}<span class="end">${L.next7}</span></div>${up}`;
+
+const x = tasks.find((y) => y.id === 2);
+const detail = `<aside class="glass detail">
+  <div style="display:flex;gap:6px">${catChip(x)}${prio(x, true)}</div>
+  <h2>${title(x)}</h2>
+  <div class="muted small">${L.why}</div>
+  <div class="actions" style="margin-top:16px"><button class="btn primary">${icon("play")}${L.start}</button><button class="btn">${icon("check")}${L.complete}</button><button class="btn ghost" aria-label="More">${icon("more")}</button></div>
+  <dl class="kv"><dt>${L.selDue}</dt><dd>${t.today}, 18:00</dd><dt>${L.selEst}</dt><dd>${dur(x.est)}<div class="prog-bar"><i></i></div><div class="tiny muted" style="margin-top:4px">${L.spent}</div></dd></dl>
+  <div class="small" style="font-weight:600;margin-bottom:8px">${L.selSess}</div>
+  <div class="sessbox"><div class="sessline">${icon("clock")}${t.today} <span dir="ltr">10:00–11:30</span></div><button class="btn sm" style="align-self:flex-start">${icon("plus")}${L.plan}</button></div>
+</aside>`;
+el.innerHTML = `<div class="layout"><div>${html}</div>${detail}</div>
+<div class="quick-phone">${icon("plus")}<span class="ph">${lang === "he" ? "הוספת משימה…" : "Add a task…"}</span><span class="round" style="width:34px;height:34px">${icon("mic")}</span></div>`;
+</script>
+</body>
+</html>
