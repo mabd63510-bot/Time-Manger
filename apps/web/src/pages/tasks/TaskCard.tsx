@@ -206,16 +206,16 @@ export function TaskCard({ task, variant = "card", day, session, onChanged, onEd
         data-testid="task-card"
         data-task-id={task.id}
         data-status={status}
-        className="flex max-w-[22rem] shrink-0 items-center gap-2 rounded-lg border border-subtle bg-surface py-1.5 ps-3 pe-1.5 text-sm"
+        className="flex max-w-[26rem] shrink-0 items-center gap-2 rounded-lg border border-subtle bg-surface py-1.5 ps-3 pe-1.5 text-sm"
       >
         <Marker task={task} />
         <div className="min-w-0">
           <h3 className="truncate font-medium" dir="auto" title={task.title}>
             {task.title}
           </h3>
-          <p className="flex items-center gap-1.5 text-xs whitespace-nowrap text-ink-muted">
+          <p className="flex min-w-0 items-center gap-1.5 overflow-hidden text-xs whitespace-nowrap text-ink-muted">
             {statusText}
-            {task.deadline_at ? <span>{due}</span> : null}
+            {task.deadline_at ? <span className="truncate">{due}</span> : null}
           </p>
         </div>
         {onDoToday ? (
