@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Category colors – Suggestion 2 · Tinted blocks</title>
+<link rel="stylesheet" href="base.css" />
+<link rel="stylesheet" href="colors.css" />
+</head>
+<body>
+<script type="module">
+import { lang, view, tasksView, calendarView } from "./kit.js";
+const tag = lang === "he" ? "הצעה 2 · בלוקים צבועים" : "Suggestion 2 · Tinted blocks";
+(view === "calendar" ? calendarView : tasksView)("tint", tag);
+</script>
+</body>
+</html>

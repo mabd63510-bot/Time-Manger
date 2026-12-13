@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Category colors – Suggestion 3 · Dot + legend</title>
+<link rel="stylesheet" href="base.css" />
+<link rel="stylesheet" href="colors.css" />
+</head>
+<body>
+<script type="module">
+import { lang, view, tasksView, calendarView } from "./kit.js";
+const tag = lang === "he" ? "הצעה 3 · נקודה ומקרא" : "Suggestion 3 · Dot + legend";
+(view === "calendar" ? calendarView : tasksView)("dot", tag);
+</script>
+</body>
+</html>

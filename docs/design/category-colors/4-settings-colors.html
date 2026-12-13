@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Category colors – Settings</title>
+<link rel="stylesheet" href="base.css" />
+<link rel="stylesheet" href="colors.css" />
+<style>
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; align-items: start; }
+  .panel { padding: 16px 18px; border-radius: 22px; }
+  .panel h2 { margin: 0 0 4px; font-size: 17px; } .panel .lead { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); }
+  .crow { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-top: 1px solid rgb(38 54 74 / .08); }
+  .crow:first-of-type { border-top: 0; }
+  .crow .sw { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--cc); color: #fff; flex: none; }
+  .crow.c-none .sw { background: #fff; color: #5b6678; border: 1.5px dashed #8792a3; }
+  .crow .nm { flex: 1; } .crow .nm b { display: block; } .crow .nm small { color: var(--muted); font-size: 12px; }
+  .crow.on { background: var(--sel-bg); border-radius: 14px; }
+  .crow .btn.sm { font-size: 12.5px; }
+  .field { margin: 12px 0; } .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .input { height: 38px; border-radius: 12px; border: 1px solid #c9d2df; background: #fff; display: flex; align-items: center; padding: 0 12px; }
+  .pal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sw2 { border-radius: 14px; border: 2px solid transparent; padding: 7px 8px; display: flex; align-items: center; gap: 8px; background: var(--ccb); color: var(--cc); font-size: 12.5px; font-weight: 600; }
+  .sw2 i { width: 18px; height: 18px; border-radius: 50%; background: var(--cc); flex: none; }
+  .sw2.on { border-color: var(--ink); box-shadow: 0 0 0 2px #fff inset; }
+  .sw2 .aa { margin-inline-start: auto; white-space: nowrap; font-size: 11px; color: var(--cc); }
+  .icons { display: flex; gap: 6px; flex-wrap: wrap; }
+  .icons span { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--card); border: 1px solid #d5dce6; }
+  .icons span.on { background: var(--cc); color: #fff; border-color: var(--cc); }
+  .hint { display: flex; gap: 8px; align-items: flex-start; font-size: 12.5px; color: var(--ink-2); padding: 9px 11px; border-radius: 14px; background: rgb(255 255 255 / .6); margin-top: 10px; }
+  .hint svg.i { width: 16px; height: 16px; margin-top: 1px; color: var(--accent); }
+  .pv .pvl { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+  .pvrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .agenda { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--edge); font-size: 13px; border-inline-start: 5px solid var(--cc); }
+  .agenda small { color: var(--muted); margin-inline-start: auto; }
+  .inboxc { padding: 9px 11px; border-radius: 14px; background: var(--card); border: 1px solid var(--edge); font-size: 13px; }
+  .inboxc .k { font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
+  .flip { width: 150px; height: 150px; border-radius: 28px; background: #12161d; color: #f3f5f8; padding: 12px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .flip .fh { font-size: 10.5px; color: #9aa3b2; } .flip .fr { display: flex; align-items: center; gap: 6px; } .flip .fr i { width: 4px; height: 26px; border-radius: 2px; background: var(--fc); }
+  .flip .fr small { display: block; color: #9aa3b2; font-size: 10.5px; }
+  .blkpv { position: relative; height: 58px; } .blkpv .blk { top: 0; height: 56px; }
+  .tcard.mini2 { margin: 0; } .tcard.mini2 .meta { margin-bottom: 2px; }
+  @media (max-width: 767px) {
+    .grid2 { display: block; } .pv { display: none; }
+    .sheet { position: fixed; inset-inline: 0; bottom: 0; z-index: 30; border-radius: 26px 26px 0 0; background: #f7f9fd; padding: 10px 16px 22px; box-shadow: 0 -12px 40px rgb(20 40 90 / .2); }
+    .sheet .grab { width: 40px; height: 5px; border-radius: 3px; background: #c9d0da; margin: 0 auto 8px; }
+    .pal { grid-template-columns: repeat(4, 1fr); } .sw2 { padding: 7px 5px; font-size: 11.5px; } .sw2 .aa { display: none; }
+    .tabbar, .fab-asta { display: none !important; }
+    .panel.list { padding: 10px 12px; }
+    .dim { position: fixed; inset: 0; background: rgb(24 44 92 / .32); z-index: 20; }
+  }
+  .sheet .grab { display: none; } @media (max-width: 767px) { .sheet .grab { display: block; } }
+</style>
+</head>
+<body>
+<script type="module">
+import { lang, icon, CATS, catName, chip } from "./kit.js";
+const he = lang === "he";
+const L = he
+  ? { title: "הגדרות", cats: "קטגוריות", lead: "לכל קטגוריה צבע וסמל משלה. הם מסמנים את המשימות והאירועים שלה בכל מקום.", edit: "עריכה", add: "קטגוריה חדשה",
+      editT: "עריכת הקטגוריה ״לימודים״", name: "שם", color: "צבע", icon: "סמל", save: "שמירה", cancel: "ביטול", reset: "צבע ברירת מחדל",
+      hint1: "8 הצבעים נבחרו כך שהטקסט קריא על רקע הזכוכית (ניגודיות של 4.5:1 לפחות), והם שונים מצבעי המצב (ירוק, צהוב, אדום, כחול).",
+      hint2: "״ללא קטגוריה״ תמיד אפור עם קו מקווקו, ואי אפשר לשנות אותו.", count: (n) => `${n} משימות ואירועים`, none: "משימות ואירועים בלי קטגוריה",
+      pv: "תצוגה מקדימה", pTask: "משימה", pCal: "יומן", pHome: "בית – סדר היום", pAsta: "תיבת ASTA", pFlip: "מסך חיצוני (Flip 8, בהמשך)", used: "בשימוש" }
+  : { title: "Settings", cats: "Categories", lead: "Each category has its own color and icon. They mark its tasks and events everywhere.", edit: "Edit", add: "New category",
+      editT: "Edit category “Study”", name: "Name", color: "Color", icon: "Icon", save: "Save", cancel: "Cancel", reset: "Default color",
+      hint1: "The 8 colors are picked so text stays readable on the glass look (at least 4.5:1 contrast) and never looks like a status color (green, yellow, red, blue).",
+      hint2: "“No category” is always grey with a dashed line and cannot be changed.", count: (n) => `${n} tasks and events`, none: "Tasks and events without a category",
+      pv: "Preview", pTask: "Task", pCal: "Calendar", pHome: "Home – today's agenda", pAsta: "ASTA inbox", pFlip: "Cover screen (Flip 8, later)", used: "In use" };
+const PAL = [
+  ["#6b3fa0", "#efe8f8", he ? "סגול" : "Violet"], ["#0f6b6b", "#ddf2f0", he ? "טורקיז" : "Teal"], ["#a3246b", "#fbe6f1", he ? "מג׳נטה" : "Magenta"], ["#8a4b1f", "#f7e9dd", he ? "נחושת" : "Copper"],
+  ["#0b6478", "#ddf1f6", he ? "תכלת" : "Cyan"], ["#4a5568", "#eaedf2", he ? "צפחה" : "Slate"], ["#5a6b12", "#eff3d6", he ? "זית" : "Olive"], ["#6e5a3a", "#f1ebdd", he ? "חאקי" : "Khaki"],
+];
+const counts = { study: 14, work: 9, personal: 11, home: 6 };
+const nav = [["home", he ? "בית" : "Home"], ["cal", he ? "יומן" : "Calendar"], ["tasks", he ? "משימות" : "Tasks"], ["gear", L.title]];
+document.body.innerHTML = `<div class="label-tag">${he ? "צבעי קטגוריות · הגדרות" : "Category colors · Settings"}</div>
+<div class="app"><nav class="rail"><div class="brand">Time Manger</div>${nav.map(([i, l]) => `<a href="#" class="${i === "gear" ? "on" : ""}">${icon(i)}${l}</a>`).join("")}</nav>
+<div class="main"><header class="topbar"><div><h1>${L.title}</h1><div class="sub">${L.cats}</div></div><div class="end"><span class="round">${icon("bell")}</span>
+<span class="langs"><span class="${lang === "en" ? "on" : ""}">EN</span><span class="${he ? "on" : ""}">עב</span><span>ע</span></span></div></header>
+<main class="content" id="content"></main></div></div>`;
+const el = document.getElementById("content");
+
+const rows = ["study", "work", "personal", "home"].map((c, i) => `<div class="crow c-${c} ${i === 0 ? "on" : ""}"><span class="sw">${icon(CATS[c].icon)}</span><div class="nm"><b>${catName(c)}</b><small>${L.count(counts[c])}</small></div><span class="btn sm">${icon("gear")}${L.edit}</span></div>`).join("")
+  + `<div class="crow c-none"><span class="sw">${icon("tag")}</span><div class="nm"><b>${catName("none")}</b><small>${L.none}</small></div></div>`;
+const editor = `<div class="panel glass sheet c-study"><div class="grab"></div><h2>${L.editT}</h2>
+  <div class="field"><label>${L.name}</label><div class="input">${catName("study")}</div></div>
+  <div class="field"><label>${L.color}</label><div class="pal">${PAL.map(([fg, bg, n], i) => `<span class="sw2 ${i === 0 ? "on" : ""}" style="--cc:${fg};--ccb:${bg}"><i></i>${n}<span class="aa">Aa ${i < 4 && i > 0 ? `· ${L.used}` : ""}</span></span>`).join("")}</div></div>
+  <div class="field"><label>${L.icon}</label><div class="icons">${["book", "case", "heart", "house", "tag", "clock", "flag", "timer"].map((n, i) => `<span class="${i === 0 ? "on" : ""}">${icon(n)}</span>`).join("")}</div></div>
+  <div class="hint">${icon("alert")}<span>${L.hint1} ${L.hint2}</span></div>
+  <div style="display:flex;gap:8px;margin-top:14px"><span class="btn">${L.reset}</span><span style="flex:1"></span><span class="btn">${L.cancel}</span><span class="btn primary">${L.save}</span></div></div>`;
+const preview = `<div class="panel glass pv"><h2>${L.pv}</h2>
+  <div class="pvl">${L.pTask}</div><article class="tcard s-edge c-study mini2"><div class="top"><span class="ring high"></span><h3>${he ? "קריאת פרק 4 – סטטיסטיקה" : "Read chapter 4 – Statistics"}</h3></div><div class="meta">${chip("study")}<span>${icon("flag")}18:00</span></div></article>
+  <div class="pvrow"><div><div class="pvl">${L.pCal}</div><div class="blkpv"><div class="blk s-edge k-event c-study"><div class="bt"><span class="bi">${icon("book")}</span><b>${he ? "הרצאה: סטטיסטיקה" : "Lecture: Statistics"}</b></div><div class="bm">08:30–10:00</div></div></div></div>
+  <div><div class="pvl">${L.pHome}</div><div class="agenda c-study">${icon("book")}<b>${he ? "הרצאה" : "Lecture"}</b><small>08:30</small></div></div></div>
+  <div class="pvrow"><div><div class="pvl">${L.pAsta}</div><div class="inboxc"><div class="k">${icon("bot")}${he ? "הצעה מהמייל" : "From an email"}</div><b>${he ? "בוחן 4 בפיזיקה – יום ה׳" : "Physics quiz 4 – Thu"}</b><div style="margin-top:6px">${chip("study")}</div></div></div>
+  <div><div class="pvl">${L.pFlip}</div><div class="flip"><span class="fh">${he ? "הבא היום" : "Next today"}</span>
+    <div class="fr" style="--fc:#b48be6"><i></i><div>${he ? "קריאת פרק 4" : "Read chapter 4"}<small>10:00 · ${catName("study")}</small></div></div>
+    <div class="fr" style="--fc:#ec7fb6"><i></i><div>${he ? "צהריים עם מאיה" : "Lunch with Maya"}<small>13:00 · ${catName("personal")}</small></div></div></div></div></div></div>`;
+el.innerHTML = `<div class="grid2"><div><div class="panel glass list"><h2>${L.cats}</h2><p class="lead">${L.lead}</p>${rows}<div style="margin-top:10px"><span class="btn">${icon("plus")}${L.add}</span></div></div>${matchMedia("(max-width: 767px)").matches ? `<div class="dim"></div>` : ""}${editor}</div>${preview}</div>`;
+</script>
+</body>
+</html>
