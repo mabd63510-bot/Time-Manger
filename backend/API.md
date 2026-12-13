@@ -175,13 +175,16 @@ reject `COUNT` (use `UNTIL`), and spawn the next occurrence when completed. Per-
   `linked_event`: that many minutes before the linked occurrence starts, silent once the task is done or
   canceled, or when the event is canceled.
 - `GET /calendar` events and `GET /events/occurrences` carry `linked_total` / `linked_done` for each
-  occurrence (canceled tasks don't count); deadline and session items carry the task's `event_id`.
+  occurrence (canceled tasks don't count). A linked task is done during its event, so `GET /calendar`
+  has no deadline item for it and no item for its work sessions that lie inside the linked occurrence;
+  sessions at other times stay (with the task's `event_id`). See ADR 0018.
 - `PATCH /events/{id}` takes `linked_tasks`: `move` (shift open tasks' deadlines by the start change; a
   missed task whose new deadline is in the future becomes pending), `keep`, `unlink`, or `cancel` (with
   `status: canceled`: cancel open tasks too). Moving a repeating series always moves its tasks'
   occurrence starts. `DELETE /events/{id}?linked_tasks=keep|cancel` unlinks its tasks (never deletes
   them) and with `cancel` also cancels the open ones.
-- Preferences: `link_deadline_before_event` + `link_deadline_minutes`, `link_remind` +
+- Preferences: `link_deadline_before_event` + `link_deadline_anchor` (`end`, the default: due when the
+  event ends; or `start`) + `link_deadline_minutes` (counted back from that point, default 0), `link_remind` +
   `link_remind_minutes`, `link_take_category`. They are the defaults the web app applies when you link,
   and what approval applies to an AI Inbox task that carries `event_id` (only for fields still empty).
 - AI Inbox task proposals may carry `event_id` (and `event_occurrence_start`): when a proposal clearly

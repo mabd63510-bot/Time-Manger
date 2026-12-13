@@ -584,6 +584,9 @@ export function CalendarPage() {
             eventStartEditable={drag}
             eventDurationEditable={drag}
             eventInteractive
+            // Month view draws timed items as "dot" rows by default; our own item content replaces the dot,
+            // which left them with no status color at all. Blocks keep the same colors as day and week.
+            eventDisplay="block"
             events={fcEvents}
             eventClassNames={(arg) => {
               const p = arg.event.extendedProps as FcEventInput["extendedProps"];

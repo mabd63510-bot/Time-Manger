@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { InlineError } from "../../components/common";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage } from "../../data/useResource";
-import { DEADLINE_OPTIONS, REMIND_OPTIONS } from "../../lib/eventLink";
+import { DEADLINE_CHOICES, REMIND_OPTIONS, choiceOf, parseChoice } from "../../lib/eventLink";
 
 type Flag = "link_deadline_before_event" | "link_remind" | "link_take_category";
 type Minutes = "link_deadline_minutes" | "link_remind_minutes";
@@ -37,7 +37,7 @@ export function LinkSettings({ prefs }: { prefs: PreferencesOut }) {
       </CardTitle>
       <p className="text-sm">{t("link.settingsText")}</p>
       <ul className="divide-y divide-subtle">
-        <Row flag="link_deadline_before_event" label={t("link.setDeadline")} minutes="link_deadline_minutes" options={DEADLINE_OPTIONS} prefs={prefs} save={save} />
+        <DeadlineRow prefs={prefs} save={save} />
         <Row flag="link_remind" label={t("link.setRemind")} minutes="link_remind_minutes" options={REMIND_OPTIONS} prefs={prefs} save={save} />
         <Row flag="link_take_category" label={t("link.setCategory")} prefs={prefs} save={save} />
       </ul>
@@ -46,6 +46,40 @@ export function LinkSettings({ prefs }: { prefs: PreferencesOut }) {
         {saved ? t("link.saved") : ""}
       </p>
     </Card>
+  );
+}
+
+/** "Linked tasks are due": when the event ends (default) or some time before it starts. */
+function DeadlineRow({ prefs, save }: { prefs: PreferencesOut; save: (p: PreferencesUpdate) => Promise<void> }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const on = prefs.link_deadline_before_event;
+  const value = choiceOf(prefs.link_deadline_anchor, prefs.link_deadline_minutes);
+  const known = (DEADLINE_CHOICES as readonly string[]).includes(value);
+  return (
+    <li className="flex flex-wrap items-center gap-3 py-2.5">
+      <label htmlFor={id} className="min-w-0 flex-1 text-sm font-medium">
+        {t("link.setDeadline")}
+      </label>
+      <Select
+        aria-label={t("link.setDeadline")}
+        className="h-9 w-auto"
+        value={value}
+        disabled={!on}
+        onChange={(e) => {
+          const { anchor, minutes } = parseChoice(e.target.value);
+          void save({ link_deadline_anchor: anchor, link_deadline_minutes: minutes });
+        }}
+      >
+        {DEADLINE_CHOICES.map((c) => (
+          <option key={c} value={c}>
+            {t(`link.due.${c}`)}
+          </option>
+        ))}
+        {known ? null : <option value={value}>{t("reminders.offset.before", { minutes: prefs.link_deadline_minutes })}</option>}
+      </Select>
+      <Switch id={id} checked={on} onCheckedChange={(v) => void save({ link_deadline_before_event: v })} />
+    </li>
   );
 }
 

@@ -48,10 +48,16 @@ export function TasksPage() {
 
   // Subtasks are shown inside their parent's details.
   const top = useMemo(() => (tasks.data?.items ?? []).filter((x) => !x.parent_task_id), [tasks.data]);
-  const categories = useMemo(() => [...new Set(top.map((x) => x.category).filter((c): c is string => !!c))].sort(), [top]);
+  const categories = useMemo(
+    () => [...new Set(top.map((x) => x.category).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, i18n.language)),
+    [top, i18n.language],
+  );
+  // A chosen category that no task has any more (renamed or deleted) falls back to "All", so the
+  // list is never filtered by something the menu no longer shows.
+  const activeCategory = categories.includes(category) ? category : "all";
   const filtered = useMemo(
-    () => top.filter((x) => (priority === "all" || x.priority === priority) && (category === "all" || x.category === category)),
-    [top, priority, category],
+    () => top.filter((x) => (priority === "all" || x.priority === priority) && (activeCategory === "all" || x.category === activeCategory)),
+    [top, priority, activeCategory],
   );
   const allSessions = useMemo(() => sessions.data ?? [], [sessions.data]);
   const board = useMemo(() => buildDayBoard(filtered, allSessions, day), [filtered, allSessions, day]);
@@ -142,7 +148,7 @@ export function TasksPage() {
   };
 
   const filters = [
-    { id: "f-category", label: t("tasks.category"), all: t("tasks.board.allCategories"), value: category, set: setCategory, options: categories.map((c) => [c, t(`category.${c}`, { defaultValue: c })] as const) },
+    { id: "f-category", label: t("tasks.category"), all: t("tasks.board.allCategories"), value: activeCategory, set: setCategory, options: categories.map((c) => [c, t(`category.${c}`, { defaultValue: c })] as const) },
     { id: "f-priority", label: t("tasks.priority"), all: t("tasks.board.allPriorities"), value: priority, set: setPriority, options: PRIORITIES.map((p) => [p, t(`priority.${p}`)] as const) },
   ];
 
@@ -235,7 +241,7 @@ export function TasksPage() {
               aria-label={f.label}
               value={f.value}
               onChange={(e) => f.set(e.target.value)}
-              className={cn("h-8 w-auto rounded-full px-3 text-xs", f.value !== "all" && "border-accent bg-accent-soft font-semibold")}
+              className={cn("h-8 w-auto max-w-[11rem] truncate rounded-full px-3 text-xs", f.value !== "all" && "border-accent bg-accent-soft font-semibold")}
             >
               <option value="all">{f.all}</option>
               {f.options.map(([value, label]) => (

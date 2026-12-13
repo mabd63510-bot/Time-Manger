@@ -21,3 +21,4 @@ Numbered decisions for Time Manger. Copy `0000-template.md` to add one.
 | [0015](0015-windows-desktop-shell.md) | Windows desktop shell: Tauri 2, PyInstaller sidecar, Rust-side API proxy | Proposed (spike built and measured) |
 | [0016](0016-android-app.md) | Android app: Capacitor shell, Chaquopy Python core, Kotlin plugins | Proposed (spike built; option D blocked, owner decision D1 vs B) |
 | [0017](0017-device-sync.md) | End-to-end encrypted device sync without a mandatory cloud | Proposed (designed, not implemented) |
+| [0018](0018-linked-tasks-on-the-calendar.md) | Tasks linked to an event are done during it and live in the event, not on the calendar grid | Accepted |

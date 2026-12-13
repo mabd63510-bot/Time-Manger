@@ -18,7 +18,7 @@ from app.db.models import (
 from app.scheduling.availability import ImpossibleReport, Slot, find_slots, free_slots
 from app.scheduling.intervals import Interval, pairwise_conflicts
 from app.services.base import BaseService
-from app.services.links import LinkService
+from app.services.links import LinkService, matches
 from app.services.preferences import PreferencesService
 from app.services.schedule import ScheduleService, conflict_dict
 from app.services.sessions import SessionService
@@ -37,7 +37,15 @@ class CalendarService(BaseService):
         items: list[dict[str, Any]] = []
         intervals: list[Interval] = []
         linked = LinkService(self.ctx).grouped()
+        # Linked tasks are done during their event: the event block (with its done/total badge
+        # and "Get ready" list) stands for them, so their deadlines are not drawn, and neither
+        # are work sessions that fall inside the linked occurrence. Sessions at other times are
+        # real reserved time and stay. See docs/adr/0018-linked-tasks-on-the-calendar.md.
+        inside: list[tuple[str, datetime, datetime]] = []  # (task id, occurrence start, end)
         for ev, s, e in sched.event_occurrences(start, end, include_canceled=True):
+            for t in linked.get(ev.id, []):
+                if matches(t, ev, s):
+                    inside.append((t.id, s, e))
             canceled = ev.status == "canceled"
             total, done = LinkService.counts(linked.get(ev.id, []), ev, s)
             items.append(
@@ -64,7 +72,15 @@ class CalendarService(BaseService):
             t.id: t
             for t in self.s.scalars(select(Task).where(Task.workspace_id == self.ctx.workspace_id))
         }
+
+        def hidden(ws: WorkSession) -> bool:
+            return any(
+                tid == ws.task_id and s <= ws.start_at and ws.end_at <= e for tid, s, e in inside
+            )
+
         for ws in sched.sessions_in(start, end):
+            if hidden(ws):
+                continue
             task = titles.get(ws.task_id)
             items.append(
                 {
@@ -92,6 +108,8 @@ class CalendarService(BaseService):
                 WorkSession.end_at > start,
             )
         ):
+            if hidden(ws):
+                continue
             task = titles.get(ws.task_id)
             items.append(
                 {
@@ -111,7 +129,7 @@ class CalendarService(BaseService):
                 }  # fmt: skip
             )
         for t in titles.values():
-            if t.deadline_at is not None and start <= t.deadline_at < end:
+            if t.event_id is None and t.deadline_at is not None and start <= t.deadline_at < end:
                 items.append(
                     {
                         "kind": "deadline",

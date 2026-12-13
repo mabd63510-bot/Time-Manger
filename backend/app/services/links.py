@@ -161,11 +161,12 @@ class LinkService(BaseService):
         settings (only what is still empty) and return the reminder minutes to set, if any."""
         from app.services.preferences import PreferencesService
 
-        ev, occ, start, _ = self.resolve(data["event_id"], data.get("event_occurrence_start"))
+        ev, occ, start, end = self.resolve(data["event_id"], data.get("event_occurrence_start"))
         data["event_occurrence_start"] = occ
         p = PreferencesService(self.ctx).get()
         if data.get("deadline_at") is None and p.link_deadline_before_event:
-            data["deadline_at"] = start - timedelta(minutes=p.link_deadline_minutes)
+            anchor = end if p.link_deadline_anchor == "end" else start
+            data["deadline_at"] = anchor - timedelta(minutes=p.link_deadline_minutes)
         if not data.get("category") and not data.get("category_id") and p.link_take_category:
             data["category_id"] = ev.category_id
             data["category"] = None if ev.category_id else ev.category

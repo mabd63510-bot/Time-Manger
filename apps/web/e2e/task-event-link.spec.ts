@@ -13,7 +13,7 @@ interface TaskRow {
 const card = (page: Page, title: string) => page.locator('[data-testid="task-card"]', { hasText: title });
 
 async function makeEvent(request: Parameters<typeof apiPost>[0], title: string, tz: string, hm = "22:00", endHm = "22:45") {
-  return apiPost<{ id: string; start_at: string }>(request, "/events", {
+  return apiPost<{ id: string; start_at: string; end_at: string }>(request, "/events", {
     title,
     start_at: localDayAt(tz, 0, hm),
     end_at: localDayAt(tz, 0, endHm),
@@ -40,13 +40,14 @@ test("link a new task to an event, see the chip, then tick it in the event's Get
   await expect(picker).toBeHidden();
   const link = dialog.getByTestId("task-event-link");
   await expect(link).toContainText(eventTitle);
-  await expect(link.getByRole("checkbox", { name: "Deadline before the event" })).toBeChecked();
+  await expect(link.getByRole("checkbox", { name: "Due" })).toBeChecked();
+  await expect(link.getByRole("combobox", { name: "Due" })).toHaveValue("end");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
   const saved = (await apiGet<{ items: TaskRow[] }>(request, `/tasks?event_id=${ev.id}`)).items;
   expect(saved.map((x) => x.title)).toEqual([taskTitle]);
-  expect(Date.parse(saved[0]!.deadline_at!)).toBe(Date.parse(ev.start_at) - 60 * 60_000); // 1 hour before
+  expect(Date.parse(saved[0]!.deadline_at!)).toBe(Date.parse(ev.end_at)); // due when the event ends (a linked task is done during it)
 
   const chip = card(page, taskTitle).getByTestId("event-chip");
   await expect(chip).toContainText(eventTitle);

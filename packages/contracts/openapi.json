@@ -4395,13 +4395,22 @@
             "title": "Default Slot Minutes",
             "type": "integer"
           },
+          "link_deadline_anchor": {
+            "default": "end",
+            "enum": [
+              "start",
+              "end"
+            ],
+            "title": "Link Deadline Anchor",
+            "type": "string"
+          },
           "link_deadline_before_event": {
             "default": true,
             "title": "Link Deadline Before Event",
             "type": "boolean"
           },
           "link_deadline_minutes": {
-            "default": 60,
+            "default": 0,
             "title": "Link Deadline Minutes",
             "type": "integer"
           },
@@ -4500,6 +4509,21 @@
               }
             ],
             "title": "Default Slot Minutes"
+          },
+          "link_deadline_anchor": {
+            "anyOf": [
+              {
+                "enum": [
+                  "start",
+                  "end"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Deadline Anchor"
           },
           "link_deadline_before_event": {
             "anyOf": [

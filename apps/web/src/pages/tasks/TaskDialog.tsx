@@ -10,7 +10,7 @@ import { useCategories } from "../../data/categories";
 import { usePrefs } from "../../data/prefs";
 import { errorMessage, validationMessages } from "../../data/useResource";
 import { useFormat } from "../../i18n/useFormat";
-import { DEADLINE_OPTIONS, DEFAULT_LINK_PREFS, REMIND_OPTIONS, deadlineBefore, offsetOf, type LinkedEvent } from "../../lib/eventLink";
+import { DEADLINE_CHOICES, DEFAULT_LINK_PREFS, REMIND_OPTIONS, choiceForDeadline, choiceOf, deadlineFor, type LinkedEvent } from "../../lib/eventLink";
 import { isoToLocalInput, localInputToIso } from "../../lib/tz";
 import {
   buildTaskPayload,
@@ -78,15 +78,16 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
   const fmt = useFormat();
   const { prefs } = usePrefs();
   const [pickerOpen, setPickerOpen] = useState(false);
-  const initialOffset = task?.event ? offsetOf(task.event.start_at, task.deadline_at) : null;
-  const [deadlineLinked, setDeadlineLinked] = useState(initialOffset !== null);
-  const [deadlineMinutes, setDeadlineMinutes] = useState<number>(initialOffset ?? prefs?.link_deadline_minutes ?? 60);
+  const initialChoice = task?.event ? choiceForDeadline(task.event, task.deadline_at) : null;
+  const prefChoice = choiceOf(prefs?.link_deadline_anchor ?? "end", prefs?.link_deadline_minutes ?? 0);
+  const [deadlineLinked, setDeadlineLinked] = useState(initialChoice !== null);
+  const [deadlineChoice, setDeadlineChoice] = useState<string>(initialChoice ?? prefChoice);
   const eventCategory = categories.find((c) => c.id === values.event?.category_id)?.name;
 
-  /** Deadline = this many minutes before the linked event starts. */
-  function applyDeadline(minutes: number, ev = values.event) {
+  /** Deadline from the choice: when the linked event ends, or some time before it starts. */
+  function applyDeadline(choice: string, ev = values.event) {
     if (!ev) return;
-    set("deadline", isoToLocalInput(deadlineBefore(ev.start_at, minutes), timeZone));
+    set("deadline", isoToLocalInput(deadlineFor(ev, choice), timeZone));
     setPicking(true);
   }
 
@@ -101,9 +102,10 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
       eventRemindMinutes: p.link_remind_minutes,
       ...(p.link_take_category && ev.category_id ? { categoryId: ev.category_id, category: "" } : {}),
     }));
+    const choice = choiceOf(p.link_deadline_anchor, p.link_deadline_minutes);
     setDeadlineLinked(p.link_deadline_before_event);
-    setDeadlineMinutes(p.link_deadline_minutes);
-    if (p.link_deadline_before_event) applyDeadline(p.link_deadline_minutes, ev);
+    setDeadlineChoice(choice);
+    if (p.link_deadline_before_event) applyDeadline(choice, ev);
   }
 
   async function submit(e: FormEvent, again = false) {
@@ -223,7 +225,7 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
                     checked={deadlineLinked}
                     onChange={(e) => {
                       setDeadlineLinked(e.target.checked);
-                      if (e.target.checked) applyDeadline(deadlineMinutes);
+                      if (e.target.checked) applyDeadline(deadlineChoice);
                     }}
                   />
                   {t("link.deadlineBefore")}
@@ -231,16 +233,16 @@ function TaskForm({ task, parentId, onClose, onSaved }: TaskDialogProps) {
                 <Select
                   aria-label={t("link.deadlineBefore")}
                   className="h-8 w-auto py-0 text-sm"
-                  value={String(deadlineMinutes)}
+                  value={deadlineChoice}
                   disabled={!deadlineLinked}
                   onChange={(e) => {
-                    setDeadlineMinutes(Number(e.target.value));
-                    applyDeadline(Number(e.target.value));
+                    setDeadlineChoice(e.target.value);
+                    applyDeadline(e.target.value);
                   }}
                 >
-                  {DEADLINE_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {t(`link.before.m${m}`)}
+                  {DEADLINE_CHOICES.map((c) => (
+                    <option key={c} value={c}>
+                      {t(`link.due.${c}`)}
                     </option>
                   ))}
                 </Select>

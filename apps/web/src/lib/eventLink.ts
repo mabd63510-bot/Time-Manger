@@ -20,6 +20,38 @@ export interface LinkedEvent {
 export const OPEN_STATUSES: readonly TaskStatus[] = ["pending", "in_progress", "missed"];
 export const isOpen = (s: TaskStatus) => OPEN_STATUSES.includes(s);
 
+/**
+ * When a linked task is due. A linked task is meant to be done during the event, so the default is
+ * "when the event ends"; "before it starts" is for prep work. Stored as an anchor plus minutes.
+ */
+export const DEADLINE_CHOICES = ["end", "start-0", "start-15", "start-60", "start-180", "start-1440", "start-2880"] as const;
+export type DeadlineChoice = (typeof DEADLINE_CHOICES)[number];
+export type DeadlineAnchor = "start" | "end";
+
+export function choiceOf(anchor: DeadlineAnchor, minutes: number): string {
+  return anchor === "end" && minutes === 0 ? "end" : `${anchor}-${minutes}`;
+}
+
+export function parseChoice(choice: string): { anchor: DeadlineAnchor; minutes: number } {
+  if (choice === "end") return { anchor: "end", minutes: 0 };
+  const [anchor, m] = choice.split("-");
+  return { anchor: anchor === "end" ? "end" : "start", minutes: Number(m) || 0 };
+}
+
+/** ISO deadline for a choice: the event's end or start, minus the minutes. */
+export function deadlineFor(ev: Pick<LinkedEvent, "start_at" | "end_at">, choice: string): string {
+  const { anchor, minutes } = parseChoice(choice);
+  return deadlineBefore(anchor === "end" ? ev.end_at : ev.start_at, minutes);
+}
+
+/** Which offered choice (if any) a deadline is for this event. */
+export function choiceForDeadline(ev: Pick<LinkedEvent, "start_at" | "end_at">, deadlineIso: string | null | undefined): DeadlineChoice | null {
+  if (!deadlineIso) return null;
+  if (Date.parse(deadlineIso) === Date.parse(ev.end_at)) return "end";
+  const m = offsetOf(ev.start_at, deadlineIso);
+  return m === null ? null : (`start-${m}` as DeadlineChoice);
+}
+
 /** ISO instant `minutes` before the event starts. */
 export function deadlineBefore(startIso: string, minutes: number): string {
   return new Date(Date.parse(startIso) - minutes * 60_000).toISOString();
@@ -109,7 +141,7 @@ export function groupByDay(list: readonly EventOccurrence[], tz: string): { day:
 
 type LinkPrefs = Pick<
   PreferencesOut,
-  "link_deadline_before_event" | "link_deadline_minutes" | "link_remind" | "link_remind_minutes" | "link_take_category"
+  "link_deadline_before_event" | "link_deadline_anchor" | "link_deadline_minutes" | "link_remind" | "link_remind_minutes" | "link_take_category"
 >;
 
 /** What a newly linked task gets from the user's link settings (only for fields it doesn't have yet). */
@@ -120,7 +152,7 @@ export function linkDefaults(
 ): { deadline_at?: string; category_id?: string; event_reminder_minutes?: number } {
   const p = prefs ?? DEFAULT_LINK_PREFS;
   const out: { deadline_at?: string; category_id?: string; event_reminder_minutes?: number } = {};
-  if (p.link_deadline_before_event && !has.deadline) out.deadline_at = deadlineBefore(ev.start_at, p.link_deadline_minutes);
+  if (p.link_deadline_before_event && !has.deadline) out.deadline_at = deadlineFor(ev, choiceOf(p.link_deadline_anchor, p.link_deadline_minutes));
   if (p.link_take_category && !has.category && ev.category_id) out.category_id = ev.category_id;
   if (p.link_remind) out.event_reminder_minutes = p.link_remind_minutes;
   return out;
@@ -128,7 +160,8 @@ export function linkDefaults(
 
 export const DEFAULT_LINK_PREFS: LinkPrefs = {
   link_deadline_before_event: true,
-  link_deadline_minutes: 60,
+  link_deadline_anchor: "end",
+  link_deadline_minutes: 0,
   link_remind: true,
   link_remind_minutes: 1440,
   link_take_category: true,

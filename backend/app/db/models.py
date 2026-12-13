@@ -70,8 +70,13 @@ class UserPreferences(Scoped, Base):
     link_deadline_before_event: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="1"
     )
+    # A linked task is meant to be done during the event: due when it ends, unless the user
+    # picks "before it starts" (prep work). Minutes count back from that end or start.
+    link_deadline_anchor: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="end", server_default="end"
+    )
     link_deadline_minutes: Mapped[int] = mapped_column(
-        Integer, nullable=False, default=60, server_default="60"
+        Integer, nullable=False, default=0, server_default="0"
     )
     link_remind: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="1"

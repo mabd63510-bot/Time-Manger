@@ -135,3 +135,39 @@ def test_downgrade_to_base_from_head_after_data(tmp_path):
         }
     run_migrations(engine)  # and back up again
     engine.dispose()
+
+
+def test_upgrade_to_0011_moves_the_link_deadline_default_to_the_event_end(tmp_path):
+    engine = make_engine(tmp_path / "links.db")
+    run_migrations(engine, "0010_task_event_link")
+    n = {"n": NOW}
+    with engine.begin() as c:
+        c.execute(
+            text(
+                "insert into workspaces (id, name, created_at, updated_at) values"
+                " ('w1','L',:n,:n), ('w2','M',:n,:n)"
+            ),
+            n,
+        )
+        for ws, minutes in (("w1", 60), ("w2", 1440)):  # the old default, and a chosen value
+            c.execute(
+                text(
+                    "insert into user_preferences (id, workspace_id, timezone, locale, week_start,"
+                    " default_slot_minutes, work_start, work_end, work_days, buffer_minutes,"
+                    " created_at, updated_at, link_deadline_minutes) values (:id, :ws, 'UTC',"
+                    " 'en', 'monday', 30, '09:00', '17:00', '[1,2,3,4,5]', 0, :n, :n, :m)"
+                ),
+                {"id": f"p-{ws}", "ws": ws, "m": minutes, **n},
+            )
+    run_migrations(engine)
+    with engine.connect() as c:
+        rows = {
+            r[0]: (r[1], r[2])
+            for r in c.execute(
+                text(
+                    "select workspace_id, link_deadline_anchor, link_deadline_minutes"
+                    " from user_preferences"
+                )
+            )
+        }
+    assert rows == {"w1": ("end", 0), "w2": ("start", 1440)}

@@ -2,6 +2,8 @@
 
 from datetime import UTC, datetime
 
+from util import mk_session
+
 P = "/api/v1"
 
 
@@ -51,8 +53,8 @@ def test_link_shows_on_task_and_in_calendar_feed(client):
         2,
         0,
     )
-    deadline = next(i for i in items if i["kind"] == "deadline" and i["id"] == t["id"])
-    assert deadline["event_id"] == ev["id"]
+    # linked tasks are not drawn as their own deadline markers: the event stands for them
+    assert not [i for i in items if i["kind"] == "deadline"]
 
     client.post(f"{P}/tasks/{other['id']}/transition", json={"to": "completed"})
     items = feed(client, "2026-06-11T00:00:00Z", "2026-06-12T00:00:00Z")
@@ -213,15 +215,25 @@ def test_reminder_before_the_event_only_if_not_done(client):
 
 def test_link_settings(client):
     p = client.get(f"{P}/preferences").json()
-    assert (p["link_deadline_before_event"], p["link_deadline_minutes"]) == (True, 60)
+    assert (p["link_deadline_before_event"], p["link_deadline_anchor"]) == (True, "end")
+    assert p["link_deadline_minutes"] == 0
     assert (p["link_remind"], p["link_remind_minutes"], p["link_take_category"]) == (
         True,
         1440,
         True,
     )
-    r = client.patch(f"{P}/preferences", json={"link_deadline_minutes": 30, "link_remind": False})
+    r = client.patch(
+        f"{P}/preferences",
+        json={"link_deadline_anchor": "start", "link_deadline_minutes": 30, "link_remind": False},
+    )
     assert r.status_code == 200
-    assert (r.json()["link_deadline_minutes"], r.json()["link_remind"]) == (30, False)
+    out = r.json()
+    assert (out["link_deadline_anchor"], out["link_deadline_minutes"], out["link_remind"]) == (
+        "start",
+        30,
+        False,
+    )
+    assert client.patch(f"{P}/preferences", json={"link_deadline_anchor": "mid"}).status_code == 422
     assert client.patch(f"{P}/preferences", json={"link_remind": None}).status_code == 422
 
 
@@ -277,7 +289,7 @@ def test_deadline_default_comes_from_settings_on_approval(client):
     r = client.post(f"{P}/inbox/{item['id']}/approve")
     assert r.status_code == 200, r.text
     made = client.get(f"{P}/tasks/{r.json()['created_id']}").json()
-    assert made["deadline_at"] == "2026-06-15T09:00:00Z"  # 60 minutes before the event
+    assert made["deadline_at"] == "2026-06-15T11:00:00Z"  # due when the event ends (default)
 
 
 def _unused() -> datetime:  # keep the import for readers who copy helpers
@@ -301,3 +313,48 @@ def test_event_that_starts_or_stops_repeating_keeps_its_tasks_valid(client):
     r = client.patch(f"{P}/events/{ev['id']}", json={"recurrence_rule": None})
     assert r.status_code == 200, r.text
     assert client.get(f"{P}/tasks/{t['id']}").json()["event_occurrence_start"] is None
+
+
+def test_deadline_before_the_start_when_chosen(client):
+    client.patch(
+        f"{P}/preferences", json={"link_deadline_anchor": "start", "link_deadline_minutes": 60}
+    )
+    ev = event(client, "Board review", "2026-06-15T10:00:00Z", "2026-06-15T11:00:00Z")
+    client.post(f"{P}/imports/text", json={"text": "Notes\nPrint the board review pack\n"})
+    item = client.get(f"{P}/inbox").json()["items"][0]
+    client.patch(
+        f"{P}/inbox/{item['id']}",
+        json={"classification": "task", "payload": {"title": "Print", "event_id": ev["id"]}},
+    )
+    made = client.post(f"{P}/inbox/{item['id']}/approve").json()
+    assert client.get(f"{P}/tasks/{made['created_id']}").json()["deadline_at"] == (
+        "2026-06-15T09:00:00Z"
+    )
+
+
+def test_calendar_hides_linked_tasks_but_keeps_sessions_at_other_times(client):
+    ev = event(client, "Workshop", "2026-06-11T10:00:00Z", "2026-06-11T12:00:00Z")
+    t = task(client, "Bring the laptop", event_id=ev["id"], deadline_at="2026-06-11T12:00:00Z")
+    free = task(client, "Not linked", deadline_at="2026-06-11T15:00:00Z")
+    during = mk_session(
+        client, t["id"], "2026-06-11T10:30:00Z", "2026-06-11T11:00:00Z", allow_conflict=True
+    )
+    before = mk_session(client, t["id"], "2026-06-10T18:00:00Z", "2026-06-10T19:00:00Z")
+    assert during.status_code == 201 and before.status_code == 201, during.text
+    view = client.get(
+        f"{P}/calendar", params={"start": "2026-06-10T00:00:00Z", "end": "2026-06-12T00:00:00Z"}
+    ).json()
+    ids = {(i["kind"], i["id"]) for i in view["items"]}
+    assert ("deadline", t["id"]) not in ids  # shown inside the event's "Get ready" list
+    assert ("deadline", free["id"]) in ids
+    assert ("work_session", during.json()["id"]) not in ids  # inside its own event
+    assert ("work_session", before.json()["id"]) in ids  # real reserved time before it
+    assert ev_item(view["items"], ev["id"])["linked_total"] == 1
+    # no conflict is reported between an event and a hidden session for its own task
+    assert not view["conflicts"]
+    # unlinking brings the deadline back
+    client.patch(f"{P}/tasks/{t['id']}", json={"event_id": None})
+    view = client.get(
+        f"{P}/calendar", params={"start": "2026-06-10T00:00:00Z", "end": "2026-06-12T00:00:00Z"}
+    ).json()
+    assert ("deadline", t["id"]) in {(i["kind"], i["id"]) for i in view["items"]}

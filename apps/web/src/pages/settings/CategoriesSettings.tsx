@@ -1,7 +1,7 @@
 import { api, type CategoryOut } from "@time-manger/contracts";
 import { Button, Card, CardTitle, Dialog, Input, cn, focusRing } from "@time-manger/ui";
-import { Pencil, Plus, Tag, Trash2 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { ListChecks, Pencil, Plus, Search, Tag, Trash2 } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { CategoryBadge } from "../../components/CategoryBadge";
 import { ConfirmDialog, Field, InlineError } from "../../components/common";
@@ -43,6 +43,25 @@ export function CategoriesSettings() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<CategoryOut | null>(null);
   const [deleting, setDeleting] = useState<CategoryOut | null>(null);
+  const [query, setQuery] = useState("");
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [askMany, setAskMany] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // A find box once the list gets long (it can hold dozens of categories).
+  const LONG = 8;
+  const shown = useMemo(() => {
+    const q = query.trim().normalize("NFC").toLocaleLowerCase();
+    return q ? categories.filter((c) => c.name.normalize("NFC").toLocaleLowerCase().includes(q)) : categories;
+  }, [categories, query]);
+  const pickedIds = categories.filter((c) => picked.has(c.id)).map((c) => c.id);
+  const toggle = (id: string) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
 
   async function create(e: FormEvent) {
     e.preventDefault();
@@ -70,8 +89,26 @@ export function CategoriesSettings() {
     }
   }
 
+  async function removeMany() {
+    let done = 0;
+    try {
+      for (const id of pickedIds) {
+        await api.categories.remove(id);
+        done += 1;
+      }
+      setNotice(t("categories.deletedMany", { count: done }));
+    } catch (ex) {
+      setError(apiErrorText(t, ex));
+    } finally {
+      setAskMany(false);
+      setPicked(new Set());
+      setSelecting(false);
+      reload();
+    }
+  }
+
   return (
-    <Card className="space-y-4">
+    <Card className="space-y-4" data-testid="categories-settings">
       <CardTitle className="flex items-center gap-2">
         <Tag aria-hidden="true" className="size-5" />
         {t("categories.title")}
@@ -79,11 +116,51 @@ export function CategoriesSettings() {
       <p className="text-sm">{t("categories.text")}</p>
 
       {categories.length === 0 ? <p className="text-sm text-ink-muted">{t("categories.none")}</p> : null}
-      <ul className="space-y-2" aria-label={t("categories.title")}>
-        {categories.map((c) => (
-          <li key={c.id} className="flex flex-wrap items-center gap-2" data-testid="category-row">
-            <CategoryBadge category={c} />
-            <span className="ms-auto flex gap-1">
+      {categories.length > 1 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {categories.length > LONG ? (
+            <div className="relative min-w-[12rem] flex-1">
+              <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
+              <Input type="search" dir="auto" aria-label={t("categories.find")} placeholder={t("categories.find")} className="ps-9" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+          ) : null}
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-pressed={selecting}
+            onClick={() => {
+              setSelecting((v) => !v);
+              setPicked(new Set());
+            }}
+          >
+            <ListChecks aria-hidden="true" className="size-4" />
+            {selecting ? t("categories.selectDone") : t("categories.select")}
+          </Button>
+        </div>
+      ) : null}
+      {selecting ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(shown.map((c) => c.id)))}>
+            {t("categories.selectAll")}
+          </Button>
+          <Button size="sm" variant="primary" disabled={pickedIds.length === 0} onClick={() => setAskMany(true)}>
+            <Trash2 aria-hidden="true" className="size-4" />
+            {t("categories.deleteSelected", { count: pickedIds.length })}
+          </Button>
+        </div>
+      ) : null}
+      <div aria-live="polite">{notice ? <p className="text-sm">{notice}</p> : null}</div>
+      {categories.length > 0 && shown.length === 0 ? <p className="text-sm text-ink-muted">{t("categories.findNone")}</p> : null}
+      <ul className={cn("grid gap-2", categories.length > LONG && "max-h-[28rem] overflow-y-auto overscroll-contain pe-1 md:grid-cols-2")} aria-label={t("categories.title")}>
+        {shown.map((c) => (
+          <li key={c.id} className="flex items-center gap-2" data-testid="category-row">
+            {selecting ? (
+              <input type="checkbox" className="size-4 shrink-0 accent-accent" aria-label={t("categories.pick", { name: c.name })} checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
+            ) : null}
+            <span className="min-w-0 flex-1">
+              <CategoryBadge category={c} />
+            </span>
+            <span className="flex shrink-0 gap-1">
               <Button size="sm" variant="ghost" aria-label={`${t("common.edit")}: ${c.name}`} onClick={() => setEditing(c)}>
                 <Pencil aria-hidden="true" className="size-4" />
                 {t("common.edit")}
@@ -125,6 +202,14 @@ export function CategoriesSettings() {
         confirmLabel={t("common.delete")}
         onCancel={() => setDeleting(null)}
         onConfirm={remove}
+      />
+      <ConfirmDialog
+        open={askMany}
+        title={pickedIds.length === 1 ? t("categories.deleteTitle") : t("categories.deleteManyTitle", { count: pickedIds.length })}
+        description={t("categories.deleteManyText")}
+        confirmLabel={t("common.delete")}
+        onCancel={() => setAskMany(false)}
+        onConfirm={removeMany}
       />
     </Card>
   );

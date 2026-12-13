@@ -57,7 +57,8 @@
 .tm-calendar .fc-highlight {
   background-color: var(--tm-color-accent-soft);
 }
-.tm-calendar .fc-event {
+/* Blocks only: list rows are table rows, whose borders merge into the neighbouring rows. */
+.tm-calendar .fc-event:not(.fc-list-event) {
   border-width: 1px;
   border-inline-start-width: 4px;
   font-weight: 500;
@@ -107,8 +108,8 @@
   background-color: var(--tm-status-completed-bg);
   color: var(--tm-status-completed-fg);
 }
-/* Deadlines are markers, not work sessions: dashed outline. */
-.tm-calendar .tm-ev-deadline {
+/* Deadlines are markers, not work sessions: dashed outline (blocks only, as above). */
+.tm-calendar .tm-ev-deadline:not(.fc-list-event) {
   border-style: dashed;
   border-width: 2px;
 }

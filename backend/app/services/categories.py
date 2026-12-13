@@ -1,5 +1,7 @@
 """Categories: a name, a semantic color token and an optional icon, assignable to tasks/events."""
 
+import unicodedata
+from collections import Counter
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -8,6 +10,16 @@ from app.db.models import CalendarEvent, Category, Task
 from app.domain.enums import CATEGORY_COLOR_TOKENS
 from app.errors import Conflict, NotFound
 from app.services.base import BaseService, snapshot
+
+
+def clean_name(name: str) -> str:
+    """One stored form for a name, so names that look the same are the same (NFC)."""
+    return unicodedata.normalize("NFC", name.strip())
+
+
+def name_key(name: str) -> str:
+    """Compare names ignoring case in every script (SQLite's lower() only folds A-Z)."""
+    return clean_name(name).casefold()
 
 
 class CategoryService(BaseService):
@@ -22,29 +34,24 @@ class CategoryService(BaseService):
         return list(self.s.scalars(q.order_by(func.lower(Category.name), Category.id)))
 
     def by_name(self, name: str) -> Category | None:
-        return self.s.scalar(
-            select(Category).where(
-                Category.workspace_id == self.ctx.workspace_id,
-                func.lower(Category.name) == name.strip().lower(),
-            )
-        )
+        key = name_key(name)
+        return next((c for c in self.list_all() if name_key(c.name) == key), None)
 
     def _ensure_unique(self, name: str, exclude_id: str | None = None) -> None:
         other = self.by_name(name)
         if other is not None and other.id != exclude_id:
             raise Conflict("A category with this name already exists.", code="category_exists")
 
+    def next_color(self) -> str:
+        """The least used color, first in order: a color freed by a delete is reused first."""
+        used = Counter(c.color_token for c in self.list_all())
+        return min(CATEGORY_COLOR_TOKENS, key=lambda tok: used[tok])
+
     def create(self, data: dict[str, Any]) -> Category:
-        self._ensure_unique(data["name"])
-        token = data.get("color_token")
-        if token is None:
-            used = self.s.scalar(
-                select(func.count())
-                .select_from(Category)
-                .where(Category.workspace_id == self.ctx.workspace_id)
-            )
-            token = CATEGORY_COLOR_TOKENS[(used or 0) % len(CATEGORY_COLOR_TOKENS)]
-        cat = self.add(Category, name=data["name"], color_token=token, icon=data.get("icon"))
+        name = clean_name(data["name"])
+        self._ensure_unique(name)
+        token = data.get("color_token") or self.next_color()
+        cat = self.add(Category, name=name, color_token=token, icon=data.get("icon"))
         self.s.flush()
         self.record("create", "category", cat.id, None, snapshot(cat))
         self.s.commit()
@@ -54,6 +61,7 @@ class CategoryService(BaseService):
         cat = self.get(category_id)
         before = snapshot(cat)
         if "name" in changes:
+            changes = {**changes, "name": clean_name(changes["name"])}
             self._ensure_unique(changes["name"], cat.id)
         for key in ("name", "color_token", "icon"):
             if key in changes:

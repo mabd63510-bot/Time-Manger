@@ -766,6 +766,7 @@ export interface NoteUpdate {
 export interface PreferencesOut {
   buffer_minutes: number;
   default_slot_minutes: 15 | 30 | 60;
+  link_deadline_anchor: "start" | "end";
   link_deadline_before_event: boolean;
   link_deadline_minutes: number;
   link_remind: boolean;
@@ -784,6 +785,7 @@ export interface PreferencesOut {
 export interface PreferencesUpdate {
   buffer_minutes?: number | null;
   default_slot_minutes?: 15 | 30 | 60 | null;
+  link_deadline_anchor?: "start" | "end" | null;
   link_deadline_before_event?: boolean | null;
   link_deadline_minutes?: number | null;
   link_remind?: boolean | null;

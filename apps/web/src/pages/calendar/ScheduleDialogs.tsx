@@ -328,7 +328,8 @@ function EventForm({ onClose, onCreated, prefill, prefillTitle, editing, occurre
         is_fixed: fixed,
         location: location.trim() || null,
         recurrence_rule: buildRule({ freq, days, until }, start, timeZone),
-        ...(categoryId ? { category_id: categoryId } : {}),
+        // Choosing "No category" on an event that had one clears it (leaving the field out kept it).
+        ...(categoryId ? { category_id: categoryId } : editing?.category_id ? { category_id: null } : {}),
         allow_conflict: allow,
       };
       if (editing) {

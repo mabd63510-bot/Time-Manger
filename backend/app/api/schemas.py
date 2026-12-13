@@ -402,6 +402,7 @@ class PreferencesUpdate(In):
     buffer_minutes: int | None = Field(default=None, ge=0, le=240)
     preferred_time_of_day: TimeOfDay | None = None
     link_deadline_before_event: bool | None = None
+    link_deadline_anchor: Literal["start", "end"] | None = None
     link_deadline_minutes: int | None = Field(default=None, ge=0, le=60 * 24 * 30)
     link_remind: bool | None = None
     link_remind_minutes: int | None = Field(default=None, ge=0, le=60 * 24 * 30)
@@ -428,7 +429,8 @@ class PreferencesOut(Out):
     buffer_minutes: int
     preferred_time_of_day: TimeOfDay
     link_deadline_before_event: bool = True
-    link_deadline_minutes: int = 60
+    link_deadline_anchor: Literal["start", "end"] = "end"
+    link_deadline_minutes: int = 0
     link_remind: bool = True
     link_remind_minutes: int = 1440
     link_take_category: bool = True

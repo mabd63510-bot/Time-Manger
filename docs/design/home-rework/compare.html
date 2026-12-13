@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>Home rework: Work theme vs Study theme</title>
+<link rel="stylesheet" href="home.css" />
+</head>
+<body style="margin:0">
+<div class="cmp" id="cmp"></div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const d = q.get("design") || "a";
+  const lang = q.get("lang") || "en";
+  document.getElementById("cmp").innerHTML = [["work", "Work theme (now: Work · until 17:00)"], ["study", "Study theme (now: Lecture · until 19:30)"], ["none", "No event (calm default)"]]
+    .map(([t, l]) => `<figure>${l}<iframe src="index.html?design=${d}&theme=${t}&lang=${lang}&tag=0"></iframe></figure>`).join("");
+</script>
+</body>
+</html>
