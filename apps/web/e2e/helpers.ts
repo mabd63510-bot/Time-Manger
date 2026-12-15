@@ -33,7 +33,10 @@ export async function openScreen(page: Page, route: string, heading: string): Pr
   await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   // The page-enter animation moves the page for ~0.35s; wait so clicks land on settled elements.
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  // Endless animations (the pulsing "Now" dot on Home while an event is happening) never finish: skip them.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
+  );
 }
 
 // ---- data helpers: talk to the API through the dev proxy (it injects the token) -------------
