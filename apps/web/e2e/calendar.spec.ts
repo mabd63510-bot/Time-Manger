@@ -1,5 +1,5 @@
 ﻿import { test, expect, type Page } from "@playwright/test";
-import { apiGet, apiPost, getPrefs, localInput, openScreen, todayAtUtc, tokenBackground, uid } from "./helpers";
+import { apiGet, apiPost, getPrefs, localInput, openScreen, todayAtUtc, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
@@ -40,9 +40,10 @@ test("create a work session in the calendar: right status color, persists after 
 
   const ev = item(page, "work_session", title);
   await expect(ev).toBeVisible();
-  await expect(ev).toHaveClass(/tm-ev-pending/);
-  await expect(ev).toContainText("Planned");
-  expect(await ev.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenBackground(page, "bg-status-pending-soft"));
+  // blocks take their category's tint (none here: the dashed grey); the status is a class and a word
+  await expect(ev).toHaveClass(/tm-st-pending/);
+  await expect(ev).toHaveClass(/tm-cat-none/);
+  await expect(ev).toHaveAttribute("aria-label", /Planned/);
 
   await page.reload();
   await expect(item(page, "work_session", title)).toBeVisible();
@@ -56,8 +57,9 @@ test("session status colors follow the API status", async ({ page, request }) =>
   const ev = item(page, "work_session", title);
   await ev.click();
   await page.getByTestId("selected-item").getByRole("button", { name: "Complete" }).click();
-  await expect(ev).toHaveClass(/tm-ev-completed/);
-  expect(await ev.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenBackground(page, "bg-status-completed-soft"));
+  await expect(ev).toHaveClass(/tm-st-completed/);
+  // done items fade and are struck through
+  await expect.poll(() => ev.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
   expect((await apiGet<Session>(request, `/work-sessions/${s.id}`)).status).toBe("completed");
 });
 
@@ -67,7 +69,7 @@ test("a fixed event shows as an event and is never draggable", async ({ page, re
   await openScreen(page, "/calendar", "Calendar");
   const ev = item(page, "event", title);
   await expect(ev).toBeVisible();
-  await expect(ev).toHaveClass(/tm-ev-event/);
+  await expect(ev).toHaveClass(/tm-kind-event/);
   await expect(ev).not.toHaveClass(/fc-event-draggable/);
   // The accessible name carries the status label even for short items.
   await expect(ev).toHaveAttribute("aria-label", new RegExp(`${title}, Event, \\d`));

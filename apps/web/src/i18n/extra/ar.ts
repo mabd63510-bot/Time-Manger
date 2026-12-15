@@ -63,6 +63,7 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
     tool_limit: "بلغ ASTA حد الإجراءات للرسالة الواحدة.",
   },
   calendar: {
+    earlier: "قبل {{time}}",
     repeat: {
       "label": "التكرار",
       "none": "لا يتكرر",
@@ -80,6 +81,19 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
     undoCancel: "التراجع عن الإلغاء",
   },
   home: {
+    less: "أرقام أقل",
+    quickNote: "ملاحظة سريعة",
+    fullNote: "ملاحظة كاملة",
+    quickNotePlaceholder: "اكتب ملاحظة…",
+    quickNoteHint: "السطر الأول هو العنوان. Ctrl+Enter للحفظ.",
+    saveNote: "حفظ الملاحظة",
+    noteSaved: "تم حفظ الملاحظة «{{title}}».",
+    noNotes: "لا توجد ملاحظات بعد.",
+    recentNotes: "آخر الملاحظات",
+    openNote: "فتح الملاحظة: {{title}}",
+    editNote: "تعديل الملاحظة: {{title}}",
+    deleteNote: "حذف الملاحظة: {{title}}",
+    moreNotes: "عرض {{count}} أخرى",
     now: "الآن",
     nowLabel: "يحدث الآن",
     until: "{{title}} · حتى {{time}}",
@@ -771,6 +785,8 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
     deleted: "تم حذف عنصر الذاكرة.",
   },
   settings: {
+    eventTheme: "تلوين التطبيق حسب الحدث الحالي",
+    eventThemeText: "أثناء حدث له فئة، يأخذ التطبيق كله لون تلك الفئة. بدون حدث يبقى أزرق.",
     "sec": {
       "profile": "الملف الشخصي",
       "general": "عام",

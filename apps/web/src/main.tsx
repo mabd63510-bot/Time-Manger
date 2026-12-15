@@ -17,6 +17,10 @@ import { CategoriesProvider } from "./data/categories";
 import { PreferencesProvider } from "./data/prefs";
 import { RemindersProvider } from "./data/reminders";
 import "./i18n";
+import { applyCachedEventTheme } from "./lib/eventTheme";
+
+// Before the first paint: the current event's color from the last visit (no blue flash on reload).
+applyCachedEventTheme();
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root");

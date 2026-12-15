@@ -64,6 +64,7 @@ export const enExtra = {
     tool_limit: "ASTA reached its limit of actions for one message.",
   },
   calendar: {
+    earlier: "Before {{time}}",
     repeat: {
       "label": "Repeats",
       "none": "Does not repeat",
@@ -81,6 +82,19 @@ export const enExtra = {
     undoCancel: "Undo cancel",
   },
   home: {
+    less: "Fewer numbers",
+    quickNote: "Quick note",
+    fullNote: "Full note",
+    quickNotePlaceholder: "Type a note…",
+    quickNoteHint: "The first line is the title. Ctrl+Enter saves.",
+    saveNote: "Save note",
+    noteSaved: "Note “{{title}}” saved.",
+    noNotes: "No notes yet.",
+    recentNotes: "Recent notes",
+    openNote: "Open note: {{title}}",
+    editNote: "Edit note: {{title}}",
+    deleteNote: "Delete note: {{title}}",
+    moreNotes: "Show {{count}} more",
     now: "Now",
     nowLabel: "Happening now",
     until: "{{title}} · until {{time}}",
@@ -800,6 +814,8 @@ export const enExtra = {
     deleted: "Memory item deleted.",
   },
   settings: {
+    eventTheme: "Color the app with the current event",
+    eventThemeText: "While an event with a category is happening, the whole app takes that category's color. Without one, it stays blue.",
     "sec": {
       "profile": "Profile",
       "general": "General",

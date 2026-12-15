@@ -8,7 +8,7 @@ import listPlugin from "@fullcalendar/list";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { api, type CalendarItem, type EventOut, type SessionStatus } from "@time-manger/contracts";
-import { Button, Card, Dialog, IconButton, PageHeader, SegmentedControl } from "@time-manger/ui";
+import { Button, Card, Dialog, IconButton, PageHeader, SegmentedControl, cn, focusRing } from "@time-manger/ui";
 import { Ban, CalendarPlus, Check, ChevronLeft, ChevronRight, CircleAlert, Clock, Flag, ListChecks, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -23,7 +23,8 @@ import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
 import { intlLocale, isLocale, localeDir } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
-import { SESSION_ACTIONS, slotRange, toFcEvents, type FcEventInput } from "../lib/calendarModel";
+import { DAY_START_HOUR, SESSION_ACTIONS, SLOT_MAX, SLOT_MIN, earlyItems, toFcEvents, type FcEventInput } from "../lib/calendarModel";
+import { notifyCalendarChanged } from "../components/useEventTheme";
 import { CategoryIcon } from "../components/CategoryIcon";
 import { calendarCategoryClass } from "../lib/categoryStyle";
 import { statusLabelKey, toStatusKey } from "../lib/status";
@@ -95,7 +96,18 @@ export function CalendarPage() {
   );
   const items = useMemo(() => cal.data?.items ?? [], [cal.data]);
   const fcEvents = useMemo(() => toFcEvents(items, timeZone, drag), [items, timeZone, drag]);
-  const hours = useMemo(() => slotRange(items, timeZone, prefs), [items, timeZone, prefs]);
+  // Day and week views run 06:00–24:00; earlier items are listed in the "Before 6:00" strip.
+  const early = useMemo(() => (view === "dayGridMonth" || view.startsWith("list") ? [] : earlyItems(items, timeZone)), [items, timeZone, view]);
+  // Events changed or another range was read: the app color (current event) looks again.
+  useEffect(() => {
+    if (cal.data) notifyCalendarChanged();
+  }, [cal.data]);
+  function openItem(i: CalendarItem) {
+    setSelectedKey(`${i.kind}:${i.id}`);
+    setOccurrence({ start_at: i.start_at, end_at: i.end_at });
+    setPopupOpen(true);
+    if (i.kind === "event") void openEdit(i.id);
+  }
   const selected = items.find((i) => `${i.kind}:${i.id}` === selectedKey) ?? null;
   const api$ = () => calRef.current?.getApi();
   const getNow = useCallback(() => instantToWall(new Date(), timeZone), [timeZone]);
@@ -601,6 +613,24 @@ export function CalendarPage() {
         {cal.error ? <ErrorState error={cal.error} onRetry={cal.reload} /> : null}
         {!cal.error && cal.data && items.length === 0 ? <p className="text-sm text-ink-muted">{t("calendar.empty")}</p> : null}
 
+        {early.length > 0 ? (
+          <div role="group" aria-labelledby="early-h" data-testid="early-strip" className="mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-strong px-3 py-2">
+            <span id="early-h" className="text-sm font-semibold">
+              {t("calendar.earlier", { time: `${DAY_START_HOUR}:00` })}
+            </span>
+            {early.map((i) => (
+              <button
+                key={`${i.kind}:${i.id}:${i.start_at}`}
+                type="button"
+                data-testid="early-item"
+                onClick={() => openItem(i)}
+                className={cn("tm-ev rounded-md border px-2 py-0.5 text-start text-xs", calendarCategoryClass(i.category_color), focusRing)}
+              >
+                <bdi className="font-semibold">{fmt.dayTime(i.start_at)}</bdi> <span dir="auto">{i.title}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="tm-calendar">
           <FullCalendar
             // Remount when the locale or time zone changes so FullCalendar re-reads direction, locale and clock.
@@ -619,8 +649,8 @@ export function CalendarPage() {
             now={getNow}
             slotDuration={`00:${slot}:00`}
             slotLabelInterval="01:00"
-            slotMinTime={hours.min}
-            slotMaxTime={hours.max}
+            slotMinTime={SLOT_MIN}
+            slotMaxTime={SLOT_MAX}
             scrollTime={prefs ? `${prefs.work_start}:00` : "08:00:00"}
             nowIndicator
             allDaySlot

@@ -1,5 +1,5 @@
 import type { PreferencesOut, PreferencesUpdate } from "@time-manger/contracts";
-import { Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
+import { Button, Card, CardTitle, Input, PageHeader, SegmentedControl, Select, Switch, Tabs, TabsContent, TabsList, TabsTrigger } from "@time-manger/ui";
 import { api } from "@time-manger/contracts";
 import { Brain, CalendarClock, Info, Palette, Rocket, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -10,6 +10,7 @@ import { usePrefs } from "../data/prefs";
 import { errorMessage, useResource } from "../data/useResource";
 import { isLocale, locales, setLocale, type Locale } from "../i18n";
 import { isValidTimeZone } from "../lib/tz";
+import { eventThemeEnabled, setEventThemeEnabled } from "../lib/eventTheme";
 import { AiSettings } from "./settings/AiSettings";
 import { AuditSettings } from "./settings/AuditSettings";
 import { CategoriesSettings } from "./settings/CategoriesSettings";
@@ -148,6 +149,7 @@ export function SettingsPage() {
               {t("settings.theme")}
             </CardTitle>
             <p className="text-sm">{t("settings.themeText")}</p>
+            <EventThemeSwitch />
           </Card>
 
           <CategoriesSettings />
@@ -343,5 +345,32 @@ function PreferencesForm({ prefs }: { prefs: PreferencesOut }) {
         </div>
       </form>
     </Card>
+  );
+}
+
+/** Settings → General: the whole app takes the color of the event happening now (on by default). */
+function EventThemeSwitch() {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(eventThemeEnabled);
+  return (
+    <div className="flex items-start justify-between gap-4 border-t border-subtle pt-3">
+      <div className="space-y-0.5">
+        <label htmlFor="event-theme" className="text-sm font-medium">
+          {t("settings.eventTheme")}
+        </label>
+        <p id="event-theme-hint" className="text-sm text-ink-muted">
+          {t("settings.eventThemeText")}
+        </p>
+      </div>
+      <Switch
+        id="event-theme"
+        aria-describedby="event-theme-hint"
+        checked={on}
+        onCheckedChange={(v) => {
+          setOn(v);
+          setEventThemeEnabled(v);
+        }}
+      />
+    </div>
   );
 }

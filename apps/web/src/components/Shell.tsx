@@ -15,6 +15,7 @@ import { useFormat } from "../i18n/useFormat";
 import { appRoutes } from "../routes";
 import { Asta } from "./asta/Asta";
 import { ReminderBell } from "./ReminderBell";
+import { useEventTheme } from "./useEventTheme";
 
 const linkBase = "flex items-center gap-3 rounded-md text-ink";
 
@@ -38,6 +39,7 @@ function LanguageSwitch() {
 
 export function Shell() {
   const { t, i18n } = useTranslation();
+  useEventTheme();
   const fmt = useFormat();
   const { pathname } = useLocation();
   const current = appRoutes.find((r) => r.path === pathname) ?? appRoutes[0]!;

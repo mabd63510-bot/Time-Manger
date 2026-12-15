@@ -1,4 +1,4 @@
-import type { CalendarItem, PreferencesOut, SessionStatus } from "@time-manger/contracts";
+import type { CalendarItem, SessionStatus } from "@time-manger/contracts";
 import { instantToWall, toFloating } from "./tz";
 
 export type ItemKind = CalendarItem["kind"];
@@ -47,7 +47,9 @@ export interface FcEventInput {
 /** Calendar items -> FullCalendar events shifted to wall-clock time of `tz` (calendar runs in UTC mode). */
 export function toFcEvents(items: readonly CalendarItem[], tz: string, editable: boolean): FcEventInput[] {
   return items.map((i) => ({
-    id: `${i.kind}:${i.id}`,
+    // A repeating event sends every occurrence with the same id; FullCalendar keeps only one item per id,
+    // so the occurrence start is part of the key (the real id stays in extendedProps.rawId).
+    id: `${i.kind}:${i.id}:${i.start_at}`,
     title: i.title,
     start: toFloating(instantToWall(i.start_at, tz)),
     end: toFloating(instantToWall(i.end_at, tz)),
@@ -70,27 +72,21 @@ export function toFcEvents(items: readonly CalendarItem[], tz: string, editable:
   }));
 }
 
-const hourOf = (hhmm: string) => Number(hhmm.slice(0, 2)) + Number(hhmm.slice(3, 5)) / 60;
+/** Day and week views always run 06:00–24:00 (owner, 2026-12-15; docs/design/decisions.md W-1). */
+export const DAY_START_HOUR = 6;
+export const SLOT_MIN = "06:00:00";
+export const SLOT_MAX = "24:00:00";
 
 /**
- * Visible hour range: work hours plus one hour of margin, widened so every timed item is visible.
- * Returns whole hours as FullCalendar time strings.
+ * Timed items that start before 06:00 on their day: hidden (or cut at the top) in the day and week views,
+ * so they are listed in the "Before 6:00" strip above the grid. Sorted by start.
  */
-export function slotRange(
-  items: readonly CalendarItem[],
-  tz: string,
-  prefs: Pick<PreferencesOut, "work_start" | "work_end"> | null,
-): { min: string; max: string } {
-  let min = Math.max(0, Math.floor(hourOf(prefs?.work_start ?? "08:00")) - 1);
-  let max = Math.min(24, Math.ceil(hourOf(prefs?.work_end ?? "20:00")) + 1);
-  for (const i of items) {
-    if (i.all_day) continue;
-    const s = instantToWall(i.start_at, tz);
-    const e = instantToWall(i.end_at, tz);
-    const sameDay = s.getUTCFullYear() === e.getUTCFullYear() && s.getUTCMonth() === e.getUTCMonth() && s.getUTCDate() === e.getUTCDate();
-    min = Math.min(min, s.getUTCHours());
-    max = Math.max(max, sameDay ? Math.ceil(e.getUTCHours() + e.getUTCMinutes() / 60) : 24);
-  }
-  const f = (h: number) => `${String(h).padStart(2, "0")}:00:00`;
-  return { min: f(min), max: f(Math.max(min + 1, Math.min(24, max))) };
+export function earlyItems(items: readonly CalendarItem[], tz: string, startHour = DAY_START_HOUR): CalendarItem[] {
+  return items
+    .filter((i) => {
+      if (i.all_day) return false;
+      const s = instantToWall(i.start_at, tz);
+      return s.getUTCHours() < startHour;
+    })
+    .sort((x, y) => x.start_at.localeCompare(y.start_at));
 }

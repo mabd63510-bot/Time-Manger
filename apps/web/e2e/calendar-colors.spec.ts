@@ -35,3 +35,41 @@ test("calendar colors: month items keep their status color, list rows have no da
   await expect(row).toBeVisible();
   expect(await row.evaluate((el) => getComputedStyle(el).borderTopStyle)).not.toBe("dashed");
 });
+
+test("category colors: blocks take their category's tint, no category is dashed grey, every weekly repeat shows in month view", async ({ page, request }) => {
+  const id = uid();
+  const prefs = await getPrefs(request);
+  const cat = await apiPost<{ id: string; color_token: string }>(request, "/categories", { name: `Tint ${id}`, color_token: "category-5" });
+  await apiPost(request, "/events", {
+    title: `Weekly ${id}`,
+    start_at: localDayAt(prefs.timezone, 0, "07:00"),
+    end_at: localDayAt(prefs.timezone, 0, "08:00"),
+    timezone: prefs.timezone,
+    is_fixed: true,
+    allow_conflict: true,
+    category_id: cat.id,
+    recurrence_rule: "FREQ=WEEKLY",
+  });
+  await apiPost(request, "/events", {
+    title: `Plain event ${id}`,
+    start_at: localDayAt(prefs.timezone, 0, "05:00"),
+    end_at: localDayAt(prefs.timezone, 0, "06:00"),
+    timezone: prefs.timezone,
+    is_fixed: true,
+    allow_conflict: true,
+  });
+
+  await openScreen(page, "/calendar", "Calendar");
+  await view(page, "Month").click();
+  const weekly = page.locator(".fc-event", { hasText: `Weekly ${id}` });
+  // a month shows 4 or more weeks: each repeat is its own block, not only the last one
+  expect(await weekly.count()).toBeGreaterThanOrEqual(4);
+  await expect(weekly.first()).toHaveClass(/tm-cat-5/);
+  await expect(weekly.first().getByTestId("block-category")).toContainText(`Tint ${id}`);
+  const plain = page.locator(".fc-event", { hasText: `Plain event ${id}` });
+  await expect(plain).toHaveClass(/tm-cat-none/);
+  expect(await plain.evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe("dashed");
+  // the two blocks really look different
+  const [a, b] = await Promise.all([weekly.first().evaluate((el) => getComputedStyle(el).backgroundColor), plain.evaluate((el) => getComputedStyle(el).backgroundColor)]);
+  expect(a).not.toBe(b);
+});

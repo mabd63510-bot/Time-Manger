@@ -66,13 +66,15 @@ test("axe: calendar with events and sessions, and the session dialog", async ({ 
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
 });
 
-test("axe: notes with data and the note dialog", async ({ page, request }, info) => {
+test("axe: Home with notes, the open This week numbers and the note dialog", async ({ page, request }, info) => {
   test.skip(desktopOnly(info), "desktop covers the data screens");
   await apiPost(request, "/notes", { title: `A11y note ${uid()}`, body: "text", folder: "F", tags: ["x"], pinned: true });
-  await openScreen(page, "/notes", "Notes");
+  await openScreen(page, "/", "Home");
+  await page.getByTestId("week-tile").getByRole("button", { name: "More numbers" }).click();
+  await expect(page.getByTestId("week-details")).toBeVisible();
   let results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
-  await page.getByRole("button", { name: "New note" }).first().click();
+  await page.getByTestId("quick-notes").getByRole("button", { name: "Full note" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);

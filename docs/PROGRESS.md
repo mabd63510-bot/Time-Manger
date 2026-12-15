@@ -212,6 +212,9 @@ the fixes the affected files pass (36 tests). No-backend config 38 passed.
 | D-12 | Desktop/website look | **Decided on the owner's behalf (2026-12-12, owner request relayed):** the phone's "clear glass" design A now applies at every size: blue wallpaper, frosted header, see-through cards, floating frosted side menu with the same soft blue selected pill as the phone tab bar, frosted ASTA side sheet, thick-glass pop-ups. Solid surfaces return with `prefers-reduced-transparency`. Screenshots: `docs/design/glass-desktop/` |
 | D-13 | Dark mode | **Decided (2026-12-12):** no dark theme exists (DESIGN_SYSTEM "not defined yet"), so none was built; glass colours are CSS variables (`--tm-glass-*`) so a dark theme can replace them |
 | D-14 | Working folder | **Decided (2026-12-12):** the repo is `D:\Time Manger`; `D:\Projects\Time Manger` is not a git repository |
+| D-15 | Calendar hours "from 6 am to 12 pm" | **Decided on the owner's behalf (2026-12-15):** read as 06:00–24:00 (12 pm = noon makes no sense); earlier items are listed in a "Before 6:00" strip. `docs/design/decisions.md` W-1 |
+| D-16 | App color from the current event | **Owner request (2026-12-15):** the whole app takes the category color of the event happening now (the one that started last if they overlap); calm blue otherwise; switch in Settings → General. W-2 |
+| D-17 | Analytics and Notes pages | **Owner request (2026-12-15):** both pages removed; Home keeps This week (with "More numbers" charts) and gets Quick note; notes backend and ASTA notes unchanged. W-3 |
 
 ## Next step
 

@@ -3,10 +3,15 @@ import { apiGet, apiPost, openScreen, uid } from "./helpers";
 
 test.skip(({ viewport }) => (viewport?.width ?? 0) < 800, "data flows run on the desktop project");
 
-test("dashboard: real numbers, charts with text alternatives and data tables, range switch, quick add, old address redirects", async ({ page, request }) => {
+test("Home: This week numbers, More numbers with charts, text alternatives and data tables, range switch, quick add, old address opens Home", async ({ page, request }) => {
   const done = await apiPost<{ id: string }>(request, "/tasks", { title: `Done ${uid()}`, estimated_minutes: 30 });
   await apiPost(request, `/tasks/${done.id}/transition`, { to: "completed" });
-  await openScreen(page, "/analytics", "Analytics"); // the numbers and charts moved off Home to their own page
+  // the Analytics page was removed (2026-12-15): its address opens Home, and "More numbers" opens the charts there
+  await openScreen(page, "/analytics", "Home");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("week-tile").getByText("Tasks completed", { exact: true })).toBeVisible();
+  await page.getByTestId("week-tile").getByRole("button", { name: "More numbers" }).click();
+  await expect(page.getByTestId("week-tile").getByRole("button", { name: "Fewer numbers" })).toHaveAttribute("aria-expanded", "true");
   const stats = page.getByTestId("dashboard-stats");
   await expect(stats.getByText("Tasks completed", { exact: true })).toBeVisible();
   const charts = page.getByTestId("dashboard-charts").locator('[role="img"][aria-label]');
@@ -22,7 +27,6 @@ test("dashboard: real numbers, charts with text alternatives and data tables, ra
   await expect(page.getByTestId("dashboard-charts")).toBeVisible();
 
   // Quick add (on Home) saves a task and understands "tomorrow".
-  await openScreen(page, "/", "Home");
   const title = `Quick ${uid()}`;
   await page.getByLabel("New task").fill(`${title} tomorrow`);
   await page.getByLabel("New task").press("Enter");

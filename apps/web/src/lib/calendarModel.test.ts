@@ -1,5 +1,5 @@
 import type { CalendarItem } from "@time-manger/contracts";
-import { isMovable, slotRange, toFcEvents } from "./calendarModel";
+import { earlyItems, isMovable, toFcEvents } from "./calendarModel";
 
 const item = (over: Partial<CalendarItem>): CalendarItem => ({
   kind: "event",
@@ -44,14 +44,23 @@ describe("calendar model", () => {
     expect(e?.extendedProps.startIso).toBe("2026-07-15T06:00:00Z");
   });
 
-  it("widens the visible hours to include early and late items", () => {
-    const prefs = { work_start: "09:00", work_end: "17:00" };
-    expect(slotRange([], "UTC", prefs)).toEqual({ min: "08:00:00", max: "18:00:00" });
-    const wide = slotRange(
-      [item({ start_at: "2026-07-15T05:30:00Z", end_at: "2026-07-15T06:00:00Z" }), item({ start_at: "2026-07-15T21:00:00Z", end_at: "2026-07-15T22:30:00Z" })],
+  it("lists the items that start before 06:00 (the calendar runs 06:00–24:00)", () => {
+    const early = earlyItems(
+      [
+        item({ id: "late", start_at: "2026-07-15T21:00:00Z", end_at: "2026-07-15T22:30:00Z" }),
+        item({ id: "dawn", start_at: "2026-07-15T05:00:00Z", end_at: "2026-07-15T05:45:00Z" }),
+        item({ id: "across", start_at: "2026-07-15T05:30:00Z", end_at: "2026-07-15T07:00:00Z" }),
+        item({ id: "allday", start_at: "2026-07-15T00:00:00Z", end_at: "2026-07-16T00:00:00Z", all_day: true }),
+      ],
       "UTC",
-      prefs,
     );
-    expect(wide).toEqual({ min: "05:00:00", max: "23:00:00" });
+    expect(early.map((i) => i.id)).toEqual(["dawn", "across"]);
+    // in Jerusalem (UTC+3 in July) 05:00Z is 08:00: not early
+    expect(earlyItems([item({ start_at: "2026-07-15T05:00:00Z", end_at: "2026-07-15T06:00:00Z" })], "Asia/Jerusalem")).toEqual([]);
+  });
+  it("keeps every occurrence of a repeating event (one id per occurrence)", () => {
+    const evs = toFcEvents([item({ start_at: "2026-12-14T06:00:00Z", end_at: "2026-12-14T16:00:00Z" }), item({ start_at: "2026-12-21T06:00:00Z", end_at: "2026-12-21T16:00:00Z" })], "UTC", false);
+    expect(new Set(evs.map((e) => e.id)).size).toBe(2);
+    expect(evs.map((e) => e.extendedProps.rawId)).toEqual([evs[0]!.extendedProps.rawId, evs[0]!.extendedProps.rawId]);
   });
 });

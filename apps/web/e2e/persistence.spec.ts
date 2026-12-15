@@ -20,8 +20,9 @@ test("data survives an API process restart", async ({ page, request }, info) => 
 
   await openScreen(page, "/tasks", "Tasks");
   await expect(page.locator('[data-testid="task-card"]', { hasText: `Restart task ${tag}` })).toBeVisible();
-  await page.goto("/notes");
-  await expect(page.locator('[data-testid="note-card"]', { hasText: `Restart note ${tag}` })).toBeVisible();
+  await openScreen(page, "/", "Home");
+  await page.getByTestId("quick-notes").getByRole("searchbox", { name: "Search notes" }).fill(tag);
+  await expect(page.getByTestId("note-row").filter({ hasText: `Restart note ${tag}` })).toBeVisible();
   // the old task id still resolves through the new process
   const again = await request.get(`/api/v1/tasks/${task.id}`, { headers: { "X-Time-Manger-Client": "web" } });
   expect(again.status()).toBe(200);

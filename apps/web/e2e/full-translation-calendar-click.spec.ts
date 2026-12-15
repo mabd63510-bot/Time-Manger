@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiGet, apiPost, openScreen, screenshotPath, todayAtUtc, uid } from "./helpers";
 
 // English-looking words that must not appear on the dashboard once the interface is Arabic or Hebrew.
-const ENGLISH_DASHBOARD = ["This week", "Tasks completed", "Focused work", "Missed sessions", "Assignments due", "Today's agenda", "Quick add", "New task", "Open AI Inbox"];
+const ENGLISH_DASHBOARD = ["This week", "Tasks completed", "Focused work", "Missed sessions", "Assignments due", "Today's agenda", "Quick add", "New task", "Open AI Inbox", "Quick note", "Save note", "Search notes"];
 
 for (const [label, code] of [
   ["العربية", "ar"],

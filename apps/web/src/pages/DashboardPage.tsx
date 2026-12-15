@@ -13,16 +13,20 @@ import { errorMessage, useResource } from "../data/useResource";
 import { useFormat } from "../i18n/useFormat";
 import { useMinutes } from "../i18n/useMinutes";
 import { CategoryIcon } from "../components/CategoryIcon";
-import { categoryNumber, categorySolidClass } from "../lib/categoryStyle";
+import { categorySolidClass } from "../lib/categoryStyle";
+import { currentEvent } from "../lib/eventTheme";
+import { notifyCalendarChanged } from "../components/useEventTheme";
 import { parseQuickAdd } from "../lib/quickAdd";
 import { addDays, startOfDay } from "../lib/tz";
 import { GetReady } from "./calendar/GetReady";
+import { QuickNotes } from "./home/QuickNotes";
+import { WeekDetails } from "./home/WeekDetails";
 
 /**
  * Home, design A "Now card" (docs/design/home-rework): the event happening now, big, in its category's
  * color, with time left and its Get ready checklist; what's next; today's key tasks; quick add; the
- * check-in when needed; a small This week tile. The page accent follows the current event's category
- * (calm blue when there is no event). Notes and the charts have their own pages (Notes, Analytics).
+ * check-in when needed; a small This week tile (its "More numbers" opens the charts here); Quick note.
+ * The whole app's accent follows the current event's category (components/useEventTheme).
  */
 export function DashboardPage() {
   const { t } = useTranslation();
@@ -48,7 +52,8 @@ export function DashboardPage() {
   };
 
   const events = (feed.data?.items ?? []).filter((i) => i.kind === "event" && i.status !== "canceled" && !i.all_day);
-  const current = events.find((e) => Date.parse(e.start_at) <= now && now < Date.parse(e.end_at)) ?? null;
+  // the same rule as the app color: when events overlap, the one that started last
+  const current = currentEvent(events, now);
   const next = events.filter((e) => Date.parse(e.start_at) > now).sort((a, b) => a.start_at.localeCompare(b.start_at))[0] ?? null;
   // The current event's end starts the next "now": read the feed again then.
   useEffect(() => {
@@ -61,11 +66,14 @@ export function DashboardPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.id, current?.end_at, next?.id, next?.start_at]);
 
-  useHomeTheme(current?.category_color ?? null);
+  // A change here (Done, Get ready) may change what colors the app: tell the theme to look again.
+  useEffect(() => {
+    if (feed.data) notifyCalendarChanged();
+  }, [feed.data]);
 
   return (
     <div className="space-y-5" data-testid="home" data-theme={current?.category_color ?? "none"}>
-      <p className="text-sm text-ink-muted">
+      <p className="text-sm text-ink">
         {fmt.long(new Date(now))} · {t(`dashboard.hero.${partOfDay(timeZone)}`)}
       </p>
       {error ? <ErrorState error={error} onRetry={reload} /> : null}
@@ -79,6 +87,7 @@ export function DashboardPage() {
           <KeyTasks tasks={tasks.data?.items ?? null} dayEnd={span.dayEnd} onChanged={reload} />
           <QuickAdd onAdded={reload} />
           <WeekTile done={week.data?.tasks.completed} missed={week.data?.time.missed_sessions} />
+          <QuickNotes />
         </div>
       </div>
       {/* "Did it happen?": shown only when something is waiting for an answer */}
@@ -95,19 +104,6 @@ function useNow(): number {
     return () => window.clearInterval(id);
   }, []);
   return now;
-}
-
-/** While Home shows an event, the app's accent takes its category color (styles.css `data-home-theme`). */
-function useHomeTheme(token: string | null) {
-  const n = categoryNumber(token);
-  useEffect(() => {
-    const root = document.documentElement;
-    if (n) root.dataset["homeTheme"] = String(n);
-    else delete root.dataset["homeTheme"];
-    return () => {
-      delete root.dataset["homeTheme"];
-    };
-  }, [n]);
 }
 
 /** Morning, afternoon or evening in the user's time zone. */
@@ -338,18 +334,24 @@ function KeyTasks({ tasks, dayEnd, onChanged }: { tasks: TaskOut[] | null; dayEn
 function WeekTile({ done, missed }: { done: number | undefined; missed: number | undefined }) {
   const { t } = useTranslation();
   const fmt = useFormat();
+  const [open, setOpen] = useState(false);
   return (
     <Card data-testid="week-tile" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <CardTitle as="h2">{t("home.thisWeek")}</CardTitle>
-        <Link to="/analytics" className="text-sm font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-          {t("home.more")}
-        </Link>
+        <Button size="sm" variant="ghost" aria-expanded={open} aria-controls="week-more" onClick={() => setOpen((o) => !o)}>
+          {open ? t("home.less") : t("home.more")}
+        </Button>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <StatCard label={t("dashboard.statDone")} value={done === undefined ? "…" : fmt.num(done)} icon={<CalendarCheck className="size-5" />} />
         <StatCard label={t("dashboard.statMissed")} value={missed === undefined ? "…" : fmt.num(missed)} icon={<TriangleAlert className="size-5" />} />
       </div>
+      {open ? (
+        <div id="week-more" className="border-t border-subtle pt-3">
+          <WeekDetails />
+        </div>
+      ) : null}
     </Card>
   );
 }

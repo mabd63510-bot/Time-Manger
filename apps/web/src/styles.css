@@ -438,58 +438,91 @@ dialog[open]::backdrop {
   }
 }
 
-/* Home design A: while Home shows an event happening now, the accent (Now card, buttons, the selected
-   menu item, ASTA button) and a glow in the wallpaper take that event's category color. Without an event
-   the calm blue stays. Category colors keep 4.5:1+ with white text and on their light tint. */
-:root[data-home-theme="1"] {
+/* The whole app takes the color of the event happening now (components/useEventTheme): the accent
+   (buttons, the selected menu item, the Now card, ASTA button) and a glow in the wallpaper take that
+   event's category color. Without an event, or with no category, the calm blue stays. Category colors
+   keep 4.5:1+ with white text and on their light tint. The colors are registered so they fade. */
+@property --tm-color-accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2b66c9;
+}
+@property --tm-color-accent-soft {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e7effb;
+}
+@property --tm-glass-selected-ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1f4f9e;
+}
+@property --tm-home-glow {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2b66c9;
+}
+:root {
+  transition:
+    --tm-color-accent 700ms ease,
+    --tm-color-accent-soft 700ms ease,
+    --tm-glass-selected-ink 700ms ease,
+    --tm-home-glow 700ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
+}
+:root[data-event-theme="1"] {
   --tm-color-accent: var(--tm-category-1-fg);
   --tm-color-accent-soft: var(--tm-category-1-bg);
   --tm-glass-selected-ink: var(--tm-category-1-fg);
   --tm-home-glow: var(--tm-category-1-fg);
 }
-:root[data-home-theme="2"] {
+:root[data-event-theme="2"] {
   --tm-color-accent: var(--tm-category-2-fg);
   --tm-color-accent-soft: var(--tm-category-2-bg);
   --tm-glass-selected-ink: var(--tm-category-2-fg);
   --tm-home-glow: var(--tm-category-2-fg);
 }
-:root[data-home-theme="3"] {
+:root[data-event-theme="3"] {
   --tm-color-accent: var(--tm-category-3-fg);
   --tm-color-accent-soft: var(--tm-category-3-bg);
   --tm-glass-selected-ink: var(--tm-category-3-fg);
   --tm-home-glow: var(--tm-category-3-fg);
 }
-:root[data-home-theme="4"] {
+:root[data-event-theme="4"] {
   --tm-color-accent: var(--tm-category-4-fg);
   --tm-color-accent-soft: var(--tm-category-4-bg);
   --tm-glass-selected-ink: var(--tm-category-4-fg);
   --tm-home-glow: var(--tm-category-4-fg);
 }
-:root[data-home-theme="5"] {
+:root[data-event-theme="5"] {
   --tm-color-accent: var(--tm-category-5-fg);
   --tm-color-accent-soft: var(--tm-category-5-bg);
   --tm-glass-selected-ink: var(--tm-category-5-fg);
   --tm-home-glow: var(--tm-category-5-fg);
 }
-:root[data-home-theme="6"] {
+:root[data-event-theme="6"] {
   --tm-color-accent: var(--tm-category-6-fg);
   --tm-color-accent-soft: var(--tm-category-6-bg);
   --tm-glass-selected-ink: var(--tm-category-6-fg);
   --tm-home-glow: var(--tm-category-6-fg);
 }
-:root[data-home-theme="7"] {
+:root[data-event-theme="7"] {
   --tm-color-accent: var(--tm-category-7-fg);
   --tm-color-accent-soft: var(--tm-category-7-bg);
   --tm-glass-selected-ink: var(--tm-category-7-fg);
   --tm-home-glow: var(--tm-category-7-fg);
 }
-:root[data-home-theme="8"] {
+:root[data-event-theme="8"] {
   --tm-color-accent: var(--tm-category-8-fg);
   --tm-color-accent-soft: var(--tm-category-8-bg);
   --tm-glass-selected-ink: var(--tm-category-8-fg);
   --tm-home-glow: var(--tm-category-8-fg);
 }
-:root[data-home-theme] {
+:root[data-event-theme] {
   --tm-glass-selected-bg: color-mix(in srgb, var(--tm-home-glow) 14%, transparent);
   --tm-glass-wallpaper:
     radial-gradient(circle at 10% 6%, color-mix(in srgb, var(--tm-home-glow) 30%, transparent) 0, transparent 45%),

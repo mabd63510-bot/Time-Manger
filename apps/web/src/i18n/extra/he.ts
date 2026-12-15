@@ -63,6 +63,7 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
     tool_limit: "ASTA הגיעה למגבלת הפעולות להודעה אחת.",
   },
   calendar: {
+    earlier: "לפני {{time}}",
     repeat: {
       "label": "חזרה",
       "none": "ללא חזרה",
@@ -80,6 +81,19 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
     undoCancel: "בטל ביטול",
   },
   home: {
+    less: "פחות נתונים",
+    quickNote: "הערה מהירה",
+    fullNote: "הערה מלאה",
+    quickNotePlaceholder: "כתבו הערה…",
+    quickNoteHint: "השורה הראשונה היא הכותרת. Ctrl+Enter שומר.",
+    saveNote: "שמירת הערה",
+    noteSaved: "ההערה „{{title}}” נשמרה.",
+    noNotes: "אין עדיין הערות.",
+    recentNotes: "הערות אחרונות",
+    openNote: "פתיחת הערה: {{title}}",
+    editNote: "עריכת הערה: {{title}}",
+    deleteNote: "מחיקת הערה: {{title}}",
+    moreNotes: "הצגת {{count}} נוספות",
     now: "עכשיו",
     nowLabel: "קורה עכשיו",
     until: "{{title}} · עד {{time}}",
@@ -771,6 +785,8 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
     deleted: "פריט הזיכרון נמחק.",
   },
   settings: {
+    eventTheme: "צביעת האפליקציה לפי האירוע הנוכחי",
+    eventThemeText: "בזמן אירוע עם קטגוריה, כל האפליקציה מקבלת את צבע הקטגוריה. בלי אירוע היא נשארת כחולה.",
     "sec": {
       "profile": "פרופיל",
       "general": "כללי",

@@ -163,7 +163,7 @@ test("the board has To do, In progress and Done columns; buttons and dragging mo
   await apiPost(request, `/tasks/${t2.id}/transition`, { to: "completed" });
   await openScreen(page, "/tasks", "Tasks");
   for (const [name, heading] of [["todo", "To do"], ["in_progress", "In progress"], ["done", "Done"]] as const)
-    await expect(col(page, name).getByRole("heading", { name: new RegExp(heading) })).toBeVisible();
+    await expect(col(page, name).getByRole("heading", { level: 2, name: new RegExp(heading) })).toBeVisible();
   await expect(card(page, `F-open ${tag}`)).toHaveCount(1);
   await expect(inCol(page, "todo", `F-open ${tag}`)).toBeVisible();
   await expect(inCol(page, "done", `F-done ${tag}`)).toBeVisible();
