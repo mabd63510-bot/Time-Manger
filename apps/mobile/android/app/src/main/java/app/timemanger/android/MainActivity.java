@@ -5,6 +5,7 @@ import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
 
 public class MainActivity extends BridgeActivity {
 
@@ -16,23 +17,55 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LocalRemindersPlugin.class);
         registerPlugin(FileSavePlugin.class);
         registerPlugin(AiProbePlugin.class);
-        registerPlugin(LocalAiPlugin.class);
+        registerLocalAiIfBuilt();
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
-        // Android Back goes back one screen inside the app; on the first screen it leaves the app as usual.
+        // Android Back first closes an open dialog or menu (like Escape, so nothing typed is lost to a page change),
+        // then goes back one screen inside the app; on the first screen it leaves the app as usual.
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 WebView web = getBridge() != null ? getBridge().getWebView() : null;
-                if (web != null && web.canGoBack()) {
-                    web.goBack();
-                } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
-                    setEnabled(true);
+                if (web == null) {
+                    leaveApp();
+                    return;
                 }
+                web.evaluateJavascript(CLOSE_TOP_LAYER_JS, closed -> {
+                    if ("true".equals(closed)) return;
+                    if (web.canGoBack()) web.goBack();
+                    else leaveApp();
+                });
+            }
+
+            private void leaveApp() {
+                setEnabled(false);
+                getOnBackPressedDispatcher().onBackPressed();
+                setEnabled(true);
             }
         });
+    }
+
+    /**
+     * Closes the top layer of the web app, if any, and answers true. Open menus and popovers (Radix) close on Escape;
+     * a modal dialog element gets a cancel event, which the app's Dialog turns into its own close (packages/ui dialog.tsx).
+     */
+    static final String CLOSE_TOP_LAYER_JS =
+        "(function(){"
+            + "if(document.querySelector('[role=menu][data-state=open],[role=listbox][data-state=open],[data-radix-popper-content-wrapper]')){"
+            + "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,bubbles:true,cancelable:true}));"
+            + "return true;}"
+            + "var d=document.querySelectorAll('dialog[open]');"
+            + "if(d.length){var t=d[d.length-1];if(t.dispatchEvent(new Event('cancel',{cancelable:true})))t.close();return true;}"
+            + "return false;})()";
+
+    /** The on-device ASTA prototype is only in builds made with -PtmLocalAi=true (ASTA is on hold for the phone version). */
+    @SuppressWarnings("unchecked")
+    private void registerLocalAiIfBuilt() {
+        try {
+            registerPlugin((Class<? extends Plugin>) Class.forName("app.timemanger.android.LocalAiPlugin"));
+        } catch (ClassNotFoundException ignored) {
+            // Not in this build.
+        }
     }
 }

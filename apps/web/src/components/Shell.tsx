@@ -14,6 +14,7 @@ import { locales, localeDir, setLocale, isLocale, type Locale } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
 import { appRoutes } from "../routes";
 import { Asta } from "./asta/Asta";
+import { astaShown } from "../lib/phoneApp";
 import { ReminderBell } from "./ReminderBell";
 import { useEventTheme } from "./useEventTheme";
 
@@ -160,7 +161,8 @@ export function Shell() {
         </DropdownMenu>
       </nav>
 
-      <Asta />
+      {/* ASTA is on hold in the Android app (lib/phoneApp). */}
+      {astaShown() ? <Asta /> : null}
     </div>
   );
 }

@@ -63,8 +63,11 @@ export function restartState(prev: OnboardingState | null): OnboardingState {
   return { status: "in_progress", step: 0, ai: prev?.ai ?? "none" };
 }
 
-export function stepAfter(step: number, dir: 1 | -1): number {
-  return clampStep(step + dir);
+export function stepAfter(step: number, dir: 1 | -1, hidden: readonly StepId[] = []): number {
+  let next = clampStep(step + dir);
+  // Hidden steps (the AI step in the Android app while ASTA is on hold there) are passed over.
+  while (hidden.includes(STEPS[next]!) && next !== clampStep(next + dir)) next = clampStep(next + dir);
+  return next;
 }
 
 export type Theme = "light";

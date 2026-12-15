@@ -45,6 +45,13 @@ describe("onboarding state", () => {
     expect(stepAfter(1, 1)).toBe(2);
   });
 
+  it("passes over hidden steps (the AI step in the Android app)", () => {
+    const ai = STEPS.indexOf("ai");
+    expect(stepAfter(ai - 1, 1, ["ai"])).toBe(ai + 1);
+    expect(stepAfter(ai + 1, -1, ["ai"])).toBe(ai - 1);
+    expect(stepAfter(ai - 1, 1)).toBe(ai);
+  });
+
   it("uses the documented key and formats memory", () => {
     saveState({ status: "completed", step: 5, ai: "none" });
     expect(window.localStorage.getItem(ONBOARDING_KEY)).toContain("completed");

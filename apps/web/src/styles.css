@@ -433,8 +433,18 @@ dialog[open]::backdrop {
 /* Phone list view: let the time wrap so the title (and its category) get the width. */
 @media (max-width: 767px) {
   .tm-calendar .fc-list-event-time {
-    width: 5.5rem;
+    width: 6rem;
     white-space: normal;
+    /* Two lines ("5:00am -" / "5:45am") instead of three with the dash alone. */
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+  /* Week view: seven narrow columns; "Mon 12/14" wraps to two lines instead of running into the next day. */
+  .tm-calendar .fc-col-header-cell-cushion {
+    white-space: normal;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    padding-inline: 0;
   }
 }
 

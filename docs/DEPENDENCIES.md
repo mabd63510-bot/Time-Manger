@@ -267,6 +267,9 @@ No Rust Android targets or NDK are installed, and none were installed for this s
 Owner approved LiteRT-LM and the Gemma 4 E2B model ("Yes, approve", 2026-12-12; plan in `docs/phone/asta-on-phone-study.md`).
 Only `apps/mobile` uses them. The model is not in git or in the APK.
 
+**Since 2026-12-15 (ASTA on hold for the phone version, owner decision) LiteRT-LM is not in the default phone build.** It is only
+added with `node apps/mobile/scripts/build-apk.mjs ... -PtmLocalAi=true`; the approval and the license check below still apply then.
+
 | Component | Version | Purpose | License | Commercial | Verified |
 |---|---|---|---|---|---|
 | `com.google.ai.edge.litertlm:litertlm-android` | 0.20.1 (Google Maven; arm64-v8a and x86_64 native libs) | Runs the model on the phone (`LocalAiPlugin.kt`) | Apache-2.0 | ✅ | 2026-12-12 (repo LICENSE, AAR contents) |

@@ -33,7 +33,8 @@ node apps/mobile/scripts/build-apk.mjs --abis x86_64 --core full -PtmLxml=5.3.0 
 ```
 
 `--abis` is `arm64-v8a,x86_64` by default (phones and emulators); `--core probe` installs what Chaquopy can resolve, `--core full` the
-backend's real requirements. Debug signing uses the default debug keystore only. If `pnpm exec cap` fails in a path with spaces, use
+backend's real requirements. `-PtmLocalAi=true` builds in the on-device ASTA prototype (LiteRT-LM, `src/localai`); it is off by default
+while ASTA is on hold for the phone (docs/phone/decisions.md P-20). Debug signing uses the default debug keystore only. If `pnpm exec cap` fails in a path with spaces, use
 `node node_modules/@capacitor/cli/bin/capacitor sync android` from `apps/mobile`.
 
 Smoke test on an emulator (x86_64 image): `adb install -r <apk>`, `adb shell am start -W -n app.timemanger.android/.MainActivity`,

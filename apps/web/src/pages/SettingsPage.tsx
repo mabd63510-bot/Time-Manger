@@ -19,12 +19,15 @@ import { LinkSettings } from "./settings/LinkSettings";
 import { DocumentsPage } from "./DocumentsPage";
 import { ReviewInbox } from "../components/ReviewInbox";
 import { PhoneAiCard } from "../components/PhoneAiCard";
+import { astaShown } from "../lib/phoneApp";
 import { IntegrationsPage } from "./IntegrationsPage";
 import { MemoryPage } from "./MemoryPage";
 import pkg from "../../package.json";
 
-const SETTINGS_SECTIONS = ["profile", "general", "connections", "documents", "ai", "data", "about"] as const;
-type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+const ALL_SECTIONS = ["profile", "general", "connections", "documents", "ai", "data", "about"] as const;
+type SettingsSection = (typeof ALL_SECTIONS)[number];
+// The AI and memory tab is part of ASTA, which is on hold in the Android app (lib/phoneApp).
+const SETTINGS_SECTIONS: readonly SettingsSection[] = astaShown() ? ALL_SECTIONS : ALL_SECTIONS.filter((s) => s !== "ai");
 const isSection = (v: string | null): v is SettingsSection => !!v && (SETTINGS_SECTIONS as readonly string[]).includes(v);
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -115,16 +118,18 @@ export function SettingsPage() {
           {error ? <ErrorState error={error} onRetry={reload} /> : null}
           {prefs ? <PreferencesForm prefs={prefs} /> : null}
           {prefs ? <LinkSettings prefs={prefs} /> : null}
-          <Card className="space-y-2">
-            <CardTitle className="flex items-center gap-2">
-              <Brain aria-hidden="true" className="size-5" />
-              {t("settings.astaKnows")}
-            </CardTitle>
-            <p className="text-sm">{t("settings.astaKnowsText", { count: memories.data?.total ?? 0 })}</p>
-            <Button variant="secondary" onClick={() => go("ai")}>
-              {t("settings.openMemory")}
-            </Button>
-          </Card>
+          {astaShown() ? (
+            <Card className="space-y-2">
+              <CardTitle className="flex items-center gap-2">
+                <Brain aria-hidden="true" className="size-5" />
+                {t("settings.astaKnows")}
+              </CardTitle>
+              <p className="text-sm">{t("settings.astaKnowsText", { count: memories.data?.total ?? 0 })}</p>
+              <Button variant="secondary" onClick={() => go("ai")}>
+                {t("settings.openMemory")}
+              </Button>
+            </Card>
+          ) : null}
         </TabsContent>
 
         <TabsContent value="general" className="space-y-4">
@@ -166,11 +171,13 @@ export function SettingsPage() {
           <DocumentsPage embedded />
         </TabsContent>
 
-        <TabsContent value="ai" className="space-y-6">
-          <PhoneAiCard />
-          <AiSettings />
-          <MemoryPage />
-        </TabsContent>
+        {astaShown() ? (
+          <TabsContent value="ai" className="space-y-6">
+            <PhoneAiCard />
+            <AiSettings />
+            <MemoryPage />
+          </TabsContent>
+        ) : null}
 
         <TabsContent value="data" className="space-y-6">
           <Card className="space-y-2">

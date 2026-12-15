@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# MainActivity registers the optional on-device ASTA plugin by name (only in -PtmLocalAi=true builds).
+-keep class app.timemanger.android.LocalAiPlugin { *; }

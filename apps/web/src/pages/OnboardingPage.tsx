@@ -11,18 +11,25 @@ import {
   saveState,
   stepAfter,
   type AiChoice,
+  type StepId,
   type OnboardingState,
 } from "../lib/onboarding";
+import { astaShown } from "../lib/phoneApp";
 import { AiStep } from "./onboarding/AiStep";
 import { LanguageStep } from "./onboarding/LanguageStep";
 import { PermissionsStep } from "./onboarding/PermissionsStep";
 import { ProfileStep } from "./onboarding/ProfileStep";
 import { StepFrame } from "./onboarding/StepFrame";
 
+// The AI step is part of ASTA, which is on hold in the Android app (lib/phoneApp).
+const HIDDEN_STEPS: readonly StepId[] = astaShown() ? [] : ["ai"];
+const VISIBLE_STEPS = STEPS.filter((s) => !HIDDEN_STEPS.includes(s));
+
 function initialState(): OnboardingState {
   const saved = loadState();
   // An unfinished run resumes where it stopped; a finished or skipped one starts again.
-  return saved && saved.status === "in_progress" ? saved : restartState(saved);
+  const s = saved && saved.status === "in_progress" ? saved : restartState(saved);
+  return HIDDEN_STEPS.includes(STEPS[s.step]!) ? { ...s, step: stepAfter(s.step, 1, HIDDEN_STEPS) } : s;
 }
 
 export function OnboardingPage() {
@@ -39,6 +46,7 @@ export function OnboardingPage() {
   }, []);
   const current: Locale = isLocale(i18n.language) ? i18n.language : "en";
   const stepId = STEPS[state.step]!;
+  const shown = Math.max(VISIBLE_STEPS.indexOf(stepId), 0);
 
   useEffect(() => {
     saveState(state);
@@ -46,7 +54,7 @@ export function OnboardingPage() {
 
   const go = (dir: 1 | -1) => {
     pendingFocus.current = true;
-    setState((s) => ({ ...s, step: stepAfter(s.step, dir) }));
+    setState((s) => ({ ...s, step: stepAfter(s.step, dir, HIDDEN_STEPS) }));
   };
   const leave = (status: "skipped" | "completed") => {
     saveState({ ...state, status });
@@ -77,11 +85,11 @@ export function OnboardingPage() {
 
       <div className="tm-glass-scope mx-auto w-full max-w-3xl space-y-6 px-4 py-6 md:px-8">
         <nav aria-label={t("onboarding.steps")}>
-          <p className="text-sm font-medium">{t("onboarding.stepOf", { n: state.step + 1, total: STEPS.length })}</p>
+          <p className="text-sm font-medium">{t("onboarding.stepOf", { n: shown + 1, total: VISIBLE_STEPS.length })}</p>
           <ol className="mt-2 flex flex-wrap gap-2">
-            {STEPS.map((id, i) => {
-              const done = i < state.step;
-              const active = i === state.step;
+            {VISIBLE_STEPS.map((id, i) => {
+              const done = i < shown;
+              const active = i === shown;
               return (
                 <li
                   key={id}
@@ -103,9 +111,9 @@ export function OnboardingPage() {
           {stepId === "welcome" ? <Welcome {...common} /> : null}
           {stepId === "profile" ? <ProfileStep {...common} /> : null}
           {stepId === "language" ? <LanguageStep {...common} /> : null}
-          {stepId === "ai" ? <AiStep {...common} choice={state.ai} onChoice={setAi} /> : null}
+          {stepId === "ai" && !HIDDEN_STEPS.includes("ai") ? <AiStep {...common} choice={state.ai} onChoice={setAi} /> : null}
           {stepId === "permissions" ? <PermissionsStep {...common} /> : null}
-          {stepId === "finish" ? <Finish {...common} ai={state.ai} lang={current} onDone={() => leave("completed")} /> : null}
+          {stepId === "finish" ? <Finish {...common} ai={HIDDEN_STEPS.includes("ai") ? null : state.ai} lang={current} onDone={() => leave("completed")} /> : null}
         </main>
         <p className="text-xs">{t("onboarding.skipHint")}</p>
       </div>
@@ -129,7 +137,7 @@ function Welcome({ headingRef, onNext }: { headingRef: React.Ref<HTMLHeadingElem
   );
 }
 
-function Finish({ headingRef, onBack, ai, lang, onDone }: { headingRef: React.Ref<HTMLHeadingElement>; onBack?: (() => void) | undefined; ai: AiChoice; lang: Locale; onDone: () => void }) {
+function Finish({ headingRef, onBack, ai, lang, onDone }: { headingRef: React.Ref<HTMLHeadingElement>; onBack?: (() => void) | undefined; ai: AiChoice | null; lang: Locale; onDone: () => void }) {
   const { t } = useTranslation();
   return (
     <StepFrame title={t("onboarding.finish.title")} lead={t("onboarding.finish.lead")} headingRef={headingRef} onBack={onBack} onNext={onDone} nextLabel={t("onboarding.finish.done")}>
@@ -138,10 +146,12 @@ function Finish({ headingRef, onBack, ai, lang, onDone }: { headingRef: React.Re
           <dt className="font-medium">{t("onboarding.finish.language")}:</dt>
           <dd lang={lang}>{t(`languages.name.${lang}`)}</dd>
         </div>
-        <div className="flex gap-2">
-          <dt className="font-medium">{t("onboarding.finish.ai")}:</dt>
-          <dd>{ai === "ollama" ? t("onboarding.finish.aiOllama") : t("onboarding.finish.aiNone")}</dd>
-        </div>
+        {ai ? (
+          <div className="flex gap-2">
+            <dt className="font-medium">{t("onboarding.finish.ai")}:</dt>
+            <dd>{ai === "ollama" ? t("onboarding.finish.aiOllama") : t("onboarding.finish.aiNone")}</dd>
+          </div>
+        ) : null}
       </dl>
     </StepFrame>
   );

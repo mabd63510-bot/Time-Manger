@@ -4,7 +4,8 @@
   "webDir": "../web/dist",
   "android": {
     "allowMixedContent": false,
-    "webContentsDebuggingEnabled": false
+    "webContentsDebuggingEnabled": false,
+    "appendUserAgent": "TimeMangerAndroid"
   },
   "server": {
     "androidScheme": "https"
