@@ -161,6 +161,13 @@ Both name something the phone no longer shows.
   - This is a developer setup, not something the owner can use on their own.
   - On a real Flip 8, USB debugging must be turned on first.
 
+### Update 2026-12-17: pre-install test
+A full test before installing on the owner's Flip 8 is in `pre-install-qa.md` (verdict: safe to install, with limits), with a
+10-minute real-phone check in `real-phone-checklist.md`. Since then:
+- the laptop builds are served by `node apps/mobile/scripts/laptop-server.mjs` (the built web app) instead of `pnpm dev`;
+- there is a release-like APK (`time-manger-arm64-v8a-laptop-release-like.apk`, recommended for the phone);
+- first-run setup has 4 steps in the Android app (the Permissions step is hidden there too).
+
 ## Step 2 — Desktop version vs phone version
 
 Both run **the same web app** (`apps/web`, React) and talk to **the same backend API** (`backend/`, FastAPI + SQLite).
