@@ -15,7 +15,24 @@ import com.getcapacitor.annotation.CapacitorPlugin
 class PythonCorePlugin : Plugin() {
 
     override fun load() {
-        // Warm the interpreter off the UI thread so the first API call does not pay for it.
+        // Laptop builds load the web app (and its API) from the laptop (capacitor server.url); the in-process core is
+        // never called there, so do not spend ~1-3 s of CPU and the interpreter's memory starting it on every launch.
+        // It still starts on first use if anything asks for it.
+        if (bridge.serverUrl != null) {
+            android.util.Log.i("TM_METRIC", "python warmup skipped: app loads ${bridge.serverUrl}")
+        } else {
+            warmUp()
+        }
+        // Plugins load before the first navigation, so the shim is present from the first document.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(
+                bridge.webView, NativeFetchShim.SOURCE, setOf(ApiGuard.APP_ORIGIN),
+            )
+        }
+    }
+
+    /** Warm the interpreter off the UI thread so the first API call does not pay for it. */
+    private fun warmUp() {
         kotlin.concurrent.thread(name = "tm-python-warmup") {
             try {
                 PythonCore.ensureStarted(context)
@@ -25,12 +42,6 @@ class PythonCorePlugin : Plugin() {
             } catch (e: Exception) {
                 android.util.Log.w("TM_METRIC", "python warmup failed: ${e.javaClass.simpleName}: ${e.message}")
             }
-        }
-        // Plugins load before the first navigation, so the shim is present from the first document.
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(
-                bridge.webView, NativeFetchShim.SOURCE, setOf(ApiGuard.APP_ORIGIN),
-            )
         }
     }
 

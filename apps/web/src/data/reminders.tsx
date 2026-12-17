@@ -1,5 +1,6 @@
 import { api, type DueReminderOut } from "@time-manger/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { loadSeen, saveSeen } from "../lib/reminderSeen";
 
 /** How often the app asks which reminders are due while it is open. */
 export const REMINDER_POLL_MS = 30_000;
@@ -28,7 +29,8 @@ const RemindersContext = createContext<RemindersValue>(none);
 export function RemindersProvider({ children, pollMs = REMINDER_POLL_MS }: { children: ReactNode; pollMs?: number }) {
   const [due, setDue] = useState<DueReminderOut[]>([]);
   const [fresh, setFresh] = useState<DueReminderOut[]>([]);
-  const seen = useRef(new Set<string>());
+  // Remembered on this device, so a reminder already shown does not pop up again after a reload or app restart.
+  const seen = useRef<Set<string>>(loadSeen());
 
   const refresh = useCallback(() => {
     api.reminders
@@ -37,6 +39,7 @@ export function RemindersProvider({ children, pollMs = REMINDER_POLL_MS }: { chi
         setDue(r.items);
         const unseen = r.items.filter((x) => !seen.current.has(`${x.id}:${x.due_at}`));
         for (const x of unseen) seen.current.add(`${x.id}:${x.due_at}`);
+        if (unseen.length > 0) saveSeen(seen.current);
         if (unseen.length > 0) setFresh((cur) => [...cur, ...unseen]);
       })
       .catch(() => undefined); // offline or backend down: try again on the next tick

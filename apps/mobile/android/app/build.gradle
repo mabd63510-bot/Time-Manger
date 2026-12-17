@@ -38,6 +38,14 @@ android {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // Release-like build for testing speed before installing on a phone: optimised (R8), not debuggable,
+        // signed with the debug key; src/qa allows plain http to the laptop dev server like debug does.
+        qa {
+            initWith release
+            debuggable false
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
     }
     testOptions {
         unitTests.returnDefaultValues = true

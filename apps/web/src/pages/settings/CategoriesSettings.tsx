@@ -149,7 +149,7 @@ export function CategoriesSettings() {
       {canReorder ? <p className="text-xs text-ink-muted">{t("categories.orderHint")}</p> : null}
       <ul className={cn("grid gap-2", categories.length > LONG && "max-h-[28rem] overflow-y-auto overscroll-contain pe-1 md:grid-cols-2")} aria-label={t("categories.title")}>
         {shown.map((c, i) => (
-          <li key={c.id} className="flex items-center gap-2" data-testid="category-row">
+          <li key={c.id} className="flex flex-wrap items-center gap-2" data-testid="category-row">
             {selecting ? (
               <input type="checkbox" className="size-4 shrink-0 accent-accent" aria-label={t("categories.pick", { name: c.name })} checked={picked.has(c.id)} onChange={() => toggle(c.id)} />
             ) : null}

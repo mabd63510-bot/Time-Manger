@@ -14,15 +14,17 @@ import {
   type StepId,
   type OnboardingState,
 } from "../lib/onboarding";
-import { astaShown } from "../lib/phoneApp";
+import { astaShown, isAndroidApp } from "../lib/phoneApp";
 import { AiStep } from "./onboarding/AiStep";
 import { LanguageStep } from "./onboarding/LanguageStep";
 import { PermissionsStep } from "./onboarding/PermissionsStep";
 import { ProfileStep } from "./onboarding/ProfileStep";
 import { StepFrame } from "./onboarding/StepFrame";
 
-// The AI step is part of ASTA, which is on hold in the Android app (lib/phoneApp).
-const HIDDEN_STEPS: readonly StepId[] = astaShown() ? [] : ["ai"];
+// Steps hidden in the Android app (lib/phoneApp): the AI step is part of ASTA, which is on hold there; the permissions
+// step asks the browser for notifications and the microphone, which the Android WebView does not offer (it showed
+// "Not supported in this browser" and "Block"; docs/phone/pre-install-qa.md).
+const HIDDEN_STEPS: readonly StepId[] = [...(astaShown() ? [] : (["ai"] as const)), ...(isAndroidApp() ? (["permissions"] as const) : [])];
 const VISIBLE_STEPS = STEPS.filter((s) => !HIDDEN_STEPS.includes(s));
 
 function initialState(): OnboardingState {

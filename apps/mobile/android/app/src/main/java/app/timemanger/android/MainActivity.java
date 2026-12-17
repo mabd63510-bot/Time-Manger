@@ -1,10 +1,13 @@
 package app.timemanger.android;
 
 import android.os.Bundle;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
 import com.getcapacitor.Plugin;
 
 public class MainActivity extends BridgeActivity {
@@ -20,6 +23,23 @@ public class MainActivity extends BridgeActivity {
         registerLocalAiIfBuilt();
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
+
+        // Laptop builds: when the laptop cannot be reached, show a plain page that says what to check and comes back by
+        // itself, instead of Android's raw "Webpage not available" (docs/phone/pre-install-qa.md).
+        final String serverUrl = getBridge() != null ? getBridge().getServerUrl() : null;
+        if (serverUrl != null) {
+            getBridge().setWebViewClient(new BridgeWebViewClient(getBridge()) {
+                @Override
+                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame()) {
+                        String html = OfflinePage.INSTANCE.html(serverUrl, java.util.Locale.getDefault().getLanguage());
+                        view.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+                        return;
+                    }
+                    super.onReceivedError(view, request, error);
+                }
+            });
+        }
 
         // Android Back first closes an open dialog or menu (like Escape, so nothing typed is lost to a page change),
         // then goes back one screen inside the app; on the first screen it leaves the app as usual.
