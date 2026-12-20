@@ -15,6 +15,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // Plugins must be registered before super.onCreate().
+        // Saved state means Android killed the app in the background and is bringing it back: reopen the last screen.
+        AppStatePlugin.setRestoredFromKill(savedInstanceState != null);
+        registerPlugin(AppStatePlugin.class);
         registerPlugin(PythonCorePlugin.class);
         registerPlugin(NotificationCapturePlugin.class);
         registerPlugin(LocalRemindersPlugin.class);

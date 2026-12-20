@@ -1,5 +1,6 @@
 import { api, type CategoryOut } from "@time-manger/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { onDataChanged } from "./events";
 
 interface CategoriesValue {
   categories: CategoryOut[];
@@ -23,6 +24,8 @@ export function CategoriesProvider({ children }: { children: ReactNode }) {
     };
   }, [tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  // Refresh after the backend comes back (lib/backendRecovery) or data changed elsewhere.
+  useEffect(() => onDataChanged(reload), [reload]);
   const value = useMemo(() => ({ categories, byId: new Map(categories.map((c) => [c.id, c])), reload }), [categories, reload]);
   return <CategoriesContext value={value}>{children}</CategoriesContext>;
 }

@@ -53,7 +53,7 @@ export const en = {
   kind: { appointment: "Event", session: "Work session", deadline: "Deadline", task: "Task", assignment: "Assignment" },
   error: {
     backendDownTitle: "Backend not running",
-    backendDownText: "Time Manger cannot reach its local service. Start it with",
+    backendDownText: "Time Manger cannot reach its local service. Start it with", backendAutoRetry: "It tries again by itself and refreshes as soon as the service is back.",
     loadFailed: "Could not load data",
   },
   weekday: {

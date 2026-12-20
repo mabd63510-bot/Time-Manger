@@ -1,5 +1,6 @@
 import { ApiError, BackendUnreachableError } from "@time-manger/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { backendLost } from "../lib/backendRecovery";
 import { onDataChanged } from "./events";
 
 export interface Resource<T> {
@@ -37,6 +38,8 @@ export function useResource<T>(load: () => Promise<T>, deps: readonly unknown[])
       .catch((e: unknown) => {
         if (id !== seq.current) return;
         setError(e);
+        // Backend down: check again by itself and refresh every screen when it is back (lib/backendRecovery).
+        if (e instanceof BackendUnreachableError) backendLost();
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deps are supplied by the caller
   }, [...deps, tick]);

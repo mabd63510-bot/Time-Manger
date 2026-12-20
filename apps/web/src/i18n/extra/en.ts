@@ -680,6 +680,8 @@ export const enExtra = {
   },
   tasks: {
     board: {
+      showAll: "Show all {{count}}",
+      showFewer: "Show fewer",
       "todo": "To do",
       "in_progress": "In progress",
       "done": "Done",
@@ -1053,6 +1055,13 @@ export const enExtra = {
     dismissed: "Removed from the list: “{{title}}”",
     when: "When",
     showMore: "Show {{n}} more",
+  },
+  phoneRestore: {
+    title: "Unsaved text from “{{title}}”",
+    lead: "Android closed the app in the background while this was open. Your text was kept:",
+    copy: "Copy text",
+    copied: "Copied.",
+    dismiss: "Dismiss",
   },
   phoneAi: {
     title: "AI on this phone (test)",

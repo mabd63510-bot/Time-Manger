@@ -45,7 +45,7 @@ export const he = {
   priority: { urgent: "דחוף", high: "גבוהה", medium: "בינונית", low: "נמוכה" },
   category: { study: "לימודים", work: "עבודה", personal: "אישי", health: "בריאות" },
   kind: { appointment: "אירוע", session: "מפגש עבודה", deadline: "מועד הגשה", task: "משימה", assignment: "מטלה" },
-  error: { backendDownTitle: "השרת אינו פועל", backendDownText: "Time Manger לא מצליח להגיע לשירות המקומי. הפעילו אותו באמצעות", loadFailed: "לא ניתן לטעון נתונים" },
+  error: { backendDownTitle: "השרת אינו פועל", backendDownText: "Time Manger לא מצליח להגיע לשירות המקומי. הפעילו אותו באמצעות", backendAutoRetry: "המערכת תנסה שוב בעצמה ותתרענן ברגע שהשירות יחזור.", loadFailed: "לא ניתן לטעון נתונים" },
   tasks: {
     due: "מועד הגשה", status: "סטטוס", priority: "עדיפות", category: "קטגוריה", new: "משימה חדשה", noDeadline: "ללא מועד", estimate: "הערכה", details: "פרטים", subtasks: "תת-משימות", history: "היסטוריה", noneTitle: "אין משימות עדיין", noneText: "צרו את המשימה הראשונה כדי להתחיל לתכנן.",
     action: { start: "התחלה", complete: "סיום", cancel: "ביטול משימה", reopen: "פתיחה מחדש", restore: "שחזור", pause: "חזרה להמתנה" },

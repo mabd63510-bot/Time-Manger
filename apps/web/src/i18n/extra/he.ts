@@ -651,6 +651,8 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
   },
   tasks: {
     board: {
+      showAll: "הצגת כל {{count}}",
+      showFewer: "הצגת פחות",
       "todo": "לביצוע",
       "in_progress": "בתהליך",
       "done": "הושלמו",
@@ -1024,6 +1026,13 @@ export const heExtra: DeepPartialStrings<ExtraResources> = {
     dismissed: "הוסר מהרשימה: “{{title}}”",
     when: "מתי",
     showMore: "הצגת עוד {{n}}",
+  },
+  phoneRestore: {
+    title: "טקסט שלא נשמר מתוך „{{title}}”",
+    lead: "Android סגר את האפליקציה ברקע בזמן שזה היה פתוח. הטקסט שלך נשמר:",
+    copy: "העתקת הטקסט",
+    copied: "הועתק.",
+    dismiss: "סגירה",
   },
   phoneAi: {
     title: "בינה מלאכותית בטלפון הזה (ניסיון)",

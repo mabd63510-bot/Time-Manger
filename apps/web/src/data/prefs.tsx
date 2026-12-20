@@ -1,7 +1,9 @@
-import { api, type PreferencesOut, type PreferencesUpdate } from "@time-manger/contracts";
+import { api, BackendUnreachableError, type PreferencesOut, type PreferencesUpdate } from "@time-manger/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { isLocale, setLocale } from "../i18n";
+import { backendLost } from "../lib/backendRecovery";
 import { browserTimeZone } from "../lib/tz";
+import { onDataChanged } from "./events";
 
 interface PrefsValue {
   prefs: PreferencesOut | null;
@@ -48,6 +50,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       })
       .catch((e: unknown) => {
         if (live) setError(e);
+        if (e instanceof BackendUnreachableError) backendLost();
       });
     return () => {
       live = false;
@@ -60,6 +63,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
   const reload = useCallback(() => setTick((n) => n + 1), []);
+  // Refresh after the backend comes back (lib/backendRecovery) or data changed elsewhere.
+  useEffect(() => onDataChanged(reload), [reload]);
 
   const value = useMemo<PrefsValue>(
     () => ({ prefs, error, timeZone: prefs?.timezone || browserTimeZone(), reload, update }),

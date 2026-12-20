@@ -45,7 +45,7 @@ export const ar = {
   priority: { urgent: "عاجلة", high: "عالية", medium: "متوسطة", low: "منخفضة" },
   category: { study: "دراسة", work: "عمل", personal: "شخصي", health: "صحة" },
   kind: { appointment: "حدث", session: "جلسة عمل", deadline: "موعد نهائي", task: "مهمة", assignment: "واجب" },
-  error: { backendDownTitle: "الخدمة غير شغالة", backendDownText: "لا يستطيع Time Manger الوصول إلى الخدمة المحلية. شغّلها بالأمر", loadFailed: "تعذر تحميل البيانات" },
+  error: { backendDownTitle: "الخدمة غير شغالة", backendDownText: "لا يستطيع Time Manger الوصول إلى الخدمة المحلية. شغّلها بالأمر", backendAutoRetry: "سيحاول مرة أخرى تلقائيًا ويحدّث الصفحة فور عودة الخدمة.", loadFailed: "تعذر تحميل البيانات" },
   tasks: {
     due: "الموعد النهائي", status: "الحالة", priority: "الأولوية", category: "الفئة", new: "مهمة جديدة", noDeadline: "بلا موعد", estimate: "التقدير", details: "التفاصيل", subtasks: "مهام فرعية", history: "السجل", noneTitle: "لا توجد مهام بعد", noneText: "أنشئ أول مهمة لتبدأ التخطيط.",
     action: { start: "ابدأ", complete: "أنجز", cancel: "إلغاء المهمة", reopen: "إعادة فتح", restore: "استعادة", pause: "العودة إلى الانتظار" },

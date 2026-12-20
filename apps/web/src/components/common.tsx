@@ -19,6 +19,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
         {down ? (
           <>
             {t("error.backendDownText")} <code className="rounded-sm bg-surface px-1 text-ink">pnpm api</code>
+            <span className="mt-1 block">{t("error.backendAutoRetry")}</span>
           </>
         ) : (
           errorMessage(error)

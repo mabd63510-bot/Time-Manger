@@ -651,6 +651,8 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
   },
   tasks: {
     board: {
+      showAll: "عرض الكل ({{count}})",
+      showFewer: "عرض أقل",
       "todo": "للتنفيذ",
       "in_progress": "قيد التنفيذ",
       "done": "منجزة",
@@ -1024,6 +1026,13 @@ export const arExtra: DeepPartialStrings<ExtraResources> = {
     dismissed: "أُزيلت من القائمة: “{{title}}”",
     when: "متى",
     showMore: "عرض {{n}} أخرى",
+  },
+  phoneRestore: {
+    title: "نص غير محفوظ من «{{title}}»",
+    lead: "أغلق Android التطبيق في الخلفية بينما كان هذا مفتوحًا. تم الاحتفاظ بنصك:",
+    copy: "نسخ النص",
+    copied: "تم النسخ.",
+    dismiss: "إغلاق",
   },
   phoneAi: {
     title: "الذكاء الاصطناعي على هذا الهاتف (تجربة)",

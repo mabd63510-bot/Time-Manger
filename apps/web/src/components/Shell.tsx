@@ -14,7 +14,8 @@ import { locales, localeDir, setLocale, isLocale, type Locale } from "../i18n";
 import { useFormat } from "../i18n/useFormat";
 import { appRoutes } from "../routes";
 import { Asta } from "./asta/Asta";
-import { astaShown } from "../lib/phoneApp";
+import { astaShown, isAndroidApp } from "../lib/phoneApp";
+import { PhoneRestore } from "./PhoneRestore";
 import { ReminderBell } from "./ReminderBell";
 import { useEventTheme } from "./useEventTheme";
 
@@ -89,18 +90,20 @@ export function Shell() {
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="tm-glass-bar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-subtle bg-canvas px-4 py-3 md:px-8">
+        <header className="tm-app-header tm-glass-bar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-subtle bg-canvas px-4 py-3 md:px-8">
           <div className="min-w-0">
             <h1 className="text-xl font-semibold text-ink md:text-2xl">{t(`nav.${current.key}`)}</h1>
-            <p className="text-sm text-ink">{fmt.long(new Date())}</p>
+            <p className="tm-app-date text-sm text-ink">{fmt.long(new Date())}</p>
           </div>
           <div className="flex items-center gap-3">
             <ReminderBell />
-            <LanguageSwitch />
+            <span className="tm-app-lang contents">
+              <LanguageSwitch />
+            </span>
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="tm-glass-scope flex-1 px-4 pt-4 pb-40 outline-none md:px-8 md:pb-28">
+        <main id="main" tabIndex={-1} className="tm-app-main tm-glass-scope flex-1 px-4 pt-4 pb-40 outline-none md:px-8 md:pb-28">
           <div key={pathname} className="tm-page-enter mx-auto w-full max-w-6xl">
             <Outlet />
           </div>
@@ -126,7 +129,7 @@ export function Shell() {
             }
           >
             <r.icon aria-hidden="true" className="size-5" />
-            <span className="max-w-full truncate">{t(`nav.${r.key}`)}</span>
+            <span className="tm-nav-label max-w-full truncate">{t(`nav.${r.key}`)}</span>
           </NavLink>
         ))}
         <DropdownMenu dir={dir}>
@@ -138,7 +141,7 @@ export function Shell() {
             )}
           >
             <Ellipsis aria-hidden="true" className="size-5" />
-            <span>{t("nav.more")}</span>
+            <span className="tm-nav-label">{t("nav.more")}</span>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" sideOffset={8}>
               {moreRoutes.map((r) => (
@@ -163,6 +166,8 @@ export function Shell() {
 
       {/* ASTA is on hold in the Android app (lib/phoneApp). */}
       {astaShown() ? <Asta /> : null}
+      {/* Android app: reopen the last screen after Android killed the app in the background (lib/lastScreen). */}
+      {isAndroidApp() ? <PhoneRestore /> : null}
     </div>
   );
 }
