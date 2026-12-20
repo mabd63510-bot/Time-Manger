@@ -18,6 +18,9 @@ import { TaskDialog } from "./tasks/TaskDialog";
 
 const PRIORITIES = ["urgent", "high", "medium", "low"] as const;
 
+/** Cards drawn in the Overdue and No date strips before "Show all". */
+const STRIP_FIRST = 12;
+
 export function TasksPage() {
   const { t, i18n } = useTranslation();
   const fmt = useFormat();
@@ -26,6 +29,8 @@ export function TasksPage() {
   const [priority, setPriority] = useState("all");
   const [category, setCategory] = useState("all");
   const [dayOffset, setDayOffset] = useState(0); // 0 = today
+  // Long strips draw only the first few cards until "Show all" (339 overdue took 2.1 s on a phone).
+  const [openStrip, setOpenStrip] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<TaskOut | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TaskOut | null>(null);
@@ -172,12 +177,24 @@ export function TasksPage() {
           {t(kind === "overdue" ? "tasks.board.overdue" : "tasks.board.nodate")} · {items.length}
         </h2>
         <ul className="-m-1 flex min-w-0 gap-2 overflow-x-auto p-1" aria-labelledby={`strip-${kind}`}>
-          {items.map((x) => (
+          {(openStrip[kind] ? items : items.slice(0, STRIP_FIRST)).map((x) => (
             <li key={x.id} className="flex">
               <TaskCard task={x} variant="mini" day={day} onDoToday={(task) => void doToday(task)} {...cardProps} />
             </li>
           ))}
         </ul>
+        {items.length > STRIP_FIRST ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            className="shrink-0 self-start md:self-center"
+            data-testid={`strip-${kind}-all`}
+            aria-expanded={!!openStrip[kind]}
+            onClick={() => setOpenStrip((o) => ({ ...o, [kind]: !o[kind] }))}
+          >
+            {openStrip[kind] ? t("tasks.board.showFewer") : t("tasks.board.showAll", { count: items.length })}
+          </Button>
+        ) : null}
       </section>
     );
 

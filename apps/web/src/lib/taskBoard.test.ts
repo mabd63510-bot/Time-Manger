@@ -90,7 +90,7 @@ describe("task board day rule", () => {
       task({ id: "nodate-started", status: "in_progress" }),
     ];
     const today = buildDayBoard(tasks, [], day("2026-12-13"));
-    expect(ids(today.overdue)).toEqual(["over-open", "over-missed"]);
+    expect(ids(today.overdue)).toEqual(["over-missed", "over-open"]); // most recently overdue first
     expect(ids(today.undated)).toEqual(["nodate"]);
     expect(ids(today.in_progress)).toEqual(["nodate-started"]);
     expect(shownOn(buildDayBoard(tasks, [], day("2026-12-14")))).toEqual([]);

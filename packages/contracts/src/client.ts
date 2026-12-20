@@ -153,6 +153,9 @@ export interface ClientOptions {
   fetch?: typeof fetch;
 }
 
+/** The API's largest page; lists are read page by page up to the end. */
+export const PAGE = 500;
+
 export function createClient(options: ClientOptions = {}) {
   const base = options.baseUrl ?? API_BASE;
   // Resolved lazily so tests can supply their own implementation.
@@ -202,6 +205,31 @@ export function createClient(options: ClientOptions = {}) {
   const patch = <T>(path: string, body: unknown) => request<T>("PATCH", path, { body });
   const del = (path: string, query?: Query) => request<void>("DELETE", path, { query: { confirm: true, ...query } });
 
+  /**
+   * Every task, page by page: the API returns at most 500 per request, so an owner with more tasks
+   * never silently loses some (the total from the first page says how many pages to read).
+   */
+  async function allTasks(q: Query): Promise<TaskList> {
+    const first = await get<TaskList>("/tasks", { ...q, limit: PAGE, offset: 0 });
+    const items = [...first.items];
+    while (items.length < first.total) {
+      const next = await get<TaskList>("/tasks", { ...q, limit: PAGE, offset: items.length });
+      if (next.items.length === 0) break; // the list shrank while reading
+      items.push(...next.items);
+    }
+    return { items, total: Math.max(first.total, items.length) };
+  }
+
+  /** Every work session in the range, page by page (no total here: read until a short page). */
+  async function allSessions(q: Query): Promise<SessionOut[]> {
+    const out: SessionOut[] = [];
+    for (;;) {
+      const page = await get<SessionOut[]>("/work-sessions", { ...q, limit: PAGE, offset: out.length });
+      out.push(...page);
+      if (page.length < PAGE) return out;
+    }
+  }
+
   return {
     request,
     health: () => get<{ status: string; version: string; ai: string }>("/health"),
@@ -209,7 +237,7 @@ export function createClient(options: ClientOptions = {}) {
       list: (
         q: { status?: TaskStatus; priority?: Priority; category?: string; parent_id?: string; event_id?: string } = {},
       ) =>
-        get<TaskList>("/tasks", { limit: 500, ...q }),
+        allTasks(q),
       get: (id: string) => get<TaskOut>(`/tasks/${id}`),
       create: (body: TaskCreate) => post<TaskOut>("/tasks", body),
       update: (id: string, body: TaskUpdate) => patch<TaskOut>(`/tasks/${id}`, body),
@@ -221,7 +249,7 @@ export function createClient(options: ClientOptions = {}) {
     },
     sessions: {
       list: (q: { start?: string; end?: string; task_id?: string } = {}) =>
-        get<SessionOut[]>("/work-sessions", { limit: 500, ...q }),
+        allSessions(q),
       create: (body: SessionCreate) => post<SessionOut>("/work-sessions", body),
       update: (id: string, body: SessionUpdate) => patch<SessionOut>(`/work-sessions/${id}`, body),
       transition: (id: string, body: SessionTransitionIn) => post<SessionOut>(`/work-sessions/${id}/transition`, body),

@@ -113,8 +113,9 @@ export function buildDayBoard<T extends TaskOut>(tasks: T[], sessions: SessionOu
   const byWhen = (a: T, b: T) => when(a).localeCompare(when(b)) || a.title.localeCompare(b.title);
   board.todo.sort(byWhen);
   board.in_progress.sort(byWhen);
-  board.overdue.sort((a, b) => (a.deadline_at ?? "").localeCompare(b.deadline_at ?? ""));
-  board.undated.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  // most recent first: the strips draw only the first few until "Show all"
+  board.overdue.sort((a, b) => (b.deadline_at ?? "").localeCompare(a.deadline_at ?? ""));
+  board.undated.sort((a, b) => b.created_at.localeCompare(a.created_at));
   board.done.sort((a, b) => finishedAt(b).localeCompare(finishedAt(a)));
   board.closed.sort((a, b) => finishedAt(b).localeCompare(finishedAt(a)));
   return board;

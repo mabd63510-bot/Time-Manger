@@ -166,3 +166,37 @@ describe("Phase 2 endpoints", () => {
     expect(blob.size).toBe(2);
   });
 });
+
+describe("lists longer than one page (500)", () => {
+  const task = (i: number) => ({ id: `t${i}`, title: `Task ${i}` });
+  it("reads every task page by page, so more than 500 tasks are never cut off", async () => {
+    const all = Array.from({ length: 1234 }, (_, i) => task(i));
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (url: string) => {
+      calls.push(url);
+      const q = new URL(url, "http://x").searchParams;
+      const offset = Number(q.get("offset"));
+      const limit = Number(q.get("limit"));
+      return new Response(JSON.stringify({ items: all.slice(offset, offset + limit), total: all.length }), { status: 200 });
+    });
+    const c = createClient({ fetch: fetchMock as unknown as typeof fetch });
+    const out = await c.tasks.list({ status: "pending" });
+    expect(out.items).toHaveLength(1234);
+    expect(out.total).toBe(1234);
+    expect(new Set(out.items.map((t) => t.id)).size).toBe(1234);
+    expect(calls).toHaveLength(3);
+    expect(calls.every((u) => u.includes("status=pending") && u.includes("limit=500"))).toBe(true);
+  });
+
+  it("reads every work session until a short page", async () => {
+    const all = Array.from({ length: 501 }, (_, i) => ({ id: `s${i}` }));
+    const fetchMock = vi.fn(async (url: string) => {
+      const q = new URL(url, "http://x").searchParams;
+      const offset = Number(q.get("offset"));
+      return new Response(JSON.stringify(all.slice(offset, offset + Number(q.get("limit")))), { status: 200 });
+    });
+    const c = createClient({ fetch: fetchMock as unknown as typeof fetch });
+    expect(await c.sessions.list({ start: "a", end: "b" })).toHaveLength(501);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
